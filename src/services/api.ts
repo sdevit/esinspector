@@ -18,6 +18,7 @@ export const api = {
   overview: (id: number) => call<Overview>(`/api/clusters/${id}/overview`),
   indices: (id: number, params?: Record<string, unknown>) => call<IndexInfo[]>(`/api/clusters/${id}/indices`),
   nodes: (id: number) => call<any[]>(`/api/clusters/${id}/nodes`),
+  explorer: (id: number) => call<any>(`/api/clusters/${id}/explorer`),
   indexDetail: (id: number, name: string) => call<any>(`/api/clusters/${id}/index-detail?name=${encodeURIComponent(name)}`),
   inspect: (id: number) => call<any>(`/api/clusters/${id}/inspections`, { method: 'POST' }),
   history: (id: number) => call<any[]>(`/api/clusters/${id}/inspections`),

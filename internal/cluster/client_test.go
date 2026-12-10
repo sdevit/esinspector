@@ -154,3 +154,69 @@ func TestMappingDefinitionSupportsTypedAndTypelessMappings(t *testing.T) {
 		}
 	}
 }
+
+func TestExplorerCollectsShardPlacementAndOptionalData(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/_nodes/stats/jvm,os,fs", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"nodes": map[string]any{"n1": map[string]any{"name": "data-1", "roles": []any{"data_hot"}, "jvm": map[string]any{"mem": map[string]any{"heap_used_percent": 70}}, "os": map[string]any{"cpu": map[string]any{"percent": 20}}, "fs": map[string]any{"total": map[string]any{"total_in_bytes": 1000, "available_in_bytes": 400}}}}})
+	})
+	mux.HandleFunc("/_cat/shards", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("format") != "json" {
+			t.Errorf("expected JSON CAT response")
+		}
+		_ = json.NewEncoder(w).Encode([]map[string]any{{"index": "logs", "shard": "0", "prirep": "p", "state": "UNASSIGNED", "docs": "0", "store": "0", "ip": "", "node": "", "unassigned.reason": "NODE_LEFT"}})
+	})
+	mux.HandleFunc("/_cat/recovery", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode([]map[string]any{{"index": "logs", "shard": "0", "stage": "index", "type": "peer", "source_node": "data-1", "target_node": "data-2", "files_percent": "50.0%", "bytes_percent": "25.0%", "translog_percent": "0.0%"}})
+	})
+	mux.HandleFunc("/_cluster/settings", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"persistent": map[string]any{"cluster.routing.allocation.enable": "all"}})
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c, err := New(store.Cluster{Endpoint: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.Explorer(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Nodes) != 1 || got.Nodes[0].Name != "data-1" {
+		t.Fatalf("unexpected nodes: %+v", got.Nodes)
+	}
+	if len(got.Shards) != 1 || got.Shards[0].UnassignedReason != "NODE_LEFT" || got.Shards[0].Primary != "p" {
+		t.Fatalf("unexpected shards: %+v", got.Shards)
+	}
+	if len(got.Recoveries) != 1 || got.Recoveries[0].BytesPercent != "25.0%" {
+		t.Fatalf("unexpected recoveries: %+v", got.Recoveries)
+	}
+	if got.ClusterSettings["persistent"] == nil {
+		t.Fatalf("cluster settings missing: %+v", got.ClusterSettings)
+	}
+}
+
+func TestExplorerToleratesOptionalEndpointFailures(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/_nodes/stats/jvm,os,fs":
+			_ = json.NewEncoder(w).Encode(map[string]any{"nodes": map[string]any{}})
+		case "/_cat/shards":
+			_ = json.NewEncoder(w).Encode([]map[string]any{})
+		default:
+			http.Error(w, "unsupported", http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	c, err := New(store.Cluster{Endpoint: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.Explorer(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Recoveries == nil || got.ClusterSettings == nil {
+		t.Fatalf("optional results should be initialized: %+v", got)
+	}
+}

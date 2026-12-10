@@ -69,6 +69,34 @@ type IndexDetail struct {
 	Aliases    map[string]any `json:"aliases"`
 	Stats      map[string]any `json:"stats"`
 }
+type Shard struct {
+	Index            string `json:"index"`
+	Shard            string `json:"shard"`
+	Primary          string `json:"primary"`
+	State            string `json:"state"`
+	Docs             string `json:"docs"`
+	Store            string `json:"store"`
+	IP               string `json:"ip"`
+	Node             string `json:"node"`
+	UnassignedReason string `json:"unassigned_reason"`
+}
+type Recovery struct {
+	Index           string `json:"index"`
+	Shard           string `json:"shard"`
+	Stage           string `json:"stage"`
+	Type            string `json:"type"`
+	SourceNode      string `json:"source_node"`
+	TargetNode      string `json:"target_node"`
+	FilesPercent    string `json:"files_percent"`
+	BytesPercent    string `json:"bytes_percent"`
+	TranslogPercent string `json:"translog_percent"`
+}
+type Explorer struct {
+	Nodes           []Node         `json:"nodes"`
+	Shards          []Shard        `json:"shards"`
+	Recoveries      []Recovery     `json:"recoveries"`
+	ClusterSettings map[string]any `json:"cluster_settings"`
+}
 type Node struct {
 	ID          string   `json:"id"`
 	Name        string   `json:"name"`
@@ -390,6 +418,35 @@ func buildFieldTree(properties map[string]any, prefix string, types map[string]i
 		out = append(out, node)
 	}
 	return out
+}
+
+// Explorer collects the cluster topology and shard placement in a small number
+// of requests. Optional recovery/settings endpoints degrade independently.
+func (c *Client) Explorer(ctx context.Context) (Explorer, error) {
+	result := Explorer{Nodes: []Node{}, Shards: []Shard{}, Recoveries: []Recovery{}, ClusterSettings: map[string]any{}}
+	nodes, err := c.Nodes(ctx)
+	if err != nil {
+		return result, err
+	}
+	result.Nodes = nodes
+	var shards []map[string]any
+	if err := c.request(ctx, "/_cat/shards?format=json&bytes=b&h=index,shard,prirep,state,docs,store,ip,node,unassigned.reason", &shards); err != nil {
+		return result, err
+	}
+	for _, row := range shards {
+		result.Shards = append(result.Shards, Shard{Index: str(row, "index"), Shard: str(row, "shard"), Primary: str(row, "prirep"), State: str(row, "state"), Docs: str(row, "docs"), Store: str(row, "store"), IP: str(row, "ip"), Node: str(row, "node"), UnassignedReason: str(row, "unassigned.reason")})
+	}
+	var recoveries []map[string]any
+	if err := c.request(ctx, "/_cat/recovery?format=json&active_only=true&h=index,shard,stage,type,source_node,target_node,files_percent,bytes_percent,translog_percent", &recoveries); err == nil {
+		for _, row := range recoveries {
+			result.Recoveries = append(result.Recoveries, Recovery{Index: str(row, "index"), Shard: str(row, "shard"), Stage: str(row, "stage"), Type: str(row, "type"), SourceNode: str(row, "source_node"), TargetNode: str(row, "target_node"), FilesPercent: str(row, "files_percent"), BytesPercent: str(row, "bytes_percent"), TranslogPercent: str(row, "translog_percent")})
+		}
+	}
+	var settings map[string]any
+	if err := c.request(ctx, "/_cluster/settings?include_defaults=true&flat_settings=true", &settings); err == nil {
+		result.ClusterSettings = settings
+	}
+	return result, nil
 }
 
 func (c *Client) Nodes(ctx context.Context) ([]Node, error) {

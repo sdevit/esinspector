@@ -187,6 +187,17 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		write(w, 200, v)
+	case "explorer":
+		if r.Method != http.MethodGet {
+			method(w)
+			return
+		}
+		v, e := cl.Explorer(ctx)
+		if e != nil {
+			fail(w, 502, e)
+			return
+		}
+		write(w, 200, v)
 	case "nodes":
 		if r.Method != http.MethodGet {
 			method(w)
