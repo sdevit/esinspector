@@ -8,3 +8,5 @@ esinspector
 .env
 .DS_Store
 coverage/
+src/.umi/
+src/.umi-*
