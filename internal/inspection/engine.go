@@ -24,7 +24,7 @@ type Engine struct{ rules []Rule }
 
 func New(rules ...Rule) *Engine { return &Engine{rules: append([]Rule(nil), rules...)} }
 func Default() *Engine {
-	return New(JVMHeapRule{Warning: 80, Critical: 90}, UnassignedShardsRule{}, ShardCountRule{Warning: 1000}, DeletedDocumentsRule{Minimum: 100000, Ratio: 0.20})
+	return New(ClusterHealthRule{}, JVMHeapRule{Warning: 80, Critical: 90}, UnassignedShardsRule{}, ShardCountRule{Warning: 1000}, ZeroReplicaRule{}, ShardSizeRule{WarningBytes: 50 << 30, SmallBytes: 1 << 30}, DeletedDocumentsRule{Minimum: 100000, Ratio: 0.20})
 }
 func (e *Engine) Run(s Snapshot) []Finding {
 	out := []Finding{}
@@ -33,6 +33,51 @@ func (e *Engine) Run(s Snapshot) []Finding {
 	}
 	if len(out) == 0 {
 		out = append(out, Finding{Severity: "info", Code: "NO_FINDINGS", Title: "No threshold findings", Detail: "The current baseline checks did not detect issues above their configured thresholds.", Recommendation: "Continue monitoring and add scenario-specific inspection rules for your workload."})
+	}
+	return out
+}
+
+type ClusterHealthRule struct{}
+
+func (ClusterHealthRule) Evaluate(s Snapshot) []Finding {
+	status := s.Overview.Status
+	switch status {
+	case "red":
+		return []Finding{{Severity: "critical", Code: "CLUSTER_RED", Title: "Cluster health is red", Detail: "At least one primary shard is unavailable or the cluster reports red health.", Recommendation: "Inspect unassigned primary shards with _cluster/allocation/explain. Restore data availability before attempting replica or allocation tuning.", Evidence: status}}
+	case "yellow":
+		return []Finding{{Severity: "warning", Code: "CLUSTER_YELLOW", Title: "Cluster health is yellow", Detail: "All primary shards may be available, but one or more replica shards are not allocated.", Recommendation: "Inspect unassigned replicas, node capacity, allocation filters and disk watermarks. Confirm redundancy is restored.", Evidence: status}}
+	default:
+		return nil
+	}
+}
+
+type ZeroReplicaRule struct{}
+
+func (ZeroReplicaRule) Evaluate(s Snapshot) []Finding {
+	out := []Finding{}
+	for _, index := range s.Indices {
+		if index.Status != "open" || index.Primaries <= 0 || index.Replicas != 0 {
+			continue
+		}
+		out = append(out, Finding{Severity: "warning", Code: "INDEX_NO_REPLICAS", Title: "Open index has no replica copies", Detail: fmt.Sprintf("Index %s has %d primary shards and zero replicas; a node failure can make its data unavailable.", index.Name, index.Primaries), Recommendation: "Confirm this is intentional (for example, a single-node development cluster). Otherwise configure replicas appropriate to the number of eligible data nodes and verify allocation.", Evidence: map[string]any{"index": index.Name, "primaries": index.Primaries}})
+	}
+	return out
+}
+
+type ShardSizeRule struct{ WarningBytes, SmallBytes int64 }
+
+func (r ShardSizeRule) Evaluate(s Snapshot) []Finding {
+	out := []Finding{}
+	for _, index := range s.Indices {
+		if index.Primaries <= 0 || index.PrimaryStoreBytes <= 0 {
+			continue
+		}
+		average := index.PrimaryStoreBytes / int64(index.Primaries)
+		if r.WarningBytes > 0 && average >= r.WarningBytes {
+			out = append(out, Finding{Severity: "warning", Code: "SHARD_SIZE_LARGE", Title: "Primary shards are oversized", Detail: fmt.Sprintf("Index %s averages %.1f GiB per primary shard.", index.Name, float64(average)/(1<<30)), Recommendation: "Review rollover policy and target shard size for future indices. Avoid splitting active indices without a migration plan; account for merge, recovery and disk I/O costs.", Evidence: map[string]any{"index": index.Name, "average_primary_shard_bytes": average}})
+		} else if r.SmallBytes > 0 && average < r.SmallBytes && index.Docs >= 1000000 {
+			out = append(out, Finding{Severity: "info", Code: "SHARD_SIZE_SMALL", Title: "Many small primary shards", Detail: fmt.Sprintf("Index %s has %d documents but averages only %.1f MiB per primary shard.", index.Name, index.Docs, float64(average)/(1<<20)), Recommendation: "Review whether the index has more primary shards than its data volume requires. Consider fewer shards on the next rollover or a planned reindex; do not change shard count in place.", Evidence: map[string]any{"index": index.Name, "average_primary_shard_bytes": average}})
+		}
 	}
 	return out
 }

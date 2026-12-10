@@ -8,7 +8,8 @@ ESInspector is a local-first inspection and operations console for Elasticsearch
 - Cluster overview: version, nodes, indices, shards, JVM heap and disk metrics.
 - Index explorer with filtering, sortable columns and configurable visible fields.
 - Node resource overview.
-- Baseline inspections for JVM pressure, unassigned/high shard counts and deleted-document ratios.
+- Scenario-based baseline inspections for red/yellow cluster health, JVM pressure, unassigned/high shard counts, zero-replica indices, oversized/undersized primary shards and deleted-document ratios.
+- Inspection runs persist complete findings, evidence and remediation guidance; historical runs can be expanded and filtered by severity.
 - Inspection history persisted in SQLite.
 - Guided DevTools console with API path suggestions, request examples, endpoint-aware hints, JSON request bodies, response formatting, status and latency.
 - DevTools request history persisted in SQLite; guided mode allows GET and an explicit allowlist of read-only POST APIs.
