@@ -25,6 +25,16 @@ type Cluster struct {
 	Distribution       string    `json:"distribution,omitempty"`
 	CreatedAt          time.Time `json:"created_at"`
 }
+type DevtoolsEntry struct {
+	ID         int64     `json:"id"`
+	ClusterID  int64     `json:"cluster_id"`
+	Method     string    `json:"method"`
+	Path       string    `json:"path"`
+	Body       string    `json:"body"`
+	StatusCode int       `json:"status_code"`
+	DurationMS int64     `json:"duration_ms"`
+	CreatedAt  time.Time `json:"created_at"`
+}
 type Inspection struct {
 	ID           int64           `json:"id"`
 	ClusterID    int64           `json:"cluster_id"`
@@ -47,7 +57,9 @@ func Open(path string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	schema := `CREATE TABLE IF NOT EXISTS clusters (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,endpoint TEXT NOT NULL,auth_type TEXT NOT NULL DEFAULT 'none',username TEXT NOT NULL DEFAULT '',password TEXT NOT NULL DEFAULT '',api_key TEXT NOT NULL DEFAULT '',insecure_skip_verify INTEGER NOT NULL DEFAULT 0,version TEXT NOT NULL DEFAULT '',distribution TEXT NOT NULL DEFAULT '',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS inspections (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,status TEXT NOT NULL,finding_count INTEGER NOT NULL DEFAULT 0,findings TEXT NOT NULL DEFAULT '[]',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
- CREATE INDEX IF NOT EXISTS idx_inspections_cluster_created ON inspections(cluster_id,created_at DESC);`
+ CREATE INDEX IF NOT EXISTS idx_inspections_cluster_created ON inspections(cluster_id,created_at DESC);
+ CREATE TABLE IF NOT EXISTS devtools_history (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,method TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',status_code INTEGER NOT NULL DEFAULT 0,duration_ms INTEGER NOT NULL DEFAULT 0,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
+ CREATE INDEX IF NOT EXISTS idx_devtools_cluster_created ON devtools_history(cluster_id,created_at DESC);`
 	if _, err = db.Exec(schema); err != nil {
 		db.Close()
 		return nil, err
@@ -135,3 +147,29 @@ func boolInt(v bool) int {
 	return 0
 }
 func (s *Store) String() string { return fmt.Sprintf("sqlite(%p)", s.DB) }
+
+func (s *Store) SaveDevtoolsEntry(e DevtoolsEntry) (DevtoolsEntry, error) {
+	res, err := s.DB.Exec(`INSERT INTO devtools_history(cluster_id,method,path,body,status_code,duration_ms) VALUES(?,?,?,?,?,?)`, e.ClusterID, e.Method, e.Path, e.Body, e.StatusCode, e.DurationMS)
+	if err != nil {
+		return e, err
+	}
+	e.ID, _ = res.LastInsertId()
+	e.CreatedAt = time.Now().UTC()
+	return e, nil
+}
+func (s *Store) ListDevtoolsHistory(clusterID int64) ([]DevtoolsEntry, error) {
+	rows, err := s.DB.Query(`SELECT id,cluster_id,method,path,body,status_code,duration_ms,created_at FROM devtools_history WHERE cluster_id=? ORDER BY created_at DESC,id DESC LIMIT 100`, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []DevtoolsEntry{}
+	for rows.Next() {
+		var e DevtoolsEntry
+		if err = rows.Scan(&e.ID, &e.ClusterID, &e.Method, &e.Path, &e.Body, &e.StatusCode, &e.DurationMS, &e.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}

@@ -10,6 +10,8 @@ ESInspector is a local-first inspection and operations console for Elasticsearch
 - Node resource overview.
 - Baseline inspections for JVM pressure, unassigned/high shard counts and deleted-document ratios.
 - Inspection history persisted in SQLite.
+- Guided DevTools console with API path suggestions, request examples, endpoint-aware hints, JSON request bodies, response formatting, status and latency.
+- DevTools request history persisted in SQLite; guided mode allows GET and an explicit allowlist of read-only POST APIs while blocking mutation endpoints.
 - Single-binary distribution: Umi builds into `.public`, then Go embeds the frontend at compile time.
 
 ## Development

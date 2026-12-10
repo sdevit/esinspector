@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -139,6 +141,10 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
+	if len(parts) >= 2 && parts[1] == "devtools" {
+		s.devtools(w, r, cl, id, parts[2:])
+		return
+	}
 	if len(parts) != 2 {
 		fail(w, 404, errors.New("not found"))
 		return
@@ -212,6 +218,93 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 	default:
 		fail(w, 404, errors.New("not found"))
 	}
+}
+
+type devtoolsRequest struct {
+	Method string `json:"method"`
+	Path   string `json:"path"`
+	Body   string `json:"body"`
+}
+
+func (s *Server) devtools(w http.ResponseWriter, r *http.Request, cl *cluster.Client, clusterID int64, tail []string) {
+	if len(tail) == 1 && tail[0] == "history" {
+		if r.Method != http.MethodGet {
+			method(w)
+			return
+		}
+		rows, err := s.Store.ListDevtoolsHistory(clusterID)
+		if err != nil {
+			fail(w, 500, err)
+			return
+		}
+		write(w, 200, rows)
+		return
+	}
+	if len(tail) != 0 {
+		fail(w, 404, errors.New("not found"))
+		return
+	}
+	if r.Method != http.MethodPost {
+		method(w)
+		return
+	}
+	var in devtoolsRequest
+	if err := decode(r, &in); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	in.Method = strings.ToUpper(strings.TrimSpace(in.Method))
+	in.Path = strings.TrimSpace(in.Path)
+	if err := validateDevtoolsRequest(in); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	status, body, duration, err := cl.Execute(ctx, in.Method, in.Path, in.Body)
+	entry := store.DevtoolsEntry{ClusterID: clusterID, Method: in.Method, Path: in.Path, Body: in.Body, StatusCode: status, DurationMS: duration.Milliseconds()}
+	if _, saveErr := s.Store.SaveDevtoolsEntry(entry); saveErr != nil {
+		log.Printf("save devtools history: %v", saveErr)
+	}
+	if err != nil {
+		fail(w, 502, err)
+		return
+	}
+	write(w, 200, map[string]any{"status": status, "duration_ms": duration.Milliseconds(), "body": body})
+}
+func validateDevtoolsRequest(in devtoolsRequest) error {
+	if in.Method != "GET" && in.Method != "POST" {
+		return errors.New("only GET and guided read-only POST requests are supported")
+	}
+	u, err := url.ParseRequestURI(in.Path)
+	if err != nil || u.IsAbs() || u.Host != "" || !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") || u.Fragment != "" {
+		return errors.New("enter a valid cluster-relative API path, such as /_cluster/health")
+	}
+	path := strings.ToLower(u.Path)
+	for _, blocked := range []string{"_delete", "_close", "_open", "_shrink", "_split", "_clone", "_forcemerge", "_flush", "_refresh", "_rollover", "_update_by_query", "_reindex", "_bulk", "_snapshot", "_restore", "_shutdown"} {
+		if strings.Contains(path, blocked) {
+			return fmt.Errorf("%s is not available in guided DevTools; use a dedicated reviewed operation", blocked)
+		}
+	}
+	if in.Method == "POST" {
+		allowed := false
+		for _, suffix := range []string{"/_search", "/_count", "/_msearch", "/_field_caps", "/_validate/query", "/_analyze", "/_terms_enum", "/_rank_eval", "/_search_shards"} {
+			if strings.HasSuffix(path, suffix) {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			return errors.New("POST is limited to read-only search and analysis APIs: _search, _count, _msearch, _field_caps, _validate/query, _analyze, _terms_enum, _rank_eval, _search_shards")
+		}
+	}
+	if in.Body != "" {
+		var value any
+		if err := json.Unmarshal([]byte(in.Body), &value); err != nil {
+			return fmt.Errorf("request body must be valid JSON: %w", err)
+		}
+	}
+	return nil
 }
 
 func decode(r *http.Request, v any) error {

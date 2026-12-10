@@ -1,6 +1,7 @@
 package cluster
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/base64"
@@ -105,6 +106,51 @@ func (c *Client) request(ctx context.Context, path string, out any) error {
 	}
 	return nil
 }
+
+// Execute runs a guided DevTools request against this cluster. The caller is
+// responsible for applying the read-only endpoint policy before calling it.
+func (c *Client) Execute(ctx context.Context, method, path, body string) (int, string, time.Duration, error) {
+	start := time.Now()
+	rel, err := url.Parse(path)
+	if err != nil || rel.IsAbs() || rel.Host != "" || !strings.HasPrefix(rel.Path, "/") || strings.HasPrefix(rel.Path, "//") {
+		return 0, "", time.Since(start), fmt.Errorf("request path must be a cluster-relative API path")
+	}
+	u := *c.Base
+	u.Path = strings.TrimRight(c.Base.Path, "/") + rel.Path
+	u.RawQuery = rel.RawQuery
+	var payload io.Reader
+	if body != "" {
+		payload = bytes.NewBufferString(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), payload)
+	if err != nil {
+		return 0, "", time.Since(start), err
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	switch c.Cluster.AuthType {
+	case "basic":
+		req.SetBasicAuth(c.Cluster.Username, c.Cluster.Password)
+	case "api_key":
+		req.Header.Set("Authorization", "ApiKey "+c.Cluster.APIKey)
+	}
+	resp, err := c.HTTP.Do(req)
+	elapsed := time.Since(start)
+	if err != nil {
+		return 0, "", elapsed, fmt.Errorf("cluster request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	data, readErr := io.ReadAll(io.LimitReader(resp.Body, 5<<20))
+	if readErr != nil {
+		return resp.StatusCode, string(data), time.Since(start), readErr
+	}
+	if len(data) >= 5<<20 {
+		return resp.StatusCode, string(data), time.Since(start), fmt.Errorf("response exceeded 5 MiB limit")
+	}
+	return resp.StatusCode, string(data), time.Since(start), nil
+}
+
 func (c *Client) Test(ctx context.Context) (map[string]any, error) {
 	var root map[string]any
 	if e := c.request(ctx, "/", &root); e != nil {

@@ -1,5 +1,7 @@
 export type Cluster = { id: number; name: string; endpoint: string; auth_type: string; version?: string; distribution?: string; status?: string };
 export type Overview = { name: string; version: string; distribution: string; status: string; nodes: number; data_nodes: number; indices: number; shards: number; active_shards: number; relocating_shards: number; initializing_shards: number; unassigned_shards: number; heap_percent: number; disk_percent: number; docs: number; store_bytes: number };
+export type DevtoolsEntry = { id:number; cluster_id:number; method:string; path:string; body:string; status_code:number; duration_ms:number; created_at:string };
+export type DevtoolsResult = { status:number; duration_ms:number; body:string };
 export type IndexInfo = { name: string; health: string; status: string; primaries: number; replicas: number; docs: number; deleted_docs: number; store_bytes: number; primary_store_bytes: number };
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } });
@@ -17,4 +19,6 @@ export const api = {
   nodes: (id: number) => call<any[]>(`/api/clusters/${id}/nodes`),
   inspect: (id: number) => call<any>(`/api/clusters/${id}/inspections`, { method: 'POST' }),
   history: (id: number) => call<any[]>(`/api/clusters/${id}/inspections`),
+  devtools: (id:number, data:{method:string;path:string;body:string}) => call<DevtoolsResult>(`/api/clusters/${id}/devtools`,{method:'POST',body:JSON.stringify(data)}),
+  devtoolsHistory: (id:number) => call<DevtoolsEntry[]>(`/api/clusters/${id}/devtools/history`),
 };
