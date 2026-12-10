@@ -23,7 +23,7 @@ make build
 ./esinspector
 ```
 
-The default listener is `127.0.0.1:8080` and the default database is `~/.esinspector/data.db`. Binding to localhost is intentional: the UI has no login, so do not expose it to an untrusted network. To listen on another interface, set `ESINSPECTOR_LISTEN` or pass `-listen` and protect access at the network layer.
+The default listener is `127.0.0.1:8080` and the default database is `~/.esinspector/data.db` (database file permissions are restricted to the current user). Cluster credentials are stored in SQLite and are **not encrypted at rest**; protect the database and its backups. Binding to localhost is intentional: the UI has no login, so do not expose it to an untrusted network. To listen on another interface, set `ESINSPECTOR_LISTEN` or pass `-listen` and protect access at the network layer.
 
 ## Stack
 

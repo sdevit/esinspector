@@ -95,6 +95,7 @@ func (s *Store) SaveCluster(c Cluster) (Cluster, error) {
 		return c, e
 	}
 	c.ID, _ = res.LastInsertId()
+	c.CreatedAt = time.Now().UTC()
 	return c, nil
 }
 func (s *Store) DeleteCluster(id int64) error {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sdevit/esinspector/internal/cluster"
+	"github.com/sdevit/esinspector/internal/inspection"
 	"github.com/sdevit/esinspector/internal/store"
 )
 
@@ -201,7 +201,7 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			fail(w, 502, e)
 			return
 		}
-		findings := inspect(o, indices)
+		findings := inspection.Default().Run(inspection.Snapshot{Overview: o, Indices: indices})
 		raw, _ := json.Marshal(findings)
 		saved, e := s.Store.SaveInspection(store.Inspection{ClusterID: id, Status: "completed", FindingCount: len(findings), Findings: raw})
 		if e != nil {
@@ -214,40 +214,6 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-type Finding struct {
-	Severity       string `json:"severity"`
-	Code           string `json:"code"`
-	Title          string `json:"title"`
-	Detail         string `json:"detail"`
-	Recommendation string `json:"recommendation"`
-	Evidence       any    `json:"evidence,omitempty"`
-}
-
-func inspect(o cluster.Overview, indices []cluster.Index) []Finding {
-	out := []Finding{}
-	if o.HeapPercent >= 80 {
-		sev := "warning"
-		if o.HeapPercent >= 90 {
-			sev = "critical"
-		}
-		out = append(out, Finding{sev, "JVM_HEAP_HIGH", "JVM heap usage is high", fmt.Sprintf("Average JVM heap usage across nodes is %.1f%%.", o.HeapPercent), "Identify the nodes with sustained heap pressure, inspect GC and hot threads, then correlate with shard count, fielddata, request cache and large aggregations.", o.HeapPercent})
-	}
-	if o.UnassignedShards > 0 {
-		out = append(out, Finding{"critical", "SHARDS_UNASSIGNED", "Unassigned shards detected", fmt.Sprintf("The cluster has %d unassigned shards.", o.UnassignedShards), "Inspect _cluster/allocation/explain and resolve disk watermarks, allocation filters, or node capacity before changing allocation settings.", o.UnassignedShards})
-	}
-	if o.Shards > 1000 {
-		out = append(out, Finding{"warning", "SHARD_COUNT_HIGH", "High cluster shard count", fmt.Sprintf("The cluster reports %d shards.", o.Shards), "Review shard sizing and per-node shard density. Consolidate small indices where appropriate; do not force-merge active write indices.", o.Shards})
-	}
-	for _, i := range indices {
-		if i.Docs > 0 && i.DeletedDocs > 100000 && float64(i.DeletedDocs)/float64(i.Docs+i.DeletedDocs) >= 0.2 {
-			out = append(out, Finding{"warning", "INDEX_DELETED_DOCS", "High deleted-document ratio", fmt.Sprintf("Index %s has %d deleted documents (%.1f%% of live + deleted docs).", i.Name, i.DeletedDocs, 100*float64(i.DeletedDocs)/float64(i.Docs+i.DeletedDocs)), "Check segment and merge statistics. For read-only indices, evaluate a controlled force-merge after checking disk headroom and I/O impact.", map[string]any{"index": i.Name, "deleted_docs": i.DeletedDocs}})
-		}
-	}
-	if len(out) == 0 {
-		out = append(out, Finding{"info", "NO_FINDINGS", "No threshold findings", "The current baseline checks did not detect issues above their configured thresholds.", "Continue monitoring and add scenario-specific inspection rules for your workload.", nil})
-	}
-	return out
-}
 func decode(r *http.Request, v any) error {
 	defer r.Body.Close()
 	return json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(v)

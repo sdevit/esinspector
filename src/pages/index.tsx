@@ -14,10 +14,8 @@ export default function Home() {
   const [indices, setIndices] = useState<IndexInfo[]>([]);
   const [loading, setLoading] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [wizardStep, setWizardStep] = useState(0);
   const [form] = Form.useForm();
   const [testing, setTesting] = useState(false);
-  const [connection, setConnection] = useState<any>();
   const [active, setActive] = useState('overview');
   const [search, setSearch] = useState('');
   const [visibleColumns, setVisibleColumns] = useState(['name', 'health', 'primaries', 'replicas', 'docs', 'store_bytes']);
@@ -44,7 +42,7 @@ export default function Home() {
       const saved = await api.createCluster(values);
       setClusterId(saved.id);
       message.success('Cluster connected and saved');
-      setWizardOpen(false); setWizardStep(0); form.resetFields(); setConnection(undefined);
+      setWizardOpen(false); form.resetFields();
       await refreshClusters();
     } catch (e: any) { if (e?.errorFields) return; message.error(e.message || 'Unable to connect'); }
     finally { setTesting(false); }
@@ -102,15 +100,14 @@ export default function Home() {
         {active==='inspection' && <InspectionPanel clusterId={clusterId!} onRun={runInspection}/>}
       </Spin>}
     </Content></Layout>
-    <Modal title="Connect a cluster" open={wizardOpen} onCancel={()=>{setWizardOpen(false);setConnection(undefined);}} onOk={submitWizard} okText="Test & connect" confirmLoading={testing} width={560} destroyOnClose>
-      <div className="wizard-intro">Connect securely to an Elasticsearch-compatible cluster. Credentials are stored locally in your SQLite database.</div>
+    <Modal title="Connect a cluster" open={wizardOpen} onCancel={()=>{setWizardOpen(false);}} onOk={submitWizard} okText="Test & connect" confirmLoading={testing} width={560} destroyOnClose>
+      <div className="wizard-intro">Connect to an Elasticsearch-compatible cluster. Credentials are stored locally in your SQLite database.</div>
       <Form form={form} layout="vertical" initialValues={{auth_type:'none'}}><Form.Item name="name" label="Connection name" rules={[{required:true}]}><Input placeholder="Production cluster"/></Form.Item><Form.Item name="endpoint" label="Endpoint URL" rules={[{required:true},{type:'url',message:'Enter a valid URL'}]}><Input placeholder="https://es.example.com:9200"/></Form.Item><Form.Item name="auth_type" label="Authentication"><Select options={[{label:'No Authorization',value:'none'},{label:'Basic Auth',value:'basic'},{label:'API Key',value:'api_key'}]}/></Form.Item><Form.Item noStyle shouldUpdate>{({getFieldValue})=>getFieldValue('auth_type')==='basic'?<><Form.Item name="username" label="Username" rules={[{required:true}]}><Input autoComplete="off"/></Form.Item><Form.Item name="password" label="Password" rules={[{required:true}]}><Input.Password autoComplete="new-password"/></Form.Item></>:getFieldValue('auth_type')==='api_key'?<Form.Item name="api_key" label="API Key" rules={[{required:true}]}><Input.Password autoComplete="new-password"/></Form.Item>:null}</Form.Item><Form.Item name="insecure_skip_verify" valuePropName="checked" label="Skip TLS certificate verification"><Switch checkedChildren="Skip" unCheckedChildren="Verify"/></Form.Item></Form>
-      {connection && <Alert type="success" showIcon message={`Connected: ${connection.cluster_name}`} description={`${connection.distribution} ${connection.version} · ${connection.status}`}/>}
     </Modal>
   </Layout>;
 }
 
 function NodePanel({clusterId}:{clusterId:number}) { const [nodes,setNodes]=useState<any[]>([]); useEffect(()=>{api.nodes(clusterId).then(setNodes).catch((e:any)=>message.error(e.message));},[clusterId]); return <Card title="Cluster nodes"><Table rowKey="id" dataSource={nodes} columns={[{title:'Node',dataIndex:'name'},{title:'Roles',dataIndex:'roles',render:(v:string[])=>v?.join(', ')},{title:'Heap',dataIndex:'heap_percent',render:(v:number)=><Progress percent={v||0} size="small"/>},{title:'CPU',dataIndex:'cpu_percent',render:(v:number)=>`${v||0}%`},{title:'Disk',dataIndex:'disk_percent',render:(v:number)=>`${v||0}%`}]}/></Card>; }
-function InspectionPanel({clusterId,onRun}:{clusterId:number;onRun:()=>void}) { const [rows,setRows]=useState<any[]>([]); useEffect(()=>{api.history(clusterId).then(setRows).catch(()=>{});},[clusterId]); return <Card title="Inspection history" extra={<Button type="primary" onClick={onRun}>Run inspection</Button>}><Table rowKey="id" dataSource={rows} columns={[{title:'Started',dataIndex:'created_at'},{title:'Findings',dataIndex:'finding_count'},{title:'Status',dataIndex:'status',render:(v:string)=><Tag color={v==='completed'?'success':'processing'}>{v}</Tag>}]} locale={{emptyText:<Empty description="No inspections yet. Run your first inspection to establish a baseline."/>}}/></Card>; }
+function InspectionPanel({clusterId,onRun}:{clusterId:number;onRun:()=>Promise<void>}) { const [rows,setRows]=useState<any[]>([]); useEffect(()=>{api.history(clusterId).then(setRows).catch(()=>{});},[clusterId]); const run=async()=>{await onRun();api.history(clusterId).then(setRows).catch(()=>{});}; return <Card title="Inspection history" extra={<Button type="primary" onClick={run}>Run inspection</Button>}><Table rowKey="id" dataSource={rows} columns={[{title:'Started',dataIndex:'created_at'},{title:'Findings',dataIndex:'finding_count'},{title:'Status',dataIndex:'status',render:(v:string)=><Tag color={v==='completed'?'success':'processing'}>{v}</Tag>}]} locale={{emptyText:<Empty description="No inspections yet. Run your first inspection to establish a baseline."/>}}/></Card>; }
 function formatBytes(n:number){if(!n)return '0 B';const u=['B','KB','MB','GB','TB'];const i=Math.min(Math.floor(Math.log(n)/Math.log(1024)),4);return `${(n/1024**i).toFixed(1)} ${u[i]}`;}
 function formatNumber(n:number){return new Intl.NumberFormat().format(n);}

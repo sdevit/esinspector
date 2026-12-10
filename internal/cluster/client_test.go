@@ -61,3 +61,27 @@ func TestNewRejectsInvalidEndpoint(t *testing.T) {
 		}
 	}
 }
+
+func TestIndicesPreservesQueryParameters(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/_cat/indices" {
+			t.Errorf("unexpected path %q", r.URL.Path)
+		}
+		if r.URL.Query().Get("format") != "json" || r.URL.Query().Get("bytes") != "b" {
+			t.Errorf("query parameters missing: %s", r.URL.RawQuery)
+		}
+		_ = json.NewEncoder(w).Encode([]map[string]any{{"index": "logs", "health": "green", "status": "open", "pri": "3", "rep": "1", "docs.count": "120", "docs.deleted": "5", "store.size": "4096", "pri.store.size": "2048"}})
+	}))
+	defer srv.Close()
+	c, err := New(store.Cluster{Endpoint: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := c.Indices(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Name != "logs" || rows[0].Primaries != 3 || rows[0].Docs != 120 || rows[0].StoreBytes != 4096 {
+		t.Fatalf("unexpected index rows: %+v", rows)
+	}
+}

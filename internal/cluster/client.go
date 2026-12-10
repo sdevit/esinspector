@@ -72,7 +72,12 @@ func New(c store.Cluster) (*Client, error) {
 }
 func (c *Client) request(ctx context.Context, path string, out any) error {
 	u := *c.Base
-	u.Path = strings.TrimRight(c.Base.Path, "/") + path
+	rel, e := url.Parse(path)
+	if e != nil {
+		return e
+	}
+	u.Path = strings.TrimRight(c.Base.Path, "/") + rel.Path
+	u.RawQuery = rel.RawQuery
 	req, e := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if e != nil {
 		return e
