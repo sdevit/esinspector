@@ -64,6 +64,10 @@ func TestNewRejectsInvalidEndpoint(t *testing.T) {
 
 func TestIndicesPreservesQueryParameters(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/*/_mapping" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"logs": map[string]any{"mappings": map[string]any{"properties": map[string]any{"message": map[string]any{"type": "text"}}}}})
+			return
+		}
 		if r.URL.Path != "/_cat/indices" {
 			t.Errorf("unexpected path %q", r.URL.Path)
 		}
@@ -81,7 +85,72 @@ func TestIndicesPreservesQueryParameters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 1 || rows[0].Name != "logs" || rows[0].Primaries != 3 || rows[0].Docs != 120 || rows[0].StoreBytes != 4096 {
+	if len(rows) != 1 || rows[0].Name != "logs" || rows[0].Primaries != 3 || rows[0].Docs != 120 || rows[0].StoreBytes != 4096 || rows[0].FieldCount != 1 {
 		t.Fatalf("unexpected index rows: %+v", rows)
+	}
+}
+
+func TestIndexDetailBuildsNestedFieldTreeAndCountsRuntimeFields(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/logs/_mapping", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"logs": map[string]any{"mappings": map[string]any{"properties": map[string]any{
+			"@timestamp": map[string]any{"type": "date"},
+			"user":       map[string]any{"properties": map[string]any{"name": map[string]any{"type": "text", "fields": map[string]any{"keyword": map[string]any{"type": "keyword"}}}, "age": map[string]any{"type": "integer"}}},
+		}, "runtime": map[string]any{"computed": map[string]any{"type": "keyword"}}}}})
+	})
+	mux.HandleFunc("/logs/_settings", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"logs": map[string]any{"settings": map[string]any{"index.number_of_shards": "3"}}})
+	})
+	mux.HandleFunc("/logs/_alias", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"logs": map[string]any{"aliases": map[string]any{"logs-read": map[string]any{}}}})
+	})
+	mux.HandleFunc("/logs/_stats/docs,store,indexing,search,segments,refresh,merge,fielddata,query_cache,request_cache", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"indices": map[string]any{"logs": map[string]any{"primaries": map[string]any{"docs": map[string]any{"count": 10}}}}})
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c, err := New(store.Cluster{Endpoint: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	detail, err := c.IndexDetail(context.Background(), "logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.FieldCount != 6 {
+		t.Fatalf("want 6 fields including object, multi-field and runtime field, got %d: %+v", detail.FieldCount, detail)
+	}
+	if detail.FieldTypes["date"] != 1 || detail.FieldTypes["object"] != 1 || detail.FieldTypes["text"] != 1 || detail.FieldTypes["integer"] != 1 || detail.FieldTypes["keyword"] != 2 {
+		t.Fatalf("unexpected field type counts: %+v", detail.FieldTypes)
+	}
+	if len(detail.Fields) != 3 || detail.Fields[1].Path != "user" || len(detail.Fields[1].Children) != 2 {
+		t.Fatalf("unexpected nested field tree: %+v", detail.Fields)
+	}
+	if _, ok := detail.Aliases["logs-read"]; !ok {
+		t.Fatalf("alias missing: %+v", detail.Aliases)
+	}
+}
+
+func TestIndexDetailRejectsPathInjection(t *testing.T) {
+	c, _ := New(store.Cluster{Endpoint: "http://127.0.0.1:9200"})
+	for _, name := range []string{"", "../_all", "logs/other", "logs?pretty", "logs#x"} {
+		if _, err := c.IndexDetail(context.Background(), name); err == nil {
+			t.Errorf("expected invalid index name %q", name)
+		}
+	}
+}
+
+func TestMappingDefinitionSupportsTypedAndTypelessMappings(t *testing.T) {
+	typed := map[string]any{"mappings": map[string]any{"_doc": map[string]any{"properties": map[string]any{"name": map[string]any{"type": "keyword"}}}}}
+	typeless := map[string]any{"mappings": map[string]any{"properties": map[string]any{"name": map[string]any{"type": "keyword"}}}}
+	for label, raw := range map[string]map[string]any{"typed": typed, "typeless": typeless} {
+		definition := mappingDefinition(raw)
+		if definition == nil {
+			t.Fatalf("%s mapping was not detected", label)
+		}
+		props, ok := definition["properties"].(map[string]any)
+		if !ok || len(props) != 1 {
+			t.Fatalf("%s properties missing: %+v", label, definition)
+		}
 	}
 }

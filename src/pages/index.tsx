@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, AutoComplete, Button, Card, Col, Empty, Form, Input, Layout, Menu, Modal, Progress, Row, Select, Space, Spin, Statistic, Switch, Table, Tag, Typography, message } from 'antd';
+import { Alert, AutoComplete, Button, Card, Col, Collapse, Empty, Form, Input, Layout, Menu, Modal, Progress, Row, Select, Space, Spin, Statistic, Switch, Table, Tag, Tree, Typography, message } from 'antd';
 import { AppstoreOutlined, ClusterOutlined, DatabaseOutlined, DashboardOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { api, type Cluster, type IndexInfo, type Overview } from '@/services/api';
 import './style.less';
@@ -18,7 +18,7 @@ export default function Home() {
   const [testing, setTesting] = useState(false);
   const [active, setActive] = useState('overview');
   const [search, setSearch] = useState('');
-  const [visibleColumns, setVisibleColumns] = useState(['name', 'health', 'primaries', 'replicas', 'docs', 'store_bytes']);
+  const [visibleColumns, setVisibleColumns] = useState(['name', 'health', 'primaries', 'replicas', 'docs', 'field_count', 'store_bytes']);
 
   const refreshClusters = async () => {
     try { const rows = await api.clusters(); setClusters(rows); if (!clusterId && rows.length) setClusterId(rows[0].id); }
@@ -63,6 +63,7 @@ export default function Home() {
     { key: 'primaries', title: 'Primary shards', dataIndex: 'primaries', sorter: (a: IndexInfo,b: IndexInfo) => a.primaries-b.primaries },
     { key: 'replicas', title: 'Replicas', dataIndex: 'replicas', sorter: (a: IndexInfo,b: IndexInfo) => a.replicas-b.replicas },
     { key: 'docs', title: 'Documents', dataIndex: 'docs', sorter: (a: IndexInfo,b: IndexInfo) => a.docs-b.docs },
+    { key: 'field_count', title: 'Fields', dataIndex: 'field_count', sorter: (a: IndexInfo,b: IndexInfo) => a.field_count-b.field_count, render: (v: number) => v ?? '—' },
     { key: 'deleted_docs', title: 'Deleted docs', dataIndex: 'deleted_docs', sorter: (a: IndexInfo,b: IndexInfo) => a.deleted_docs-b.deleted_docs },
     { key: 'store_bytes', title: 'Store size', dataIndex: 'store_bytes', sorter: (a: IndexInfo,b: IndexInfo) => a.store_bytes-b.store_bytes, render: (v: number) => formatBytes(v) },
     { key: 'primary_store_bytes', title: 'Primary size', dataIndex: 'primary_store_bytes', sorter: (a: IndexInfo,b: IndexInfo) => a.primary_store_bytes-b.primary_store_bytes, render: (v: number) => formatBytes(v) },
@@ -96,7 +97,7 @@ export default function Home() {
           <Row gutter={[16,16]}><Col xs={24} xl={14}><Card title="Cluster health" extra={<Tag color={overview?.status==='green'?'success':overview?.status==='yellow'?'warning':'error'}>{overview?.status || 'unknown'}</Tag>}><Row gutter={16}><Col span={12}><div className="metric-label">JVM heap usage</div><Progress percent={overview?.heap_percent || 0} status={(overview?.heap_percent || 0)>=90?'exception':'normal'} strokeColor={(overview?.heap_percent || 0)>=80?'#d97706':undefined}/></Col><Col span={12}><div className="metric-label">Disk usage</div><Progress percent={overview?.disk_percent || 0} status={(overview?.disk_percent || 0)>=90?'exception':'normal'}/></Col></Row><div className="health-grid"><div><small>Active shards</small><b>{overview?.active_shards ?? '—'}</b></div><div><small>Relocating</small><b>{overview?.relocating_shards ?? '—'}</b></div><div><small>Initializing</small><b>{overview?.initializing_shards ?? '—'}</b></div><div><small>Data nodes</small><b>{overview?.data_nodes ?? '—'}</b></div></div></Card></Col><Col xs={24} xl={10}><Card title="Inspection quick start" className="inspection-card"><div className="quick-icon"><ThunderboltOutlined/></div><Title level={4}>Find the cause, not just the symptom.</Title><Text type="secondary">Run checks for JVM pressure, shard sizing, disk watermarks, cluster allocation and index hygiene.</Text><Button type="primary" block onClick={runInspection}>Run cluster inspection</Button></Card></Col></Row>
           <Card title="Largest indices" className="table-card" extra={<Button type="link" onClick={()=>setActive('indices')}>View all indices →</Button>}><Table rowKey="name" size="middle" pagination={{pageSize:5}} dataSource={[...indices].sort((a,b)=>b.store_bytes-a.store_bytes).slice(0,5)} columns={columns.slice(0,6)} locale={{emptyText:'No index data'}}/></Card>
         </>}
-        {active==='indices' && <Card className="table-card" title="Indices" extra={<Space><Input.Search placeholder="Filter indices" allowClear value={search} onChange={e=>setSearch(e.target.value)} style={{width:220}}/><Select mode="multiple" maxTagCount="responsive" value={visibleColumns} onChange={setVisibleColumns} style={{minWidth:210}} options={allColumns.map(c=>({label:c.title,value:c.key}))}/></Space>}><Table rowKey="name" dataSource={filteredIndices} columns={columns} scroll={{x:true}} pagination={{pageSize:20,showSizeChanger:true}}/></Card>}
+        {active==='indices' && <Card className="table-card" title="Indices" extra={<Space><Input.Search placeholder="Filter indices" allowClear value={search} onChange={e=>setSearch(e.target.value)} style={{width:220}}/><Select mode="multiple" maxTagCount="responsive" value={visibleColumns} onChange={setVisibleColumns} style={{minWidth:210}} options={allColumns.map(c=>({label:c.title,value:c.key}))}/></Space>}><Table rowKey="name" dataSource={filteredIndices} columns={columns} scroll={{x:true}} pagination={{pageSize:20,showSizeChanger:true}} expandable={{expandedRowRender:(record:IndexInfo)=><IndexDetailPanel clusterId={clusterId!} name={record.name}/>}}/></Card>}
         {active==='nodes' && <NodePanel clusterId={clusterId!}/>}
         {active==='inspection' && <InspectionPanel clusterId={clusterId!} onRun={runInspection}/>}
         {active==='devtools' && <DevToolsPanel clusterId={clusterId!}/>}
@@ -107,6 +108,25 @@ export default function Home() {
       <Form form={form} layout="vertical" initialValues={{auth_type:'none'}}><Form.Item name="name" label="Connection name" rules={[{required:true}]}><Input placeholder="Production cluster"/></Form.Item><Form.Item name="endpoint" label="Endpoint URL" rules={[{required:true},{type:'url',message:'Enter a valid URL'}]}><Input placeholder="https://es.example.com:9200"/></Form.Item><Form.Item name="auth_type" label="Authentication"><Select options={[{label:'No Authorization',value:'none'},{label:'Basic Auth',value:'basic'},{label:'API Key',value:'api_key'}]}/></Form.Item><Form.Item noStyle shouldUpdate>{({getFieldValue})=>getFieldValue('auth_type')==='basic'?<><Form.Item name="username" label="Username" rules={[{required:true}]}><Input autoComplete="off"/></Form.Item><Form.Item name="password" label="Password" rules={[{required:true}]}><Input.Password autoComplete="new-password"/></Form.Item></>:getFieldValue('auth_type')==='api_key'?<Form.Item name="api_key" label="API Key" rules={[{required:true}]}><Input.Password autoComplete="new-password"/></Form.Item>:null}</Form.Item><Form.Item name="insecure_skip_verify" valuePropName="checked" label="Skip TLS certificate verification"><Switch checkedChildren="Skip" unCheckedChildren="Verify"/></Form.Item></Form>
     </Modal>
   </Layout>;
+}
+
+
+function IndexDetailPanel({clusterId,name}:{clusterId:number;name:string}) {
+ const [detail,setDetail]=useState<any>(); const [busy,setBusy]=useState(false);
+ useEffect(()=>{let alive=true;setBusy(true);api.indexDetail(clusterId,name).then(v=>{if(alive)setDetail(v)}).catch((e:any)=>message.error(`Unable to load ${name}: ${e.message}`)).finally(()=>{if(alive)setBusy(false)});return()=>{alive=false}},[clusterId,name]);
+ const treeData=(nodes:any[]):any[]=>nodes.map(n=>({title:<Space size={6}><Text strong>{n.name}</Text><Text type="secondary">{n.type}</Text><Text code type="secondary">{n.path}</Text></Space>,key:n.path,children:n.children?.length?treeData(n.children):undefined}));
+ const stats=detail?.stats||{}; const prim=stats.primaries||{}; const docs=prim.docs||{}; const store=prim.store||{}; const indexing=prim.indexing||{}; const search=prim.search||{}; const segments=prim.segments||{};
+ const typeRows=Object.entries(detail?.field_types||{}).map(([type,count])=>({type,count}));
+ return <div className="index-detail">{busy?<Spin/>:detail?<>
+  <Row gutter={[12,12]} className="index-detail-stats">{[['Fields',detail.field_count],['Documents',docs.count??'—'],['Deleted docs',docs.deleted??'—'],['Primary store',formatBytes(store.size_in_bytes||0)],['Segments',segments.count??'—'],['Indexing ops',indexing.index_total??'—'],['Search queries',search.query_total??'—']].map(([label,value])=><Col xs={12} sm={8} lg={3} key={String(label)}><Card size="small"><Statistic title={String(label)} value={value as any}/></Card></Col>)}</Row>
+  <Collapse defaultActiveKey={['fields']} items={[
+   {key:'fields',label:`Field mapping · ${detail.field_count} fields`,children:<Row gutter={16}><Col xs={24} lg={16}><Tree showLine defaultExpandAll treeData={treeData(detail.fields||[])}/></Col><Col xs={24} lg={8}><Typography.Title level={5}>Field types</Typography.Title><Table size="small" rowKey="type" pagination={false} dataSource={typeRows} columns={[{title:'Type',dataIndex:'type'},{title:'Count',dataIndex:'count',align:'right'}]}/></Col></Row>},
+   {key:'settings',label:'Index settings',children:<pre className="index-json">{JSON.stringify(detail.settings,null,2)}</pre>},
+   {key:'aliases',label:`Aliases · ${Object.keys(detail.aliases||{}).length}`,children:Object.keys(detail.aliases||{}).length?<Table size="small" pagination={false} rowKey="name" dataSource={Object.entries(detail.aliases).map(([name,value])=>({name,definition:value}))} columns={[{title:'Alias',dataIndex:'name'},{title:'Definition',dataIndex:'definition',render:(v:any)=><pre className="index-json">{JSON.stringify(v,null,2)}</pre>}]} />:<Empty description="No aliases"/>},
+   {key:'stats',label:'Index statistics',children:<pre className="index-json">{JSON.stringify(stats,null,2)}</pre>},
+   {key:'mapping',label:'Raw mapping JSON',children:<pre className="index-json">{JSON.stringify(detail.mapping,null,2)}</pre>}
+  ]}/>
+ </>:<Empty description="No index detail"/>}</div>;
 }
 
 function NodePanel({clusterId}:{clusterId:number}) { const [nodes,setNodes]=useState<any[]>([]); useEffect(()=>{api.nodes(clusterId).then(setNodes).catch((e:any)=>message.error(e.message));},[clusterId]); return <Card title="Cluster nodes"><Table rowKey="id" dataSource={nodes} columns={[{title:'Node',dataIndex:'name'},{title:'Roles',dataIndex:'roles',render:(v:string[])=>v?.join(', ')},{title:'Heap',dataIndex:'heap_percent',render:(v:number)=><Progress percent={v||0} size="small"/>},{title:'CPU',dataIndex:'cpu_percent',render:(v:number)=>`${v||0}%`},{title:'Disk',dataIndex:'disk_percent',render:(v:number)=>`${v||0}%`}]}/></Card>; }

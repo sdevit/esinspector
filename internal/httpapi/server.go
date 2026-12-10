@@ -175,6 +175,18 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		write(w, 200, v)
+	case "index-detail":
+		if r.Method != http.MethodGet {
+			method(w)
+			return
+		}
+		name := r.URL.Query().Get("name")
+		v, e := cl.IndexDetail(ctx, name)
+		if e != nil {
+			fail(w, 502, e)
+			return
+		}
+		write(w, 200, v)
 	case "nodes":
 		if r.Method != http.MethodGet {
 			method(w)

@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -50,6 +51,23 @@ type Index struct {
 	DeletedDocs       int64  `json:"deleted_docs"`
 	StoreBytes        int64  `json:"store_bytes"`
 	PrimaryStoreBytes int64  `json:"primary_store_bytes"`
+	FieldCount        int    `json:"field_count"`
+}
+type FieldNode struct {
+	Name     string      `json:"name"`
+	Path     string      `json:"path"`
+	Type     string      `json:"type,omitempty"`
+	Children []FieldNode `json:"children,omitempty"`
+}
+type IndexDetail struct {
+	Name       string         `json:"name"`
+	FieldCount int            `json:"field_count"`
+	FieldTypes map[string]int `json:"field_types"`
+	Fields     []FieldNode    `json:"fields"`
+	Mapping    map[string]any `json:"mapping"`
+	Settings   map[string]any `json:"settings"`
+	Aliases    map[string]any `json:"aliases"`
+	Stats      map[string]any `json:"stats"`
 }
 type Node struct {
 	ID          string   `json:"id"`
@@ -237,8 +255,143 @@ func (c *Client) Indices(ctx context.Context) ([]Index, error) {
 	for _, r := range rows {
 		out = append(out, Index{Name: str(r, "index"), Health: str(r, "health"), Status: str(r, "status"), Primaries: atoi(r["pri"]), Replicas: atoi(r["rep"]), Docs: atoi64(r["docs.count"]), DeletedDocs: atoi64(r["docs.deleted"]), StoreBytes: atoi64(r["store.size"]), PrimaryStoreBytes: atoi64(r["pri.store.size"])})
 	}
+	// Fetch mappings once for all indices rather than issuing one request per row.
+	// Mapping payloads can be large on real clusters, so preserve the CAT result
+	// when this optional enrichment is unavailable or exceeds the response limit.
+	var mappings map[string]any
+	if c.request(ctx, "/*/_mapping", &mappings) == nil {
+		for i := range out {
+			if raw, ok := mappings[out[i].Name].(map[string]any); ok {
+				definition := mappingDefinition(raw)
+				if definition != nil {
+					if props, ok := definition["properties"].(map[string]any); ok {
+						count := 0
+						buildFieldTree(props, "", map[string]int{}, &count)
+						out[i].FieldCount = count
+					}
+					if runtime, ok := definition["runtime"].(map[string]any); ok {
+						out[i].FieldCount += len(runtime)
+					}
+				}
+			}
+		}
+	}
 	return out, nil
 }
+func (c *Client) IndexDetail(ctx context.Context, name string) (IndexDetail, error) {
+	if strings.TrimSpace(name) == "" || strings.ContainsAny(name, "/\\?#") {
+		return IndexDetail{}, fmt.Errorf("invalid index name")
+	}
+	escaped := url.PathEscape(name)
+	var mappingRoot map[string]any
+	if err := c.request(ctx, "/"+escaped+"/_mapping", &mappingRoot); err != nil {
+		return IndexDetail{}, err
+	}
+	var settingsRoot map[string]any
+	if err := c.request(ctx, "/"+escaped+"/_settings?flat_settings=true&include_defaults=false", &settingsRoot); err != nil {
+		return IndexDetail{}, err
+	}
+	var aliasesRoot map[string]any
+	if err := c.request(ctx, "/"+escaped+"/_alias", &aliasesRoot); err != nil {
+		aliasesRoot = map[string]any{}
+	}
+	var statsRoot map[string]any
+	if err := c.request(ctx, "/"+escaped+"/_stats/docs,store,indexing,search,segments,refresh,merge,fielddata,query_cache,request_cache", &statsRoot); err != nil {
+		statsRoot = map[string]any{}
+	}
+	detail := IndexDetail{Name: name, FieldTypes: map[string]int{}, Fields: []FieldNode{}, Mapping: map[string]any{}, Settings: map[string]any{}, Aliases: map[string]any{}, Stats: map[string]any{}}
+	if raw, ok := mappingRoot[name].(map[string]any); ok {
+		detail.Mapping = raw
+		mappings := mappingDefinition(raw)
+		if mappings != nil {
+			if props, ok := mappings["properties"].(map[string]any); ok {
+				detail.Fields = buildFieldTree(props, "", detail.FieldTypes, &detail.FieldCount)
+			}
+			if runtime, ok := mappings["runtime"].(map[string]any); ok {
+				for name, value := range runtime {
+					v, _ := value.(map[string]any)
+					typ := str(v, "type")
+					if typ == "" {
+						typ = "runtime"
+					}
+					detail.FieldTypes[typ]++
+					detail.FieldCount++
+					detail.Fields = append(detail.Fields, FieldNode{Name: name, Path: name, Type: typ})
+				}
+			}
+		}
+	}
+	if raw, ok := settingsRoot[name].(map[string]any); ok {
+		detail.Settings = raw
+	}
+	if raw, ok := aliasesRoot[name].(map[string]any); ok {
+		detail.Aliases, _ = raw["aliases"].(map[string]any)
+	}
+	if raw, ok := statsRoot["indices"].(map[string]any); ok {
+		if idx, ok := raw[name].(map[string]any); ok {
+			detail.Stats = idx
+		}
+	}
+	return detail, nil
+}
+
+func mappingDefinition(raw map[string]any) map[string]any {
+	mappings, _ := raw["mappings"].(map[string]any)
+	if mappings == nil {
+		mappings = raw
+	}
+	if _, ok := mappings["properties"]; ok {
+		return mappings
+	}
+	for _, value := range mappings {
+		candidate, ok := value.(map[string]any)
+		if !ok {
+			continue
+		}
+		if _, exists := candidate["properties"]; exists {
+			return candidate
+		}
+	}
+	return nil
+}
+
+func buildFieldTree(properties map[string]any, prefix string, types map[string]int, total *int) []FieldNode {
+	keys := make([]string, 0, len(properties))
+	for key := range properties {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	out := make([]FieldNode, 0, len(keys))
+	for _, name := range keys {
+		raw, _ := properties[name].(map[string]any)
+		path := name
+		if prefix != "" {
+			path = prefix + "." + name
+		}
+		typ := str(raw, "type")
+		if typ == "" {
+			if _, ok := raw["properties"]; ok {
+				typ = "object"
+			} else if _, ok := raw["fields"]; ok {
+				typ = "multi_field"
+			} else {
+				typ = "object"
+			}
+		}
+		node := FieldNode{Name: name, Path: path, Type: typ}
+		types[typ]++
+		*total++
+		if child, ok := raw["properties"].(map[string]any); ok {
+			node.Children = append(node.Children, buildFieldTree(child, path, types, total)...)
+		}
+		if child, ok := raw["fields"].(map[string]any); ok {
+			node.Children = append(node.Children, buildFieldTree(child, path, types, total)...)
+		}
+		out = append(out, node)
+	}
+	return out
+}
+
 func (c *Client) Nodes(ctx context.Context) ([]Node, error) {
 	var raw map[string]any
 	if e := c.request(ctx, "/_nodes/stats/jvm,os,fs", &raw); e != nil {
