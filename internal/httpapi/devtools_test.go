@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -31,7 +32,13 @@ func TestValidateDevtoolsRequestPolicy(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateDevtoolsRequest(tc.in)
+			err := validateDevtoolsPath(tc.in.Path)
+			if err == nil && !isMutationRequest(tc.in.Method, tc.in.Path) {
+				err = validateReadOnlyDevtoolsRequest(tc.in)
+			}
+			if err == nil && isMutationRequest(tc.in.Method, tc.in.Path) {
+				err = errors.New("operation mode required")
+			}
 			if (err == nil) != tc.ok {
 				t.Fatalf("valid=%v err=%v", tc.ok, err)
 			}
@@ -77,3 +84,55 @@ func TestDevtoolsExecutesAndPersistsHistory(t *testing.T) {
 	}
 }
 func itoa(v int64) string { return strconv.FormatInt(v, 10) }
+
+func TestMutatingDevtoolsRequiresModeAndPerRequestConfirmation(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "PUT" || r.URL.Path != "/logs/_settings" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"acknowledged":true}`))
+	}))
+	defer upstream.Close()
+	st, err := store.Open(filepath.Join(t.TempDir(), "audit.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	c, err := st.SaveCluster(store.Cluster{Name: "test", Endpoint: upstream.URL, AuthType: "none"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := New(st)
+	base := "/api/clusters/" + itoa(c.ID) + "/devtools"
+	call := func(path string, body string) int {
+		req := httptest.NewRequest("POST", path, strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	payloadBytes, _ := json.Marshal(devtoolsRequest{Method: "PUT", Path: "/logs/_settings", Body: `{"index":{"number_of_replicas":0}}`, Confirmed: true})
+	payload := string(payloadBytes)
+	if got := call(base, payload); got != 403 {
+		t.Fatalf("without operation mode got HTTP %d", got)
+	}
+	if got := call(base+"/mode", `{"confirm":true}`); got != 200 {
+		t.Fatalf("enable mode got HTTP %d", got)
+	}
+	if got := call(base, strings.Replace(payload, `"confirmed":true`, `"confirmed":false`, 1)); got != 403 {
+		t.Fatalf("without per-request confirmation got HTTP %d", got)
+	}
+	if got := call(base, payload); got != 200 {
+		t.Fatalf("confirmed mutation got HTTP %d", got)
+	}
+	rows, err := st.ListOperationAudit(c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("want three audit records, got %+v", rows)
+	}
+	if rows[0].Outcome != "success" || !rows[0].Confirmed || rows[1].Outcome != "blocked" || rows[2].Outcome != "blocked" {
+		t.Fatalf("unexpected audit trail: %+v", rows)
+	}
+}

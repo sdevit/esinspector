@@ -35,6 +35,19 @@ type DevtoolsEntry struct {
 	DurationMS int64     `json:"duration_ms"`
 	CreatedAt  time.Time `json:"created_at"`
 }
+type OperationAudit struct {
+	ID         int64     `json:"id"`
+	ClusterID  int64     `json:"cluster_id"`
+	Method     string    `json:"method"`
+	Path       string    `json:"path"`
+	Body       string    `json:"body"`
+	StatusCode int       `json:"status_code"`
+	DurationMS int64     `json:"duration_ms"`
+	Outcome    string    `json:"outcome"`
+	Error      string    `json:"error,omitempty"`
+	Confirmed  bool      `json:"confirmed"`
+	CreatedAt  time.Time `json:"created_at"`
+}
 type Inspection struct {
 	ID           int64           `json:"id"`
 	ClusterID    int64           `json:"cluster_id"`
@@ -59,7 +72,9 @@ func Open(path string) (*Store, error) {
  CREATE TABLE IF NOT EXISTS inspections (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,status TEXT NOT NULL,finding_count INTEGER NOT NULL DEFAULT 0,findings TEXT NOT NULL DEFAULT '[]',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
  CREATE INDEX IF NOT EXISTS idx_inspections_cluster_created ON inspections(cluster_id,created_at DESC);
  CREATE TABLE IF NOT EXISTS devtools_history (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,method TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',status_code INTEGER NOT NULL DEFAULT 0,duration_ms INTEGER NOT NULL DEFAULT 0,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
- CREATE INDEX IF NOT EXISTS idx_devtools_cluster_created ON devtools_history(cluster_id,created_at DESC);`
+ CREATE INDEX IF NOT EXISTS idx_devtools_cluster_created ON devtools_history(cluster_id,created_at DESC);
+ CREATE TABLE IF NOT EXISTS operation_audit (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,method TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',status_code INTEGER NOT NULL DEFAULT 0,duration_ms INTEGER NOT NULL DEFAULT 0,outcome TEXT NOT NULL,error TEXT NOT NULL DEFAULT '',confirmed INTEGER NOT NULL DEFAULT 0,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
+ CREATE INDEX IF NOT EXISTS idx_operation_audit_cluster_created ON operation_audit(cluster_id,created_at DESC);`
 	if _, err = db.Exec(schema); err != nil {
 		db.Close()
 		return nil, err
@@ -169,6 +184,34 @@ func (s *Store) ListDevtoolsHistory(clusterID int64) ([]DevtoolsEntry, error) {
 		if err = rows.Scan(&e.ID, &e.ClusterID, &e.Method, &e.Path, &e.Body, &e.StatusCode, &e.DurationMS, &e.CreatedAt); err != nil {
 			return nil, err
 		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SaveOperationAudit(e OperationAudit) (OperationAudit, error) {
+	res, err := s.DB.Exec(`INSERT INTO operation_audit(cluster_id,method,path,body,status_code,duration_ms,outcome,error,confirmed) VALUES(?,?,?,?,?,?,?,?,?)`, e.ClusterID, e.Method, e.Path, e.Body, e.StatusCode, e.DurationMS, e.Outcome, e.Error, e.Confirmed)
+	if err != nil {
+		return e, err
+	}
+	e.ID, _ = res.LastInsertId()
+	e.CreatedAt = time.Now().UTC()
+	return e, nil
+}
+func (s *Store) ListOperationAudit(clusterID int64) ([]OperationAudit, error) {
+	rows, err := s.DB.Query(`SELECT id,cluster_id,method,path,body,status_code,duration_ms,outcome,error,confirmed,created_at FROM operation_audit WHERE cluster_id=? ORDER BY created_at DESC,id DESC LIMIT 200`, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []OperationAudit{}
+	for rows.Next() {
+		var e OperationAudit
+		var confirmed int
+		if err = rows.Scan(&e.ID, &e.ClusterID, &e.Method, &e.Path, &e.Body, &e.StatusCode, &e.DurationMS, &e.Outcome, &e.Error, &confirmed, &e.CreatedAt); err != nil {
+			return nil, err
+		}
+		e.Confirmed = confirmed != 0
 		out = append(out, e)
 	}
 	return out, rows.Err()
