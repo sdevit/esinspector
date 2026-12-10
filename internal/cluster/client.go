@@ -1,0 +1,249 @@
+package cluster
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/sdevit/esinspector/internal/store"
+)
+
+type Client struct {
+	Base    *url.URL
+	HTTP    *http.Client
+	Cluster store.Cluster
+}
+type Overview struct {
+	Name               string  `json:"name"`
+	Version            string  `json:"version"`
+	Distribution       string  `json:"distribution"`
+	Status             string  `json:"status"`
+	Nodes              int     `json:"nodes"`
+	DataNodes          int     `json:"data_nodes"`
+	Indices            int     `json:"indices"`
+	Shards             int     `json:"shards"`
+	ActiveShards       int     `json:"active_shards"`
+	RelocatingShards   int     `json:"relocating_shards"`
+	InitializingShards int     `json:"initializing_shards"`
+	UnassignedShards   int     `json:"unassigned_shards"`
+	HeapPercent        float64 `json:"heap_percent"`
+	DiskPercent        float64 `json:"disk_percent"`
+	Docs               int64   `json:"docs"`
+	StoreBytes         int64   `json:"store_bytes"`
+}
+type Index struct {
+	Name              string `json:"name"`
+	Health            string `json:"health"`
+	Status            string `json:"status"`
+	Primaries         int    `json:"primaries"`
+	Replicas          int    `json:"replicas"`
+	Docs              int64  `json:"docs"`
+	DeletedDocs       int64  `json:"deleted_docs"`
+	StoreBytes        int64  `json:"store_bytes"`
+	PrimaryStoreBytes int64  `json:"primary_store_bytes"`
+}
+type Node struct {
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Roles       []string `json:"roles"`
+	HeapPercent float64  `json:"heap_percent"`
+	CPUPercent  float64  `json:"cpu_percent"`
+	DiskPercent float64  `json:"disk_percent"`
+}
+
+func New(c store.Cluster) (*Client, error) {
+	u, e := url.Parse(strings.TrimRight(c.Endpoint, "/"))
+	if e != nil || u.Scheme == "" || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return nil, fmt.Errorf("endpoint must be an http or https URL")
+	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	if c.InsecureSkipVerify {
+		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	}
+	return &Client{Base: u, HTTP: &http.Client{Transport: tr, Timeout: 15 * time.Second}, Cluster: c}, nil
+}
+func (c *Client) request(ctx context.Context, path string, out any) error {
+	u := *c.Base
+	u.Path = strings.TrimRight(c.Base.Path, "/") + path
+	req, e := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if e != nil {
+		return e
+	}
+	switch c.Cluster.AuthType {
+	case "basic":
+		req.SetBasicAuth(c.Cluster.Username, c.Cluster.Password)
+	case "api_key":
+		req.Header.Set("Authorization", "ApiKey "+c.Cluster.APIKey)
+	}
+	resp, e := c.HTTP.Do(req)
+	if e != nil {
+		return fmt.Errorf("cluster request failed: %w", e)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		return fmt.Errorf("cluster returned %s: %s", resp.Status, strings.TrimSpace(string(b)))
+	}
+	if out == nil {
+		return nil
+	}
+	if e = json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(out); e != nil {
+		return fmt.Errorf("invalid cluster response: %w", e)
+	}
+	return nil
+}
+func (c *Client) Test(ctx context.Context) (map[string]any, error) {
+	var root map[string]any
+	if e := c.request(ctx, "/", &root); e != nil {
+		return nil, e
+	}
+	version, _ := root["version"].(map[string]any)
+	v, _ := version["number"].(string)
+	dist := "Elasticsearch"
+	if b, _ := version["build_flavor"].(string); b == "oss" {
+		dist = "Elasticsearch OSS"
+	}
+	if d, _ := version["distribution"].(string); d != "" {
+		dist = strings.ToUpper(d[:1]) + d[1:]
+	}
+	if tagline, _ := root["tagline"].(string); strings.Contains(strings.ToLower(tagline), "opensearch") {
+		dist = "OpenSearch"
+	}
+	if v == "" {
+		v = "unknown"
+	}
+	name, _ := root["cluster_name"].(string)
+	return map[string]any{"version": v, "distribution": dist, "cluster_name": name, "status": "connected"}, nil
+}
+func (c *Client) Overview(ctx context.Context) (Overview, error) {
+	var h map[string]any
+	if e := c.request(ctx, "/_cluster/health", &h); e != nil {
+		return Overview{}, e
+	}
+	var stats map[string]any
+	if e := c.request(ctx, "/_cluster/stats", &stats); e != nil {
+		return Overview{}, e
+	}
+	var nodes map[string]any
+	if e := c.request(ctx, "/_nodes/stats/jvm,fs,process", &nodes); e != nil {
+		return Overview{}, e
+	}
+	var root map[string]any
+	if e := c.request(ctx, "/", &root); e != nil {
+		return Overview{}, e
+	}
+	o := Overview{Name: str(root, "cluster_name"), Status: str(h, "status"), Nodes: num(h, "number_of_nodes"), DataNodes: num(h, "number_of_data_nodes"), Shards: num(h, "active_shards") + num(h, "relocating_shards") + num(h, "initializing_shards") + num(h, "unassigned_shards"), ActiveShards: num(h, "active_shards"), RelocatingShards: num(h, "relocating_shards"), InitializingShards: num(h, "initializing_shards"), UnassignedShards: num(h, "unassigned_shards")}
+	ver, _ := root["version"].(map[string]any)
+	o.Version = str(ver, "number")
+	o.Distribution = "Elasticsearch"
+	if d := str(ver, "distribution"); d != "" {
+		o.Distribution = strings.ToUpper(d[:1]) + d[1:]
+	}
+	if tag := strings.ToLower(str(root, "tagline")); strings.Contains(tag, "opensearch") {
+		o.Distribution = "OpenSearch"
+	}
+	indices, _ := stats["indices"].(map[string]any)
+	o.Indices = num(indices, "count")
+	docs, _ := indices["docs"].(map[string]any)
+	o.Docs = int64(numf(docs, "count"))
+	storeStats, _ := indices["store"].(map[string]any)
+	o.StoreBytes = int64(numf(storeStats, "size_in_bytes"))
+	heap, fs := 0.0, 0.0
+	nodesMap, _ := nodes["nodes"].(map[string]any)
+	for _, v := range nodesMap {
+		n, _ := v.(map[string]any)
+		j, _ := n["jvm"].(map[string]any)
+		mem, _ := j["mem"].(map[string]any)
+		heap += numf(mem, "heap_used_percent")
+		f, _ := n["fs"].(map[string]any)
+		totalStats, _ := f["total"].(map[string]any)
+		total := numf(totalStats, "total_in_bytes")
+		free := numf(totalStats, "available_in_bytes")
+		if total > 0 {
+			fs += (total - free) / total * 100
+		}
+	}
+	if len(nodesMap) > 0 {
+		o.HeapPercent = heap / float64(len(nodesMap))
+		o.DiskPercent = fs / float64(len(nodesMap))
+	}
+	return o, nil
+}
+func (c *Client) Indices(ctx context.Context) ([]Index, error) {
+	var rows []map[string]any
+	if e := c.request(ctx, "/_cat/indices?format=json&bytes=b&expand_wildcards=all", &rows); e != nil {
+		return nil, e
+	}
+	out := make([]Index, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, Index{Name: str(r, "index"), Health: str(r, "health"), Status: str(r, "status"), Primaries: atoi(r["pri"]), Replicas: atoi(r["rep"]), Docs: atoi64(r["docs.count"]), DeletedDocs: atoi64(r["docs.deleted"]), StoreBytes: atoi64(r["store.size"]), PrimaryStoreBytes: atoi64(r["pri.store.size"])})
+	}
+	return out, nil
+}
+func (c *Client) Nodes(ctx context.Context) ([]Node, error) {
+	var raw map[string]any
+	if e := c.request(ctx, "/_nodes/stats/jvm,os,fs", &raw); e != nil {
+		return nil, e
+	}
+	nodes, _ := raw["nodes"].(map[string]any)
+	out := []Node{}
+	for id, v := range nodes {
+		n, _ := v.(map[string]any)
+		j, _ := n["jvm"].(map[string]any)
+		mem, _ := j["mem"].(map[string]any)
+		osStats, _ := n["os"].(map[string]any)
+		cpu, _ := osStats["cpu"].(map[string]any)
+		f, _ := n["fs"].(map[string]any)
+		fsTotal, _ := f["total"].(map[string]any)
+		total := numf(fsTotal, "total_in_bytes")
+		free := numf(fsTotal, "available_in_bytes")
+		disk := 0.0
+		if total > 0 {
+			disk = (total - free) / total * 100
+		}
+		roles := []string{}
+		if rr, ok := n["roles"].([]any); ok {
+			for _, x := range rr {
+				roles = append(roles, fmt.Sprint(x))
+			}
+		}
+		out = append(out, Node{ID: id, Name: str(n, "name"), Roles: roles, HeapPercent: numf(mem, "heap_used_percent"), CPUPercent: numf(cpu, "percent"), DiskPercent: disk})
+	}
+	return out, nil
+}
+func str(m map[string]any, k string) string { v, _ := m[k].(string); return v }
+func num(m map[string]any, k string) int    { return int(numf(m, k)) }
+func numf(m map[string]any, k string) float64 {
+	if m == nil {
+		return 0
+	}
+	switch v := m[k].(type) {
+	case float64:
+		return v
+	case json.Number:
+		f, _ := v.Float64()
+		return f
+	}
+	return 0
+}
+func atoi(v any) int { return int(atoi64(v)) }
+func atoi64(v any) int64 {
+	switch x := v.(type) {
+	case string:
+		n, _ := strconv.ParseInt(strings.ReplaceAll(x, ",", ""), 10, 64)
+		return n
+	case float64:
+		return int64(x)
+	}
+	return 0
+}
+
+var _ = base64.StdEncoding

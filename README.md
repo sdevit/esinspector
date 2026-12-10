@@ -1,0 +1,32 @@
+# ESInspector
+
+ESInspector is a local-first inspection and operations console for Elasticsearch, OpenSearch and Easysearch.
+
+## Features
+
+- Connect clusters using no authentication, Basic Auth or API Key.
+- Cluster overview: version, nodes, indices, shards, JVM heap and disk metrics.
+- Index explorer with filtering, sortable columns and configurable visible fields.
+- Node resource overview.
+- Baseline inspections for JVM pressure, unassigned/high shard counts and deleted-document ratios.
+- Inspection history persisted in SQLite.
+- Single-binary distribution: Umi builds into `.public`, then Go embeds the frontend at compile time.
+
+## Development
+
+Requirements: Go 1.22+, Node.js 20+, npm.
+
+```bash
+make web
+make test
+make build
+./esinspector
+```
+
+The default listener is `127.0.0.1:8080` and the default database is `~/.esinspector/data.db`. Binding to localhost is intentional: the UI has no login, so do not expose it to an untrusted network. To listen on another interface, set `ESINSPECTOR_LISTEN` or pass `-listen` and protect access at the network layer.
+
+## Stack
+
+- Backend: Go, `net/http`, SQLite (`modernc.org/sqlite`).
+- Frontend: Umi Max, React, TypeScript, Ant Design.
+- Distribution: Umi output `.public/`, embedded by `static.go`.

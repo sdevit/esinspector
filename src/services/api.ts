@@ -1,0 +1,20 @@
+export type Cluster = { id: number; name: string; endpoint: string; auth_type: string; version?: string; distribution?: string; status?: string };
+export type Overview = { name: string; version: string; distribution: string; status: string; nodes: number; data_nodes: number; indices: number; shards: number; active_shards: number; relocating_shards: number; initializing_shards: number; unassigned_shards: number; heap_percent: number; disk_percent: number; docs: number; store_bytes: number };
+export type IndexInfo = { name: string; health: string; status: string; primaries: number; replicas: number; docs: number; deleted_docs: number; store_bytes: number; primary_store_bytes: number };
+async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+  return body as T;
+}
+export const api = {
+  clusters: () => call<Cluster[]>('/api/clusters'),
+  createCluster: (data: Record<string, unknown>) => call<Cluster>('/api/clusters', { method: 'POST', body: JSON.stringify(data) }),
+  deleteCluster: (id: number) => call(`/api/clusters/${id}`, { method: 'DELETE' }),
+  testCluster: (data: Record<string, unknown>) => call<{ version: string; distribution: string; cluster_name: string; status: string }>('/api/clusters/test', { method: 'POST', body: JSON.stringify(data) }),
+  overview: (id: number) => call<Overview>(`/api/clusters/${id}/overview`),
+  indices: (id: number, params?: Record<string, unknown>) => call<IndexInfo[]>(`/api/clusters/${id}/indices`),
+  nodes: (id: number) => call<any[]>(`/api/clusters/${id}/nodes`),
+  inspect: (id: number) => call<any>(`/api/clusters/${id}/inspections`, { method: 'POST' }),
+  history: (id: number) => call<any[]>(`/api/clusters/${id}/inspections`),
+};
