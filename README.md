@@ -16,6 +16,20 @@ ESInspector is a local-first inspection and operations console for Elasticsearch
 - SQLite operation audit log records mutation attempts, request payloads, HTTP status, duration, outcome and confirmation state.
 - Single-binary distribution: Umi builds into `.public`, then Go embeds the frontend at compile time.
 
+## Releases and dependency updates
+
+- Dependabot checks GitHub Actions, Go modules and npm dependencies weekly, grouping related updates into pull requests.
+- Pushing a `v*` tag runs the release pipeline: frontend/backend validation, cross-compilation and GitHub Release publication.
+- Release archives are provided for Linux (amd64/arm64), macOS (amd64/arm64) and Windows (amd64), with a `SHA256SUMS` file.
+- To rebuild an existing tagged release, run the **Release** workflow manually and provide its tag.
+
+Create a release by pushing a version tag, for example:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
 ## Development
 
 Requirements: Go 1.22+, Node.js 20+, npm.
