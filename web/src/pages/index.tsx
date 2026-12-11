@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWorkspaceStore } from '@/shared/store/workspace';
 import { Alert, Button, Card, Col, Form, Input, Layout, Menu, Modal, Progress, Row, Select, Space, Spin, Statistic, Switch, Table, Tag, Typography, message } from 'antd';
-import { AppstoreOutlined, ClusterOutlined, DatabaseOutlined, DashboardOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, ClusterOutlined, DatabaseOutlined, DashboardOutlined, FileSearchOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { api, type IndexInfo } from '@/services/api';
 import './style.less';
 import { IndexDetailPanel, IndexStorageMap } from '@/features/indices';
@@ -11,6 +11,7 @@ import { InspectionPanel } from '@/features/inspections';
 import { DiagnosticsPanel } from '@/features/diagnostics';
 import { DevToolsPanel } from '@/features/devtools';
 import { PerformancePanel } from '@/features/performance';
+import { OfflineAnalysisPanel } from '@/features/offline-analysis';
 import { formatBytes, formatNumber } from '@/shared/lib/format';
 
 const { Sider, Content } = Layout;
@@ -93,16 +94,17 @@ export default function Home() {
         {key:'inspection', icon:<ThunderboltOutlined/>, label:'Inspections'},
         {key:'diagnostics', icon:<SafetyCertificateOutlined/>, label:'Diagnostics'},
         {key:'performance', icon:<ThunderboltOutlined/>, label:'Performance Analyzer'},
+        {key:'offline-analysis', icon:<FileSearchOutlined/>, label:'Offline Analysis'},
         {key:'devtools', icon:<SettingOutlined/>, label:'DevTools'},
       ]}/>
       <div className="side-label cluster-label">CONNECTIONS <Button type="text" size="small" icon={<PlusOutlined/>} onClick={() => {form.resetFields();setWizardOpen(true);}} /></div>
       <div className="cluster-list">{clusters.map(c => <div key={c.id} className={`cluster-item ${clusterId===c.id?'selected':''}`} onClick={() => {setClusterId(c.id);setActive('overview')}}><span className="cluster-dot"/><span className="cluster-name">{c.name}</span><span className="cluster-version">{c.version || ''}</span></div>)}{!clusters.length && <Text type="secondary" className="empty-hint">No clusters connected</Text>}</div>
       <div className="sider-bottom"><SettingOutlined/> <span>Settings</span><span className="version">v0.1.0</span></div>
     </Sider>
-    <Layout><div className="topbar"><div><Text type="secondary">Workspace</Text><span className="crumb"> / </span><Text strong>{active==='overview'?'Overview':active==='indices'?'Indices':active==='explorer'?'Cluster Explorer':active==='shards'?'Shard Analyzer':active==='inspection'?'Inspections':active==='diagnostics'?'Diagnostics':active==='performance'?'Performance Analyzer':'DevTools'}</Text></div><Space><Tag color="green">LOCAL MODE</Tag><Button icon={<ReloadOutlined/>} onClick={() => {refreshClusters(); if(clusterId) {queryClient.invalidateQueries({queryKey:['cluster',clusterId]});}}}>Refresh</Button><Button type="primary" icon={<PlusOutlined/>} onClick={() => setWizardOpen(true)}>Add cluster</Button></Space></div>
+    <Layout><div className="topbar"><div><Text type="secondary">Workspace</Text><span className="crumb"> / </span><Text strong>{active==='overview'?'Overview':active==='indices'?'Indices':active==='explorer'?'Cluster Explorer':active==='shards'?'Shard Analyzer':active==='inspection'?'Inspections':active==='diagnostics'?'Diagnostics':active==='performance'?'Performance Analyzer':active==='offline-analysis'?'Offline Analysis':'DevTools'}</Text></div><Space><Tag color="green">LOCAL MODE</Tag><Button icon={<ReloadOutlined/>} onClick={() => {refreshClusters(); if(clusterId) {queryClient.invalidateQueries({queryKey:['cluster',clusterId]});}}}>Refresh</Button><Button type="primary" icon={<PlusOutlined/>} onClick={() => setWizardOpen(true)}>Add cluster</Button></Space></div>
     <Content className="main-content">
       {!clusters.length ? <div className="welcome"><div className="welcome-icon"><AppstoreOutlined/></div><Title level={2}>Your clusters, understood.</Title><Text type="secondary">Connect an Elasticsearch, OpenSearch, or Easysearch cluster to begin inspecting its health and performance.</Text><Button type="primary" size="large" icon={<PlusOutlined/>} onClick={() => setWizardOpen(true)}>Connect your first cluster</Button></div> : <Spin spinning={loading}>
-        <div className="page-heading"><div><Title level={2}>{active==='overview'?'Cluster overview':active==='indices'?'Index explorer':active==='explorer'?'Cluster Explorer':active==='shards'?'Shard Analyzer':active==='inspection'?'Cluster inspections':active==='diagnostics'?'Cluster diagnostics':active==='performance'?'Cluster performance':'Guided DevTools'}</Title><Text type="secondary">{currentCluster?.name} <span className="crumb">·</span> {overview?.distribution || currentCluster?.distribution || 'Elasticsearch'} {overview?.version || currentCluster?.version ? ` ${overview?.version || currentCluster?.version}` : ''}</Text></div>{active==='inspection' && <Button type="primary" icon={<ThunderboltOutlined/>} onClick={runInspection}>Run inspection</Button>}</div>
+        <div className="page-heading"><div><Title level={2}>{active==='overview'?'Cluster overview':active==='indices'?'Index explorer':active==='explorer'?'Cluster Explorer':active==='shards'?'Shard Analyzer':active==='inspection'?'Cluster inspections':active==='diagnostics'?'Cluster diagnostics':active==='performance'?'Cluster performance':active==='offline-analysis'?'Export evidence and analyze GC logs':'Guided DevTools'}</Title><Text type="secondary">{currentCluster?.name} <span className="crumb">·</span> {overview?.distribution || currentCluster?.distribution || 'Elasticsearch'} {overview?.version || currentCluster?.version ? ` ${overview?.version || currentCluster?.version}` : ''}</Text></div>{active==='inspection' && <Button type="primary" icon={<ThunderboltOutlined/>} onClick={runInspection}>Run inspection</Button>}</div>
         {active==='overview' && <>
           <Row gutter={[16,16]} className="stat-row">{[
             ['Nodes',overview?.nodes,'Cluster members'],['Indices',overview?.indices,'Open indices'],['Shards',overview?.shards,`${overview?.unassigned_shards || 0} unassigned`],['Documents',formatNumber(overview?.docs || 0),'Across all indices'],
@@ -119,7 +121,8 @@ export default function Home() {
         {active==='shards' && <ExplorerPanel clusterId={clusterId!} mode="shards"/>}
         {active==='inspection' && <InspectionPanel clusterId={clusterId!} onRun={runInspection}/>}
         {active==='diagnostics' && <DiagnosticsPanel clusterId={clusterId!}/> }
-        {active==='performance' && <PerformancePanel clusterId={clusterId!}/>}
+        {active==='performance' && <PerformancePanel clusterId={clusterId!}/> }
+        {active==='offline-analysis' && currentCluster && <OfflineAnalysisPanel cluster={currentCluster}/>}
         {active==='devtools' && <DevToolsPanel clusterId={clusterId!}/>}
       </Spin>}
     </Content></Layout>

@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "max dev",
     "build": "max build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:gc-parser": "node scripts/test-gc-parser.cjs"
   },
   "dependencies": {
     "@ant-design/icons": "^5.6.1",
