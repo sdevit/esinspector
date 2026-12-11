@@ -12,7 +12,7 @@ ESInspector is a local-first inspection and operations console for Elasticsearch
 - Shard Analyzer: searchable/filterable primary and replica shard inventory, unassigned reasons, relocating/initializing states, and active recovery stages with file/byte/translog progress.
 - Node resource overview.
 - Scenario-based baseline inspections for red/yellow cluster health, JVM pressure, unassigned/high shard counts, zero-replica indices, oversized/undersized primary shards and deleted-document ratios.
-- Diagnostics rule engine correlates live cluster health, shard placement/allocation, per-node JVM and thread-pool telemetry, index statistics, and saved inspection history into evidence-backed findings with severity, confidence, root-cause context and remediation guidance.
+- Diagnostics rule engine correlates live cluster health, shard placement/allocation, per-node JVM and thread-pool telemetry, index statistics, and saved inspection history into evidence-backed findings with severity, confidence, root-cause context and remediation guidance (`GET /api/clusters/{id}/diagnostics`). Partial optional telemetry failures are reported alongside findings instead of discarding the entire report.
 - Inspection runs persist complete findings, evidence and remediation guidance; historical runs can be expanded and filtered by severity.
 - Inspection history persisted in SQLite.
 - Guided DevTools console with API path suggestions, request examples, endpoint-aware hints, JSON request bodies, response formatting, status and latency.

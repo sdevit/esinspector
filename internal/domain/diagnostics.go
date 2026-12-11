@@ -29,11 +29,18 @@ type DiagnosticFinding struct {
 	Evidence       []DiagnosticEvidence `json:"evidence"`
 }
 
+type DiagnosticCollectionIssue struct {
+	Source     string    `json:"source"`
+	Message    string    `json:"message"`
+	ObservedAt time.Time `json:"observed_at"`
+}
+
 type DiagnosticReport struct {
-	ClusterID   int64               `json:"cluster_id"`
-	GeneratedAt time.Time           `json:"generated_at"`
-	Findings    []DiagnosticFinding `json:"findings"`
-	Summary     DiagnosticSummary   `json:"summary"`
+	ClusterID        int64                       `json:"cluster_id"`
+	GeneratedAt      time.Time                   `json:"generated_at"`
+	Findings         []DiagnosticFinding         `json:"findings"`
+	CollectionIssues []DiagnosticCollectionIssue `json:"collection_issues,omitempty"`
+	Summary          DiagnosticSummary           `json:"summary"`
 }
 
 type DiagnosticSummary struct {

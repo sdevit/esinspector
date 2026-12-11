@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/sdevit/esinspector/internal/infrastructure/persistence/sqlite"
+	"github.com/sdevit/esinspector/internal/domain"
 )
 
 func TestOverviewAndNodes(t *testing.T) {
@@ -26,7 +26,7 @@ func TestOverviewAndNodes(t *testing.T) {
 	mux.HandleFunc("/_nodes/stats/jvm,os,fs,thread_pool", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(nodeStats) })
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c, err := New(sqlite.Cluster{Endpoint: srv.URL})
+	c, err := New(domain.Cluster{Endpoint: srv.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestOverviewAndNodes(t *testing.T) {
 
 func TestNewRejectsInvalidEndpoint(t *testing.T) {
 	for _, endpoint := range []string{"", "localhost:9200", "ftp://localhost"} {
-		if _, err := New(sqlite.Cluster{Endpoint: endpoint}); err == nil {
+		if _, err := New(domain.Cluster{Endpoint: endpoint}); err == nil {
 			t.Errorf("expected error for %q", endpoint)
 		}
 	}
@@ -77,10 +77,10 @@ func TestIndicesPreservesQueryParameters(t *testing.T) {
 		if r.URL.Query().Get("format") != "json" || r.URL.Query().Get("bytes") != "b" {
 			t.Errorf("query parameters missing: %s", r.URL.RawQuery)
 		}
-		_ = json.NewEncoder(w).Encode([]map[string]any{{"index": "logs", "health": "green", "status": "open", "pri": "3", "rep": "1", "docs.count": "120", "docs.deleted": "5", "sqlite.size": "4096", "pri.sqlite.size": "2048"}})
+		_ = json.NewEncoder(w).Encode([]map[string]any{{"index": "logs", "health": "green", "status": "open", "pri": "3", "rep": "1", "docs.count": "120", "docs.deleted": "5", "store.size": "4096", "pri.store.size": "2048"}})
 	}))
 	defer srv.Close()
-	c, err := New(sqlite.Cluster{Endpoint: srv.URL})
+	c, err := New(domain.Cluster{Endpoint: srv.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestIndicesPreservesQueryParameters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 1 || rows[0].Name != "logs" || rows[0].Primaries != 3 || rows[0].Docs != 120 || rows[0].StoreBytes != 4096 || rows[0].FieldCount != 1 {
+	if len(rows) != 1 || rows[0].Name != "logs" || rows[0].Primaries != 3 || rows[0].Docs != 120 || rows[0].StoreBytes != 4096 || rows[0].PrimaryStoreBytes != 2048 || rows[0].FieldCount != 1 {
 		t.Fatalf("unexpected index rows: %+v", rows)
 	}
 }
@@ -112,7 +112,7 @@ func TestIndexDetailBuildsNestedFieldTreeAndCountsRuntimeFields(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c, err := New(sqlite.Cluster{Endpoint: srv.URL})
+	c, err := New(domain.Cluster{Endpoint: srv.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestIndexDetailBuildsNestedFieldTreeAndCountsRuntimeFields(t *testing.T) {
 }
 
 func TestIndexDetailRejectsPathInjection(t *testing.T) {
-	c, _ := New(sqlite.Cluster{Endpoint: "http://127.0.0.1:9200"})
+	c, _ := New(domain.Cluster{Endpoint: "http://127.0.0.1:9200"})
 	for _, name := range []string{"", "../_all", "logs/other", "logs?pretty", "logs#x"} {
 		if _, err := c.IndexDetail(context.Background(), name); err == nil {
 			t.Errorf("expected invalid index name %q", name)
@@ -177,7 +177,7 @@ func TestExplorerCollectsShardPlacementAndOptionalData(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c, err := New(sqlite.Cluster{Endpoint: srv.URL})
+	c, err := New(domain.Cluster{Endpoint: srv.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestExplorerToleratesOptionalEndpointFailures(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	c, err := New(sqlite.Cluster{Endpoint: srv.URL})
+	c, err := New(domain.Cluster{Endpoint: srv.URL})
 	if err != nil {
 		t.Fatal(err)
 	}

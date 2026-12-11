@@ -294,7 +294,7 @@ func (c *Client) Indices(ctx context.Context) ([]Index, error) {
 	}
 	out := make([]Index, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, Index{Name: str(r, "index"), Health: str(r, "health"), Status: str(r, "status"), Primaries: atoi(r["pri"]), Replicas: atoi(r["rep"]), Docs: atoi64(r["docs.count"]), DeletedDocs: atoi64(r["docs.deleted"]), StoreBytes: atoi64(r["sqlite.size"]), PrimaryStoreBytes: atoi64(r["pri.sqlite.size"])})
+		out = append(out, Index{Name: str(r, "index"), Health: str(r, "health"), Status: str(r, "status"), Primaries: atoi(r["pri"]), Replicas: atoi(r["rep"]), Docs: atoi64(r["docs.count"]), DeletedDocs: atoi64(r["docs.deleted"]), StoreBytes: atoi64(r["store.size"]), PrimaryStoreBytes: atoi64(r["pri.store.size"])})
 	}
 	// Fetch mappings once for all indices rather than issuing one request per row.
 	// Mapping payloads can be large on real clusters, so preserve the CAT result

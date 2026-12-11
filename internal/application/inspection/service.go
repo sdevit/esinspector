@@ -62,19 +62,32 @@ func (s *Service) RunDiagnostics(ctx context.Context, id int64) (domain.Diagnost
 		return domain.DiagnosticReport{}, err
 	}
 	overviewAt := time.Now().UTC()
-	indices, err := cl.Indices(ctx)
-	if err != nil {
-		return domain.DiagnosticReport{}, err
-	}
+	indices, indicesErr := cl.Indices(ctx)
 	indicesAt := time.Now().UTC()
-	explorer, err := cl.Explorer(ctx)
-	if err != nil {
-		return domain.DiagnosticReport{}, err
-	}
+	explorer, explorerErr := cl.Explorer(ctx)
 	explorerAt := time.Now().UTC()
+	collectionIssues := make([]domain.DiagnosticCollectionIssue, 0, 2)
+	if indicesErr != nil {
+		collectionIssues = append(collectionIssues, domain.DiagnosticCollectionIssue{Source: "_cat/indices", Message: indicesErr.Error(), ObservedAt: indicesAt})
+	}
+	if explorerErr != nil {
+		collectionIssues = append(collectionIssues, domain.DiagnosticCollectionIssue{Source: "cluster explorer", Message: explorerErr.Error(), ObservedAt: explorerAt})
+	}
 	history, historyErr := s.records.ListInspections(id)
 	if historyErr != nil {
 		return domain.DiagnosticReport{}, historyErr
 	}
-	return s.engine.Evaluate(diagnostics.Snapshot{ClusterID: id, CapturedAt: captured, Overview: o, OverviewObservedAt: overviewAt, Indices: indices, IndicesObservedAt: indicesAt, Explorer: explorer, ExplorerObservedAt: explorerAt, InspectionHistory: history}), nil
+	diagnosticIndices := make([]diagnostics.IndexMetrics, 0, len(indices))
+	for _, idx := range indices {
+		diagnosticIndices = append(diagnosticIndices, diagnostics.IndexMetrics{Name: idx.Name, Status: idx.Status, Primaries: idx.Primaries, Replicas: idx.Replicas, Docs: idx.Docs, DeletedDocs: idx.DeletedDocs, PrimaryStoreBytes: idx.PrimaryStoreBytes})
+	}
+	diagnosticExplorer := diagnostics.ExplorerMetrics{Nodes: make([]diagnostics.NodeMetrics, 0, len(explorer.Nodes)), Shards: make([]diagnostics.ShardMetrics, 0, len(explorer.Shards))}
+	for _, node := range explorer.Nodes {
+		diagnosticExplorer.Nodes = append(diagnosticExplorer.Nodes, diagnostics.NodeMetrics{Name: node.Name, HeapPercent: node.HeapPercent, ThreadPoolQueue: node.ThreadPoolQueue, ThreadPoolActive: node.ThreadPoolActive, ThreadPoolRejected: node.ThreadPoolRejected})
+	}
+	for _, shard := range explorer.Shards {
+		diagnosticExplorer.Shards = append(diagnosticExplorer.Shards, diagnostics.ShardMetrics{State: shard.State, Primary: shard.Primary, Node: shard.Node, UnassignedReason: shard.UnassignedReason})
+	}
+	diagnosticOverview := diagnostics.ClusterMetrics{Status: o.Status, UnassignedShards: o.UnassignedShards, HeapPercent: o.HeapPercent, ThreadPoolQueue: o.ThreadPoolQueue, ThreadPoolActive: o.ThreadPoolActive, ThreadPoolRejected: o.ThreadPoolRejected}
+	return s.engine.Evaluate(diagnostics.Snapshot{ClusterID: id, CapturedAt: captured, Overview: diagnosticOverview, OverviewObservedAt: overviewAt, Indices: diagnosticIndices, IndicesObservedAt: indicesAt, Explorer: diagnosticExplorer, ExplorerObservedAt: explorerAt, InspectionHistory: history, CollectionIssues: collectionIssues}), nil
 }

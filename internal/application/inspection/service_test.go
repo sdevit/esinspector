@@ -31,7 +31,7 @@ func TestRunDiagnosticsCombinesLiveSignalsAndInspectionHistory(t *testing.T) {
 	})
 	mux.HandleFunc("/*/_mapping", func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode(map[string]any{}) })
 	mux.HandleFunc("/_cat/shards", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode([]map[string]any{{"index": "events", "shard": "0", "prirep": "p", "state": "UNASSIGNED", "unassigned.reason": "NODE_LEFT"}})
+		http.Error(w, "monitor privilege missing", http.StatusForbidden)
 	})
 	mux.HandleFunc("/_cat/recovery", func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode([]map[string]any{}) })
 	mux.HandleFunc("/_cluster/settings", func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode(map[string]any{}) })
@@ -58,6 +58,9 @@ func TestRunDiagnosticsCombinesLiveSignalsAndInspectionHistory(t *testing.T) {
 	}
 	if report.ClusterID != c.ID || report.Summary.Critical < 2 || report.Summary.Warning < 1 {
 		t.Fatalf("unexpected diagnostic report: %+v", report)
+	}
+	if len(report.CollectionIssues) != 1 || report.CollectionIssues[0].Source != "cluster explorer" {
+		t.Fatalf("expected partial collection warning without failing diagnostics: %+v", report.CollectionIssues)
 	}
 	codes := map[string]bool{}
 	for _, f := range report.Findings {

@@ -8,20 +8,48 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sdevit/esinspector/internal/cluster"
 	"github.com/sdevit/esinspector/internal/domain"
 )
 
 type Snapshot struct {
 	ClusterID          int64
 	CapturedAt         time.Time
-	Overview           cluster.Overview
+	Overview           ClusterMetrics
 	OverviewObservedAt time.Time
-	Indices            []cluster.Index
+	Indices            []IndexMetrics
 	IndicesObservedAt  time.Time
-	Explorer           cluster.Explorer
+	Explorer           ExplorerMetrics
 	ExplorerObservedAt time.Time
 	InspectionHistory  []domain.Inspection
+	CollectionIssues   []domain.DiagnosticCollectionIssue
+}
+
+// These input models are deliberately independent of the Elasticsearch transport DTOs.
+// Adapters map their collected telemetry into this stable rule-engine contract.
+type ClusterMetrics struct {
+	Status             string
+	UnassignedShards   int
+	HeapPercent        float64
+	ThreadPoolQueue    int64
+	ThreadPoolActive   int64
+	ThreadPoolRejected int64
+}
+type IndexMetrics struct {
+	Name, Status                         string
+	Primaries, Replicas                  int
+	Docs, DeletedDocs, PrimaryStoreBytes int64
+}
+type NodeMetrics struct {
+	Name                                                  string
+	HeapPercent                                           float64
+	ThreadPoolQueue, ThreadPoolActive, ThreadPoolRejected int64
+}
+type ShardMetrics struct {
+	State, Primary, Node, UnassignedReason string
+}
+type ExplorerMetrics struct {
+	Nodes  []NodeMetrics
+	Shards []ShardMetrics
 }
 
 type Rule interface {
@@ -58,7 +86,7 @@ func (e *Engine) Evaluate(s Snapshot) domain.DiagnosticReport {
 		}
 		return findings[i].Code < findings[j].Code
 	})
-	report := domain.DiagnosticReport{ClusterID: s.ClusterID, GeneratedAt: time.Now().UTC(), Findings: findings}
+	report := domain.DiagnosticReport{ClusterID: s.ClusterID, GeneratedAt: time.Now().UTC(), Findings: findings, CollectionIssues: append([]domain.DiagnosticCollectionIssue(nil), s.CollectionIssues...)}
 	for _, f := range findings {
 		switch f.Severity {
 		case domain.DiagnosticCritical:

@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sdevit/esinspector/internal/cluster"
 	"github.com/sdevit/esinspector/internal/domain"
 )
 
@@ -12,9 +11,9 @@ func TestEngineCorrelatesSignalsAndBuildsSummary(t *testing.T) {
 	now := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
 	s := Snapshot{
 		ClusterID: 7, CapturedAt: now, OverviewObservedAt: now.Add(-time.Second), IndicesObservedAt: now.Add(-2 * time.Second), ExplorerObservedAt: now.Add(-3 * time.Second),
-		Overview: cluster.Overview{Status: "red", UnassignedShards: 2, HeapPercent: 85, ThreadPoolRejected: 9, ThreadPoolQueue: 4},
-		Indices:  []cluster.Index{{Name: "events", Status: "open", Primaries: 2, Replicas: 0, Docs: 800000, DeletedDocs: 300000, PrimaryStoreBytes: 120 << 30}},
-		Explorer: cluster.Explorer{Nodes: []cluster.Node{{Name: "data-a", HeapPercent: 94}}, Shards: []cluster.Shard{{State: "UNASSIGNED", Primary: "p", UnassignedReason: "NODE_LEFT"}}},
+		Overview: ClusterMetrics{Status: "red", UnassignedShards: 2, HeapPercent: 85, ThreadPoolRejected: 9, ThreadPoolQueue: 4},
+		Indices:  []IndexMetrics{{Name: "events", Status: "open", Primaries: 2, Replicas: 0, Docs: 800000, DeletedDocs: 300000, PrimaryStoreBytes: 120 << 30}},
+		Explorer: ExplorerMetrics{Nodes: []NodeMetrics{{Name: "data-a", HeapPercent: 94}}, Shards: []ShardMetrics{{State: "UNASSIGNED", Primary: "p", UnassignedReason: "NODE_LEFT"}}},
 	}
 	report := Default().Evaluate(s)
 	if report.ClusterID != 7 || report.GeneratedAt.IsZero() || report.GeneratedAt.Before(now) {
@@ -41,7 +40,7 @@ func TestEngineCorrelatesSignalsAndBuildsSummary(t *testing.T) {
 }
 
 func TestEngineDoesNotFlagMissingOptionalTelemetry(t *testing.T) {
-	report := Default().Evaluate(Snapshot{ClusterID: 1, CapturedAt: time.Now(), Overview: cluster.Overview{Status: "green"}})
+	report := Default().Evaluate(Snapshot{ClusterID: 1, CapturedAt: time.Now(), Overview: ClusterMetrics{Status: "green"}})
 	if len(report.Findings) != 0 {
 		t.Fatalf("missing optional telemetry should not create findings: %+v", report.Findings)
 	}
@@ -49,7 +48,7 @@ func TestEngineDoesNotFlagMissingOptionalTelemetry(t *testing.T) {
 
 func TestNodeShardSkewRequiresEnoughEvidence(t *testing.T) {
 	rule := NodeShardSkewRule{MinimumShards: 10, SkewRatio: .5}
-	if got := rule.Evaluate(Snapshot{Explorer: cluster.Explorer{Shards: []cluster.Shard{{Node: "a", State: "STARTED"}}}}); len(got) != 0 {
+	if got := rule.Evaluate(Snapshot{Explorer: ExplorerMetrics{Shards: []ShardMetrics{{Node: "a", State: "STARTED"}}}}); len(got) != 0 {
 		t.Fatalf("unexpected finding with one node: %+v", got)
 	}
 }
@@ -77,8 +76,16 @@ func TestInspectionHistoryIsAttachedAsHistoricalEvidence(t *testing.T) {
 }
 
 func TestFindingIDsAreUniquePerIndex(t *testing.T) {
-	got := (IndexReplicaRule{}).Evaluate(Snapshot{Indices: []cluster.Index{{Name: "a", Status: "open", Primaries: 1}, {Name: "b", Status: "open", Primaries: 2}}})
+	got := (IndexReplicaRule{}).Evaluate(Snapshot{Indices: []IndexMetrics{{Name: "a", Status: "open", Primaries: 1}, {Name: "b", Status: "open", Primaries: 2}}})
 	if len(got) != 2 || got[0].ID == got[1].ID {
 		t.Fatalf("finding IDs must identify individual resources: %+v", got)
+	}
+}
+
+func TestReportPreservesCollectionIssues(t *testing.T) {
+	observed := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
+	report := Default().Evaluate(Snapshot{ClusterID: 3, CollectionIssues: []domain.DiagnosticCollectionIssue{{Source: "_cat/indices", Message: "forbidden", ObservedAt: observed}}})
+	if len(report.CollectionIssues) != 1 || report.CollectionIssues[0].Source != "_cat/indices" || !report.CollectionIssues[0].ObservedAt.Equal(observed) {
+		t.Fatalf("collection issue was not preserved: %+v", report.CollectionIssues)
 	}
 }
