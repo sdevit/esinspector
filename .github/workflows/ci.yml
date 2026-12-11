@@ -25,13 +25,19 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: Install frontend dependencies
         run: npm ci --legacy-peer-deps --no-audit --no-fund
+        working-directory: web
       - name: Type check
         run: npm run typecheck
+        working-directory: web
       - name: Build frontend
         run: npm run build
+        working-directory: web
       - name: Test backend
-        run: go test ./internal/...
+        run: go test -race ./internal/...
+      - name: Vet backend
+        run: go vet ./internal/...
       - name: Build single binary
         run: go build -trimpath -ldflags '-s -w' -o esinspector .

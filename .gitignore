@@ -1,4 +1,7 @@
+.*/node_modules/
 node_modules/
+web/node_modules/
+web/.public/
 .public/
 dist/
 esinspector
@@ -8,5 +11,6 @@ esinspector
 .env
 .DS_Store
 coverage/
-src/.umi/
-src/.umi-*
+web/src/.umi/
+web/src/.umi-*
+web/src/.umi-production/

@@ -3,14 +3,13 @@ package main
 import (
 	"flag"
 	"log"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
-	"time"
 
 	"github.com/sdevit/esinspector/internal/httpapi"
+	"github.com/sdevit/esinspector/internal/platform/httpserver"
 	"github.com/sdevit/esinspector/internal/store"
 )
 
@@ -26,20 +25,17 @@ func main() {
 	}
 	defer st.Close()
 	api := httpapi.New(st)
-	mux := http.NewServeMux()
-	mux.Handle("/api/", api.Handler())
-	mux.Handle("/", staticHandler())
-	srv := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
+	app := httpserver.New(api.Handler(), staticHandler())
 	go func() {
 		log.Printf("ESInspector %s listening on http://%s (database: %s)", version, *addr, *dbPath)
-		if e := srv.ListenAndServe(); e != nil && e != http.ErrServerClosed {
+		if e := app.Listen(*addr); e != nil {
 			log.Fatal(e)
 		}
 	}()
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
 	<-ch
-	_ = srv.Close()
+	_ = app.Shutdown()
 }
 func env(k, d string) string {
 	if v := os.Getenv(k); v != "" {

@@ -1,4 +1,4 @@
-.PHONY: all web build dev test clean run
+.PHONY: all web build dev test test-web clean run
 
 NPM ?= npm
 BINARY ?= esinspector
@@ -8,23 +8,24 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 all: build
 
 web:
-	$(NPM) ci --legacy-peer-deps --no-audit --no-fund
-	$(NPM) run build
+	cd web && $(NPM) ci --legacy-peer-deps --no-audit --no-fund
+	cd web && $(NPM) run build
 
 build: web
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BINARY) .
 
 dev:
-	$(NPM) run dev
+	cd web && $(NPM) run dev
 
 test:
-	go test ./internal/...
+	go test -race ./internal/...
+	go vet ./internal/...
 
 test-web:
-	$(NPM) run typecheck
+	cd web && $(NPM) run typecheck
 
 run: build
 	./$(BINARY)
 
 clean:
-	rm -rf node_modules .public dist $(BINARY)
+	rm -rf web/node_modules web/.public web/dist .public dist $(BINARY)

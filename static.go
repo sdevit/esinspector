@@ -8,11 +8,11 @@ import (
 	"strings"
 )
 
-//go:embed .public
+//go:embed web/.public
 var publicFS embed.FS
 
 func staticHandler() http.Handler {
-	sub, err := fs.Sub(publicFS, ".public")
+	sub, err := fs.Sub(publicFS, "web/.public")
 	if err != nil {
 		panic(err)
 	}

@@ -52,3 +52,31 @@ The default listener is `127.0.0.1:8080` and the default database is `~/.esinspe
 - Backend: Go, `net/http`, SQLite (`modernc.org/sqlite`).
 - Frontend: Umi Max, React, TypeScript, Ant Design.
 - Distribution: Umi output `.public/`, embedded by `static.go`.
+
+## Architecture
+
+The repository is organized as a Go backend and an independently buildable frontend:
+
+```text
+.
+├── internal/
+│   ├── cluster/                 # Elasticsearch-compatible transport client and cluster DTOs
+│   ├── httpapi/                 # HTTP API handlers, DevTools and response helpers
+│   ├── inspection/              # Inspection rules and finding engine
+│   ├── platform/httpserver/     # Fiber application, middleware and transport adapters
+│   └── store/                   # SQLite persistence
+├── web/
+│   ├── src/
+│   │   ├── features/            # Feature-oriented UI modules
+│   │   ├── pages/               # Application pages and composition
+│   │   ├── services/            # Backend API client
+│   │   └── shared/              # Shared formatting and UI utilities
+│   ├── public/
+│   └── package.json
+├── main.go
+└── static.go                    # Embeds web/.public into the Go binary
+```
+
+The frontend is built from `web/` (`make web`, `make dev`, `make test-web`). Its generated `web/.public` directory is embedded by Go, preserving the single-binary deployment model. The HTTP runtime is Fiber v2 with recovery, request ID, access logging and compression middleware. Existing API handlers are adapted at the transport boundary during the migration, keeping API semantics stable while allowing route handlers and domain services to be migrated incrementally.
+
+Backend package boundaries are intentional: `cluster` owns Elasticsearch-compatible API access, `inspection` owns diagnostic rules, `store` owns persistence, `httpapi` owns HTTP contracts, and `platform/httpserver` owns the Fiber runtime. Feature UI code belongs under `web/src/features/<feature>` rather than growing the application page into a monolith.
