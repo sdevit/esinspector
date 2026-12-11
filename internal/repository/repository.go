@@ -3,6 +3,8 @@ package repository
 
 import (
 	"errors"
+	"time"
+
 	"github.com/sdevit/esinspector/internal/domain"
 )
 
@@ -30,6 +32,13 @@ type DevToolsRepository interface {
 	ListDevtoolsHistory(int64) ([]domain.DevtoolsEntry, error)
 	SaveOperationAudit(domain.OperationAudit) (domain.OperationAudit, error)
 	ListOperationAudit(int64) ([]domain.OperationAudit, error)
+}
+
+// PerformanceRepository is a time-series port; its implementation is not a
+// relational persistence adapter and must not be backed by the metadata DB.
+type PerformanceRepository interface {
+	SavePerformanceSamples([]domain.PerformanceSample) error
+	ListPerformanceSamples(clusterID int64, since time.Time) ([]domain.PerformanceSample, error)
 }
 type Repository interface {
 	ClusterRepository

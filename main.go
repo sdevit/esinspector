@@ -1,14 +1,17 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/sdevit/esinspector/internal/httpapi"
+	"github.com/sdevit/esinspector/internal/infrastructure/metrics/embedded"
 	"github.com/sdevit/esinspector/internal/infrastructure/persistence/sqlite"
 	"github.com/sdevit/esinspector/internal/platform/httpserver"
 )
@@ -18,24 +21,59 @@ var version = "dev"
 func main() {
 	addr := flag.String("listen", env("ESINSPECTOR_LISTEN", "127.0.0.1:8080"), "HTTP listen address (default is localhost for safety)")
 	dbPath := flag.String("db", env("ESINSPECTOR_DB", defaultDB()), "SQLite database path")
+	metricsPath := flag.String("metrics-dir", env("ESINSPECTOR_METRICS_DIR", ""), "embedded performance metrics directory (default: alongside SQLite database)")
+	metricsRetention := flag.String("metrics-retention", env("ESINSPECTOR_METRICS_RETENTION", "60m"), "performance history retention (5m to 60m)")
 	flag.Parse()
 	st, err := sqlite.Open(*dbPath)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer st.Close()
-	api := httpapi.New(st, st, st)
-	app := httpserver.New(api.Handler(), staticHandler())
-	go func() {
-		log.Printf("ESInspector %s listening on http://%s (database: %s)", version, *addr, *dbPath)
-		if e := app.Listen(*addr); e != nil {
-			log.Fatal(e)
+	if *metricsPath == "" {
+		base := filepath.Dir(*dbPath)
+		if *dbPath == ":memory:" {
+			base = "./data"
 		}
+		*metricsPath = filepath.Join(base, "performance-metrics")
+	}
+	retention, err := time.ParseDuration(*metricsRetention)
+	if err != nil {
+		log.Fatalf("invalid performance metrics retention %q: %v", *metricsRetention, err)
+	}
+	metricsStore, err := embedded.Open(*metricsPath, retention)
+	if err != nil {
+		log.Fatalf("open performance metrics storage: %v", err)
+	}
+	defer func() {
+		if closeErr := metricsStore.Close(); closeErr != nil {
+			log.Printf("close performance metrics storage: %v", closeErr)
+		}
+	}()
+	api := httpapi.New(st, st, st, metricsStore)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	api.Start(ctx)
+	app := httpserver.New(api.Handler(), staticHandler())
+	listenErr := make(chan error, 1)
+	go func() {
+		log.Printf("ESInspector %s listening on http://%s (database: %s, performance metrics: %s, retention: %s)", version, *addr, *dbPath, *metricsPath, metricsStore.PerformanceRetention())
+		listenErr <- app.Listen(*addr)
 	}()
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
-	<-ch
-	_ = app.Shutdown()
+	defer signal.Stop(ch)
+	select {
+	case sig := <-ch:
+		log.Printf("received %s, shutting down", sig)
+	case listenErr := <-listenErr:
+		if listenErr != nil {
+			log.Printf("HTTP server stopped: %v", listenErr)
+		}
+	}
+	cancel()
+	if err := app.Shutdown(); err != nil {
+		log.Printf("HTTP server shutdown: %v", err)
+	}
 }
 func env(k, d string) string {
 	if v := os.Getenv(k); v != "" {

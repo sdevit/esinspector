@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	performanceapp "github.com/sdevit/esinspector/internal/application/performance"
 	clusterclient "github.com/sdevit/esinspector/internal/cluster"
 	"github.com/sdevit/esinspector/internal/diagnostics"
 	"github.com/sdevit/esinspector/internal/domain"
@@ -18,14 +19,19 @@ import (
 )
 
 type Service struct {
-	clusters          repository.ClusterRepository
-	records           repository.InspectionRepository
-	engine            *diagnostics.Engine
-	diagnosticRecords repository.DiagnosticsRepository
+	clusters           repository.ClusterRepository
+	records            repository.InspectionRepository
+	engine             *diagnostics.Engine
+	diagnosticRecords  repository.DiagnosticsRepository
+	performanceRecords repository.PerformanceRepository
 }
 
-func New(clusters repository.ClusterRepository, records repository.InspectionRepository, diagnosticRecords repository.DiagnosticsRepository) *Service {
-	return &Service{clusters: clusters, records: records, engine: diagnostics.Default(), diagnosticRecords: diagnosticRecords}
+func New(clusters repository.ClusterRepository, records repository.InspectionRepository, diagnosticRecords repository.DiagnosticsRepository, performanceRecords ...repository.PerformanceRepository) *Service {
+	service := &Service{clusters: clusters, records: records, engine: diagnostics.Default(), diagnosticRecords: diagnosticRecords}
+	if len(performanceRecords) > 0 {
+		service.performanceRecords = performanceRecords[0]
+	}
+	return service
 }
 func (s *Service) List(id int64) ([]domain.Inspection, error) { return s.records.ListInspections(id) }
 func (s *Service) client(id int64) (*clusterclient.Client, error) {
@@ -155,6 +161,34 @@ func (s *Service) RunDiagnostics(ctx context.Context, id int64) (domain.Diagnost
 	}
 	diagnosticOverview := diagnostics.ClusterMetrics{Status: o.Status, UnassignedShards: o.UnassignedShards, HeapPercent: o.HeapPercent, ThreadPoolQueue: o.ThreadPoolQueue, ThreadPoolActive: o.ThreadPoolActive, ThreadPoolRejected: o.ThreadPoolRejected}
 	report := s.engine.WithConfig(config).Evaluate(diagnostics.Snapshot{ClusterID: id, CapturedAt: captured, Overview: diagnosticOverview, OverviewObservedAt: overviewAt, Indices: diagnosticIndices, IndicesObservedAt: indicesAt, Explorer: diagnosticExplorer, ExplorerObservedAt: explorerAt, InspectionHistory: history, CollectionIssues: collectionIssues})
+	// Correlate recent persisted performance telemetry into the same diagnostic
+	// report. No samples means no performance claim; current cumulative counters
+	// are never misrepresented as rates.
+	if s.performanceRecords != nil {
+		performanceReport, performanceErr := performanceapp.New(s.clusters, s.performanceRecords).Query(id, "5m")
+		if performanceErr != nil {
+			report.CollectionIssues = append(report.CollectionIssues, domain.DiagnosticCollectionIssue{Source: "performance history", Message: performanceErr.Error(), ObservedAt: time.Now().UTC()})
+		} else {
+			for _, item := range performanceReport.Findings {
+				if setting, ok := config.Rules[item.Code]; ok && !setting.Enabled {
+					continue
+				}
+				report.Findings = append(report.Findings, domain.DiagnosticFinding{ID: item.Code + ":" + item.NodeID, Code: item.Code, Category: "performance", Severity: item.Severity, Title: item.Code, Summary: item.Summary, RootCause: "Recent node-level time-series telemetry indicates elevated resource pressure.", Recommendation: item.Recommendation, Confidence: "medium", Evidence: []domain.DiagnosticEvidence{{Source: "performance_samples", ObservedAt: item.ObservedAt, Values: map[string]any{"node_id": item.NodeID, "node_name": item.NodeName, "summary": item.Summary}}}})
+			}
+			report.Summary = domain.DiagnosticSummary{}
+			for _, item := range report.Findings {
+				switch item.Severity {
+				case domain.DiagnosticCritical:
+					report.Summary.Critical++
+				case domain.DiagnosticWarning:
+					report.Summary.Warning++
+				case domain.DiagnosticInfo:
+					report.Summary.Info++
+				}
+			}
+		}
+	}
+
 	if s.diagnosticRecords != nil {
 		raw, marshalErr := json.Marshal(report)
 		if marshalErr != nil {
@@ -194,6 +228,7 @@ func (s *Service) SaveDiagnosticRules(id int64, config domain.DiagnosticRuleConf
 		"CLUSTER_HEALTH_RED": {}, "CLUSTER_HEALTH_YELLOW": {}, "SHARDS_UNASSIGNED": {},
 		"JVM_HEAP_PRESSURE":      {"warning_percent": true, "critical_percent": true},
 		"THREAD_POOL_REJECTIONS": {}, "SHARD_PLACEMENT_SKEW": {}, "INDEX_WITHOUT_REPLICAS": {},
+		"PERFORMANCE_NODE_CPU_HIGH": {}, "PERFORMANCE_NODE_CPU_ELEVATED": {}, "PERFORMANCE_JVM_HEAP_HIGH": {}, "PERFORMANCE_THREAD_POOL_CONGESTION": {}, "PERFORMANCE_GC_PRESSURE": {},
 		"INSPECTION_HISTORY_CONTEXT": {},
 		"INDEX_DELETED_DOCS_HIGH":    {"minimum_deleted_docs": true, "ratio": true},
 		"INDEX_PRIMARY_SHARD_LARGE":  {"warning_bytes": true}, "INDEX_PRIMARY_SHARD_SMALL": {},

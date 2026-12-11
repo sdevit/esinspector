@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sdevit/esinspector/internal/domain"
+	"github.com/sdevit/esinspector/internal/infrastructure/metrics/embedded"
 	"github.com/sdevit/esinspector/internal/infrastructure/persistence/sqlite"
 )
 
@@ -128,5 +130,64 @@ func TestDiagnosticsHistoryAndRuleConfigRoutes(t *testing.T) {
 	}
 	if res := request(http.MethodPut, "/diagnostics/rules", `{"rules":{"JVM_HEAP_PRESSURE":{"enabled":true,"thresholds":{"warning_percent":95}}}}`); res.Code != http.StatusBadRequest {
 		t.Fatalf("invalid JVM threshold should be rejected, got %d: %s", res.Code, res.Body.String())
+	}
+}
+
+func TestPerformanceCollectionAPIAndDiagnosticsCorrelation(t *testing.T) {
+	upstreamMux := http.NewServeMux()
+	upstreamMux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"cluster_name":"perf","version":{"number":"8.15.0"}}`))
+	})
+	upstreamMux.HandleFunc("/_nodes/stats/jvm,fs,process,thread_pool", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"nodes":{"n1":{"name":"hot-node","jvm":{"mem":{"heap_used_percent":95}},"fs":{"total":{"total_in_bytes":2000,"available_in_bytes":1000}},"thread_pool":{"write":{"queue":120,"active":8,"rejected":500}}}}}`))
+	})
+	upstreamMux.HandleFunc("/_nodes/stats/os,jvm,thread_pool,fs", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"nodes":{"n1":{"name":"hot-node","roles":["data"],"os":{"cpu":{"percent":96}},"jvm":{"mem":{"heap_used_percent":95,"heap_used_in_bytes":950,"heap_max_in_bytes":1000},"gc":{"collectors":{"young":{"collection_count":30,"collection_time_in_millis":50000}}}},"thread_pool":{"write":{"queue":120,"active":8,"rejected":500}},"fs":{"total":{"available_in_bytes":1000},"io_stats":{"total":{"read_operations":10,"read_kilobytes":20,"write_operations":5,"write_kilobytes":8}}}}}}`))
+	})
+	upstreamMux.HandleFunc("/_nodes/stats/jvm,os,fs,thread_pool", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"nodes":{"n1":{"name":"hot-node","roles":["data"],"jvm":{"mem":{"heap_used_percent":95}},"os":{"cpu":{"percent":96}},"fs":{"total":{"total_in_bytes":2000,"available_in_bytes":1000}},"thread_pool":{"write":{"queue":120,"active":8,"rejected":500}}}}}`))
+	})
+	upstreamMux.HandleFunc("/_cluster/health", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"status":"green","number_of_nodes":1,"number_of_data_nodes":1,"active_shards":1,"unassigned_shards":0}`))
+	})
+	upstreamMux.HandleFunc("/_cluster/stats", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"indices":{"count":0,"docs":{"count":0},"store":{"size_in_bytes":0}}}`))
+	})
+	upstreamMux.HandleFunc("/_cat/indices", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`[]`)) })
+	upstreamMux.HandleFunc("/*/_mapping", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) })
+	upstreamMux.HandleFunc("/_cat/shards", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`[]`)) })
+	upstreamMux.HandleFunc("/_cat/recovery", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`[]`)) })
+	upstreamMux.HandleFunc("/_cluster/settings", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) })
+	upstream := httptest.NewServer(upstreamMux)
+	defer upstream.Close()
+	st, err := sqlite.Open(filepath.Join(t.TempDir(), "performance-api.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	cluster, err := st.SaveCluster(domain.Cluster{Name: "perf", Endpoint: upstream.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	metricsStore, err := embedded.Open(filepath.Join(t.TempDir(), "metrics"), time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer metricsStore.Close()
+	srv := New(st, st, st, metricsStore)
+	request := func(method, path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, fmt.Sprintf("/api/clusters/%d%s", cluster.ID, path), nil)
+		res := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(res, req)
+		return res
+	}
+	if res := request(http.MethodPost, "/performance/collect"); res.Code != http.StatusOK {
+		t.Fatalf("collect: %d %s", res.Code, res.Body.String())
+	}
+	if res := request(http.MethodGet, "/performance?range=60m"); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "hot-node") || !strings.Contains(res.Body.String(), "PERFORMANCE_NODE_CPU_HIGH") || !strings.Contains(res.Body.String(), `"retention_minutes":60`) || !strings.Contains(res.Body.String(), `"hot_window_minutes":5`) {
+		t.Fatalf("performance query: %d %s", res.Code, res.Body.String())
+	}
+	if res := request(http.MethodGet, "/diagnostics"); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "PERFORMANCE_NODE_CPU_HIGH") {
+		t.Fatalf("diagnostics performance correlation: %d %s", res.Code, res.Body.String())
 	}
 }

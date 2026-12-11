@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/sdevit/esinspector/internal/domain"
-	"github.com/sdevit/esinspector/internal/repository"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/sdevit/esinspector/internal/domain"
+	"github.com/sdevit/esinspector/internal/repository"
 	_ "modernc.org/sqlite"
 )
 

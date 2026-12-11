@@ -576,3 +576,123 @@ func atoi64(v any) int64 {
 }
 
 var _ = base64.StdEncoding
+
+// PerformanceSamples collects raw node counters from _nodes/stats. Counter
+// identities are preserved; rates are intentionally computed from persisted
+// adjacent samples in the application layer, never from a single response.
+func (c *Client) PerformanceSamples(ctx context.Context, clusterID int64, observedAt time.Time) ([]domain.PerformanceSample, error) {
+	var raw map[string]any
+	if err := c.request(ctx, "/_nodes/stats/os,jvm,thread_pool,fs", &raw); err != nil {
+		return nil, err
+	}
+	nodes, _ := raw["nodes"].(map[string]any)
+	out := make([]domain.PerformanceSample, 0, len(nodes))
+	for id, value := range nodes {
+		node, _ := value.(map[string]any)
+		osStats, _ := node["os"].(map[string]any)
+		cpu, _ := osStats["cpu"].(map[string]any)
+		jvm, _ := node["jvm"].(map[string]any)
+		mem, _ := jvm["mem"].(map[string]any)
+		gc, _ := jvm["gc"].(map[string]any)
+		collectors, _ := gc["collectors"].(map[string]any)
+		gcCount, gcTime := map[string]int64{}, map[string]int64{}
+		for name, item := range collectors {
+			stats, _ := item.(map[string]any)
+			if value, ok := stats["collection_count"]; ok && value != nil {
+				if count := int64(numf(stats, "collection_count")); count >= 0 {
+					gcCount[name] = count
+				}
+			}
+			if value, ok := stats["collection_time_in_millis"]; ok && value != nil {
+				if elapsed := int64(numf(stats, "collection_time_in_millis")); elapsed >= 0 {
+					gcTime[name] = elapsed
+				}
+			}
+		}
+		pools, _ := node["thread_pool"].(map[string]any)
+		queue, active, rejected := map[string]int64{}, map[string]int64{}, map[string]int64{}
+		for name, item := range pools {
+			stats, _ := item.(map[string]any)
+			if value, ok := stats["queue"]; ok && value != nil {
+				if count := int64(numf(stats, "queue")); count >= 0 {
+					queue[name] = count
+				}
+			}
+			if value, ok := stats["active"]; ok && value != nil {
+				if count := int64(numf(stats, "active")); count >= 0 {
+					active[name] = count
+				}
+			}
+			if value, ok := stats["rejected"]; ok && value != nil {
+				if count := int64(numf(stats, "rejected")); count >= 0 {
+					rejected[name] = count
+				}
+			}
+		}
+		fs, _ := node["fs"].(map[string]any)
+		total, _ := fs["total"].(map[string]any)
+		ioStats, _ := fs["io_stats"].(map[string]any)
+		ioTotal, _ := ioStats["total"].(map[string]any)
+		cpuPercent := -1.0
+		if value, ok := cpu["percent"]; ok && value != nil {
+			if percent := numf(cpu, "percent"); percent >= 0 {
+				cpuPercent = percent
+			}
+		}
+		heapPercent := -1.0
+		if value, ok := mem["heap_used_percent"]; ok && value != nil {
+			if percent := numf(mem, "heap_used_percent"); percent >= 0 {
+				heapPercent = percent
+			}
+		}
+		heapUsedBytes, heapMaxBytes := int64(-1), int64(-1)
+		if value, ok := mem["heap_used_in_bytes"]; ok && value != nil {
+			if bytes := int64(numf(mem, "heap_used_in_bytes")); bytes >= 0 {
+				heapUsedBytes = bytes
+			}
+		}
+		if value, ok := mem["heap_max_in_bytes"]; ok && value != nil {
+			if bytes := int64(numf(mem, "heap_max_in_bytes")); bytes >= 0 {
+				heapMaxBytes = bytes
+			}
+		}
+		fsReadOps, fsWriteOps := int64(-1), int64(-1)
+		fsReadBytes, fsWriteBytes, fsAvailableBytes := int64(-1), int64(-1), int64(-1)
+		if value, ok := ioTotal["read_operations"]; ok && value != nil {
+			if count := int64(numf(ioTotal, "read_operations")); count >= 0 {
+				fsReadOps = count
+			}
+		}
+		if value, ok := ioTotal["write_operations"]; ok && value != nil {
+			if count := int64(numf(ioTotal, "write_operations")); count >= 0 {
+				fsWriteOps = count
+			}
+		}
+		if value, ok := ioTotal["read_kilobytes"]; ok && value != nil {
+			if bytes := int64(numf(ioTotal, "read_kilobytes")); bytes >= 0 {
+				fsReadBytes = bytes * 1024
+			}
+		}
+		if value, ok := ioTotal["write_kilobytes"]; ok && value != nil {
+			if bytes := int64(numf(ioTotal, "write_kilobytes")); bytes >= 0 {
+				fsWriteBytes = bytes * 1024
+			}
+		}
+		if value, ok := total["available_in_bytes"]; ok && value != nil {
+			if bytes := int64(numf(total, "available_in_bytes")); bytes >= 0 {
+				fsAvailableBytes = bytes
+			}
+		}
+		fsAvailable := fsAvailableBytes >= 0
+		fsIOAvailable := fsReadOps >= 0 || fsWriteOps >= 0 || fsReadBytes >= 0 || fsWriteBytes >= 0
+		out = append(out, domain.PerformanceSample{
+			ClusterID: clusterID, NodeID: id, NodeName: str(node, "name"), ObservedAt: observedAt,
+			CPUPercent: cpuPercent, HeapUsedPercent: heapPercent, HeapUsedBytes: heapUsedBytes, HeapMaxBytes: heapMaxBytes,
+			GCCount: gcCount, GCTimeMillis: gcTime,
+			ThreadPoolQueue: queue, ThreadPoolActive: active, ThreadPoolRejected: rejected,
+			FSReadOperations: fsReadOps, FSReadBytes: fsReadBytes, FSWriteOperations: fsWriteOps, FSWriteBytes: fsWriteBytes,
+			FSAvailableBytes: fsAvailableBytes, FSIOAvailable: fsIOAvailable, FSAvailable: fsAvailable,
+		})
+	}
+	return out, nil
+}

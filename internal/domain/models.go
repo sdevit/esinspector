@@ -49,3 +49,64 @@ type Inspection struct {
 	Findings     json.RawMessage `json:"findings"`
 	CreatedAt    time.Time       `json:"created_at"`
 }
+
+// PerformanceSample is a timestamped node-level observation. Counter maps retain
+// their native per-pool/per-collector identity so resets can be detected safely.
+type PerformanceSample struct {
+	ClusterID          int64            `json:"cluster_id"`
+	NodeID             string           `json:"node_id"`
+	NodeName           string           `json:"node_name"`
+	ObservedAt         time.Time        `json:"observed_at"`
+	CPUPercent         float64          `json:"cpu_percent"`
+	HeapUsedPercent    float64          `json:"heap_used_percent"`
+	HeapUsedBytes      int64            `json:"heap_used_bytes"`
+	HeapMaxBytes       int64            `json:"heap_max_bytes"`
+	GCCount            map[string]int64 `json:"gc_count"`
+	GCTimeMillis       map[string]int64 `json:"gc_time_millis"`
+	ThreadPoolQueue    map[string]int64 `json:"thread_pool_queue"`
+	ThreadPoolActive   map[string]int64 `json:"thread_pool_active"`
+	ThreadPoolRejected map[string]int64 `json:"thread_pool_rejected"`
+	FSReadOperations   int64            `json:"fs_read_operations"`
+	FSReadBytes        int64            `json:"fs_read_bytes"`
+	FSWriteOperations  int64            `json:"fs_write_operations"`
+	FSWriteBytes       int64            `json:"fs_write_bytes"`
+	FSAvailableBytes   int64            `json:"fs_available_bytes"`
+	FSIOAvailable      bool             `json:"fs_io_available"`
+	FSAvailable        bool             `json:"fs_available"`
+}
+
+type PerformanceNodeTrend struct {
+	NodeID                 string              `json:"node_id"`
+	NodeName               string              `json:"node_name"`
+	Samples                []PerformanceSample `json:"samples"`
+	RejectedDelta          int64               `json:"rejected_delta"`
+	RejectedPerSecond      float64             `json:"rejected_per_second"`
+	FSReadBytesDelta       int64               `json:"fs_read_bytes_delta"`
+	FSWriteBytesDelta      int64               `json:"fs_write_bytes_delta"`
+	FSReadOperationsDelta  int64               `json:"fs_read_operations_delta"`
+	FSWriteOperationsDelta int64               `json:"fs_write_operations_delta"`
+	GCCountDelta           int64               `json:"gc_count_delta"`
+	GCTimeDeltaMillis      int64               `json:"gc_time_delta_millis"`
+	GCAvailable            bool                `json:"gc_available"`
+	ThreadPoolAvailable    bool                `json:"thread_pool_available"`
+	FSIOAvailable          bool                `json:"fs_io_available"`
+	CounterReset           bool                `json:"counter_reset"`
+}
+type PerformanceFinding struct {
+	Code           string             `json:"code"`
+	Severity       DiagnosticSeverity `json:"severity"`
+	NodeID         string             `json:"node_id"`
+	NodeName       string             `json:"node_name"`
+	Summary        string             `json:"summary"`
+	Recommendation string             `json:"recommendation"`
+	ObservedAt     time.Time          `json:"observed_at"`
+}
+type PerformanceResponse struct {
+	ClusterID       int64                  `json:"cluster_id"`
+	Range           string                 `json:"range"`
+	RetentionMinute int                    `json:"retention_minutes"`
+	HotWindowMinute int                    `json:"hot_window_minutes"`
+	GeneratedAt     time.Time              `json:"generated_at"`
+	Trends          []PerformanceNodeTrend `json:"trends"`
+	Findings        []PerformanceFinding   `json:"findings"`
+}

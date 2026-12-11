@@ -10,6 +10,7 @@ import (
 	clusterapp "github.com/sdevit/esinspector/internal/application/cluster"
 	devtoolsapp "github.com/sdevit/esinspector/internal/application/devtools"
 	inspectionapp "github.com/sdevit/esinspector/internal/application/inspection"
+	performanceapp "github.com/sdevit/esinspector/internal/application/performance"
 	"github.com/sdevit/esinspector/internal/repository"
 	"strings"
 
@@ -20,16 +21,30 @@ type Server struct {
 	DevTools    *devtoolsapp.Service
 	Clusters    *clusterapp.Service
 	Inspections *inspectionapp.Service
+	Performance *performanceapp.Service
 	Mux         *http.ServeMux
 }
 
-func New(clusters repository.ClusterRepository, inspections repository.InspectionRepository, devtools repository.DevToolsRepository) *Server {
+func New(clusters repository.ClusterRepository, inspections repository.InspectionRepository, devtools repository.DevToolsRepository, performanceStores ...repository.PerformanceRepository) *Server {
 	diagnosticRecords, _ := inspections.(repository.DiagnosticsRepository)
-	v := &Server{Clusters: clusterapp.New(clusters), Inspections: inspectionapp.New(clusters, inspections, diagnosticRecords), DevTools: devtoolsapp.New(clusters, devtools), Mux: http.NewServeMux()}
+	var performanceRecords repository.PerformanceRepository
+	if len(performanceStores) > 0 {
+		performanceRecords = performanceStores[0]
+	}
+	var performanceService *performanceapp.Service
+	if performanceRecords != nil {
+		performanceService = performanceapp.New(clusters, performanceRecords)
+	}
+	v := &Server{Clusters: clusterapp.New(clusters), Performance: performanceService, Inspections: inspectionapp.New(clusters, inspections, diagnosticRecords, performanceRecords), DevTools: devtoolsapp.New(clusters, devtools), Mux: http.NewServeMux()}
 	v.routes()
 	return v
 }
 func (s *Server) Handler() http.Handler { return securityHeaders(s.Mux) }
+func (s *Server) Start(ctx context.Context) {
+	if s.Performance != nil {
+		s.Performance.Start(ctx)
+	}
+}
 func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, map[string]any{"status": "ok", "version": "0.1.0"})
@@ -121,7 +136,11 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	if len(parts) != 2 && parts[1] != "diagnostics" {
+	if len(parts) < 2 {
+		fail(w, 404, errors.New("not found"))
+		return
+	}
+	if len(parts) != 2 && parts[1] != "diagnostics" && parts[1] != "performance" {
 		fail(w, 404, errors.New("not found"))
 		return
 	}
@@ -182,6 +201,38 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		write(w, 200, v)
+	case "performance":
+		if s.Performance == nil {
+			fail(w, 503, errors.New("performance storage is unavailable"))
+			return
+		}
+		if len(parts) == 2 && r.Method == http.MethodGet {
+			period := r.URL.Query().Get("range")
+			if period == "" {
+				period = "60m"
+			}
+			result, err := s.Performance.Query(id, period)
+			if err != nil {
+				fail(w, 400, err)
+				return
+			}
+			write(w, 200, result)
+			return
+		}
+		if len(parts) == 3 && parts[2] == "collect" && r.Method == http.MethodPost {
+			if err := s.Performance.CollectNow(ctx, id); err != nil {
+				fail(w, 502, err)
+				return
+			}
+			result, err := s.Performance.Query(id, "60m")
+			if err != nil {
+				fail(w, 500, err)
+				return
+			}
+			write(w, 200, result)
+			return
+		}
+		method(w)
 	case "diagnostics":
 		if len(parts) == 3 && parts[2] == "history" {
 			if r.Method != http.MethodGet {

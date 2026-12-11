@@ -95,3 +95,18 @@ func TestDiagnosticRunAndRuleConfigPersistence(t *testing.T) {
 		t.Fatalf("unexpected rule config: %+v", saved)
 	}
 }
+
+func TestPerformanceSamplesAreNotCreatedInSQLite(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "metadata.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	var count int
+	if err = store.DB.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='performance_samples'`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatal("performance_samples table must not be created in a fresh SQLite database")
+	}
+}

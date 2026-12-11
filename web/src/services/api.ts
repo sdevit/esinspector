@@ -1,3 +1,4 @@
+import type { PerformanceResponse } from '@/features/performance/types';
 import type { DiagnosticReport, DiagnosticRun, DiagnosticRuleConfig } from '@/features/diagnostics/types';
 export type Cluster = { id: number; name: string; endpoint: string; auth_type: string; version?: string; distribution?: string; status?: string };
 export type Overview = { name: string; version: string; distribution: string; status: string; nodes: number; data_nodes: number; indices: number; shards: number; active_shards: number; relocating_shards: number; initializing_shards: number; unassigned_shards: number; heap_percent: number; disk_percent: number; docs: number; store_bytes: number };
@@ -21,6 +22,8 @@ export const api = {
   nodes: (id: number) => call<any[]>(`/api/clusters/${id}/nodes`),
   explorer: (id: number) => call<any>(`/api/clusters/${id}/explorer`),
   indexDetail: (id: number, name: string) => call<any>(`/api/clusters/${id}/index-detail?name=${encodeURIComponent(name)}`),
+  performance: (id: number, range: string) => call<PerformanceResponse>(`/api/clusters/${id}/performance?range=${encodeURIComponent(range)}`),
+  collectPerformance: (id: number) => call<PerformanceResponse>(`/api/clusters/${id}/performance/collect`, { method: 'POST' }),
   diagnostics: (id: number) => call<DiagnosticReport>(`/api/clusters/${id}/diagnostics`),
   diagnosticHistory: (id: number) => call<DiagnosticRun[]>(`/api/clusters/${id}/diagnostics/history`),
   diagnosticRun: (id: number, runId: number) => call<DiagnosticRun>(`/api/clusters/${id}/diagnostics/history/${runId}`),
