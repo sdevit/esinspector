@@ -12,6 +12,8 @@ import { DiagnosticsPanel } from '@/features/diagnostics';
 import { DevToolsPanel } from '@/features/devtools';
 import { PerformancePanel } from '@/features/performance';
 import { OfflineAnalysisPanel } from '@/features/offline-analysis';
+import { SettingsPanel } from '@/features/settings';
+import { useSettingsStore } from '@/shared/store/settings';
 import { formatBytes, formatNumber } from '@/shared/lib/format';
 
 const { Sider, Content } = Layout;
@@ -22,6 +24,11 @@ export default function Home() {
   const clusterId = useWorkspaceStore(state => state.clusterId);
   const setClusterId = useWorkspaceStore(state => state.setClusterId);
   const active = useWorkspaceStore(state => state.activePage);
+  const themePreference = useSettingsStore(state => state.theme);
+  const systemDark = typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const darkMode = themePreference === 'dark' || (themePreference === 'system' && systemDark);
+  const layoutDensity = useSettingsStore(state => state.layout);
+  const sidebarCollapsed = useSettingsStore(state => state.sidebarCollapsed);
   const setActive = useWorkspaceStore(state => state.setActivePage);
   const clustersQuery = useQuery({ queryKey: ['clusters'], queryFn: api.clusters });
   const clusters = clustersQuery.data ?? [];
@@ -82,8 +89,8 @@ export default function Home() {
   const columns = allColumns.filter(c => visibleColumns.includes(c.key));
   const currentCluster = clusters.find(c => c.id === clusterId);
 
-  return <Layout className="app-shell">
-    <Sider width={244} theme="light" className="app-sider">
+  return <Layout className={`app-shell ${layoutDensity === 'compact' ? 'layout-compact' : ''} ${darkMode ? 'theme-dark' : ''}`}>
+    <Sider width={sidebarCollapsed ? 76 : 244} collapsed={sidebarCollapsed} theme="light" className="app-sider">
       <div className="brand"><div className="brand-mark"><SafetyCertificateOutlined /></div><div><b>ESInspector</b><small>Cluster observability</small></div></div>
       <div className="side-label">WORKSPACE</div>
       <Menu mode="inline" selectedKeys={[active]} onClick={({key}) => setActive(key)} items={[
@@ -96,14 +103,15 @@ export default function Home() {
         {key:'performance', icon:<ThunderboltOutlined/>, label:'Performance Analyzer'},
         {key:'offline-analysis', icon:<FileSearchOutlined/>, label:'Offline Analysis'},
         {key:'devtools', icon:<SettingOutlined/>, label:'DevTools'},
+        {key:'settings', icon:<SettingOutlined/>, label:'Settings'},
       ]}/>
       <div className="side-label cluster-label">CONNECTIONS <Button type="text" size="small" icon={<PlusOutlined/>} onClick={() => {form.resetFields();setWizardOpen(true);}} /></div>
       <div className="cluster-list">{clusters.map(c => <div key={c.id} className={`cluster-item ${clusterId===c.id?'selected':''}`} onClick={() => {setClusterId(c.id);setActive('overview')}}><span className="cluster-dot"/><span className="cluster-name">{c.name}</span><span className="cluster-version">{c.version || ''}</span></div>)}{!clusters.length && <Text type="secondary" className="empty-hint">No clusters connected</Text>}</div>
-      <div className="sider-bottom"><SettingOutlined/> <span>Settings</span><span className="version">v0.1.0</span></div>
+      <div className="sider-bottom"><SettingOutlined/> <span className="settings-shortcut" onClick={()=>setActive('settings')}>Settings</span><span className="version">v1.0.0 · main</span></div>
     </Sider>
-    <Layout><div className="topbar"><div><Text type="secondary">Workspace</Text><span className="crumb"> / </span><Text strong>{active==='overview'?'Overview':active==='indices'?'Indices':active==='explorer'?'Cluster Explorer':active==='shards'?'Shard Analyzer':active==='inspection'?'Inspections':active==='diagnostics'?'Diagnostics':active==='performance'?'Performance Analyzer':active==='offline-analysis'?'Offline Analysis':'DevTools'}</Text></div><Space><Tag color="green">LOCAL MODE</Tag><Button icon={<ReloadOutlined/>} onClick={() => {refreshClusters(); if(clusterId) {queryClient.invalidateQueries({queryKey:['cluster',clusterId]});}}}>Refresh</Button><Button type="primary" icon={<PlusOutlined/>} onClick={() => setWizardOpen(true)}>Add cluster</Button></Space></div>
+    <Layout><div className="topbar"><div><Text type="secondary">Workspace</Text><span className="crumb"> / </span><Text strong>{active==='overview'?'Overview':active==='indices'?'Indices':active==='explorer'?'Cluster Explorer':active==='shards'?'Shard Analyzer':active==='inspection'?'Inspections':active==='diagnostics'?'Diagnostics':active==='performance'?'Performance Analyzer':active==='offline-analysis'?'Offline Analysis':active==='settings'?'Global Settings':'DevTools'}</Text></div><Space><Tag color="green">LOCAL MODE</Tag><Button icon={<ReloadOutlined/>} onClick={() => {refreshClusters(); if(clusterId) {queryClient.invalidateQueries({queryKey:['cluster',clusterId]});}}}>Refresh</Button><Button type="primary" icon={<PlusOutlined/>} onClick={() => setWizardOpen(true)}>Add cluster</Button></Space></div>
     <Content className="main-content">
-      {!clusters.length ? <div className="welcome"><div className="welcome-icon"><AppstoreOutlined/></div><Title level={2}>Your clusters, understood.</Title><Text type="secondary">Connect an Elasticsearch, OpenSearch, or Easysearch cluster to begin inspecting its health and performance.</Text><Button type="primary" size="large" icon={<PlusOutlined/>} onClick={() => setWizardOpen(true)}>Connect your first cluster</Button></div> : <Spin spinning={loading}>
+      {!clusters.length && active !== 'settings' ? <div className="welcome"><div className="welcome-icon"><AppstoreOutlined/></div><Title level={2}>Your clusters, understood.</Title><Text type="secondary">Connect an Elasticsearch, OpenSearch, or Easysearch cluster to begin inspecting its health and performance.</Text><Button type="primary" size="large" icon={<PlusOutlined/>} onClick={() => setWizardOpen(true)}>Connect your first cluster</Button></div> : <Spin spinning={loading}>
         <div className="page-heading"><div><Title level={2}>{active==='overview'?'Cluster overview':active==='indices'?'Index explorer':active==='explorer'?'Cluster Explorer':active==='shards'?'Shard Analyzer':active==='inspection'?'Cluster inspections':active==='diagnostics'?'Cluster diagnostics':active==='performance'?'Cluster performance':active==='offline-analysis'?'Export evidence and analyze GC logs':'Guided DevTools'}</Title><Text type="secondary">{currentCluster?.name} <span className="crumb">·</span> {overview?.distribution || currentCluster?.distribution || 'Elasticsearch'} {overview?.version || currentCluster?.version ? ` ${overview?.version || currentCluster?.version}` : ''}</Text></div>{active==='inspection' && <Button type="primary" icon={<ThunderboltOutlined/>} onClick={runInspection}>Run inspection</Button>}</div>
         {active==='overview' && <>
           <Row gutter={[16,16]} className="stat-row">{[
@@ -124,6 +132,7 @@ export default function Home() {
         {active==='performance' && <PerformancePanel clusterId={clusterId!}/> }
         {active==='offline-analysis' && currentCluster && <OfflineAnalysisPanel cluster={currentCluster}/>}
         {active==='devtools' && <DevToolsPanel clusterId={clusterId!}/>}
+        {active==='settings' && <SettingsPanel/>}
       </Spin>}
     </Content></Layout>
     <Modal title="Connect a cluster" open={wizardOpen} onCancel={()=>{setWizardOpen(false);}} onOk={submitWizard} okText="Test & connect" confirmLoading={testing} width={560} destroyOnClose>

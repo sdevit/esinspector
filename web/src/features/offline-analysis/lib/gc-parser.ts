@@ -8,6 +8,7 @@ export type GCEvent = {
   heap_after_bytes?: number;
   heap_capacity_bytes?: number;
   pause_ms?: number;
+  estimated_allocation_rate_bytes_per_sec?: number;
   raw: string;
 };
 export type GCAnalysis = {
@@ -20,7 +21,7 @@ export type GCAnalysis = {
     young_count: number; mixed_count: number; full_count: number; concurrent_count: number;
     total_pause_ms: number; average_pause_ms: number; max_pause_ms: number; p95_pause_ms: number; p99_pause_ms: number;
     pauses_over_200ms: number; pauses_over_1s: number;
-    total_reclaimed_bytes: number; heap_before_last_bytes?: number; heap_after_last_bytes?: number;
+    total_reclaimed_bytes: number; estimated_allocation_rate_bytes_per_sec: number; peak_allocation_rate_bytes_per_sec: number; heap_before_last_bytes?: number; heap_after_last_bytes?: number;
     first_timestamp?: string; last_timestamp?: string;
   };
   warnings: string[];
@@ -70,6 +71,20 @@ export function analyzeGCLog(text: string, fileName = 'gc.log'): GCAnalysis {
     if (events.length < 25000) events.push(event); else truncated = true;
     if (!pauseMs && !heap && unparsed.length < 20) unparsed.push(line.slice(0, 500));
   }
+  const allocationRates: number[] = [];
+  for (let index = 1; index < events.length; index++) {
+    const previous = events[index - 1]; const current = events[index];
+    if (previous.heap_after_bytes === undefined || current.heap_before_bytes === undefined) continue;
+    const previousTime = previous.timestamp ? Date.parse(previous.timestamp) / 1000 : previous.uptime_seconds;
+    const currentTime = current.timestamp ? Date.parse(current.timestamp) / 1000 : current.uptime_seconds;
+    if (previousTime === undefined || currentTime === undefined || !Number.isFinite(previousTime) || !Number.isFinite(currentTime)) continue;
+    const elapsed = currentTime - previousTime;
+    if (elapsed <= 0) continue;
+    const allocated = Math.max(0, current.heap_before_bytes - previous.heap_after_bytes);
+    const rate = allocated / elapsed;
+    current.estimated_allocation_rate_bytes_per_sec = rate;
+    allocationRates.push(rate);
+  }
   const pauses = events.map(event => event.pause_ms).filter((value): value is number => value !== undefined && Number.isFinite(value));
   const lastHeap = [...events].reverse().find(event => event.heap_after_bytes !== undefined);
   const sortedPauses = [...pauses].sort((a, b) => a - b);
@@ -87,6 +102,8 @@ export function analyzeGCLog(text: string, fileName = 'gc.log'): GCAnalysis {
     pauses_over_200ms: pauses.filter(value => value > 200).length,
     pauses_over_1s: pauses.filter(value => value > 1000).length,
     total_reclaimed_bytes: events.reduce((sum, event) => sum + Math.max(0, (event.heap_before_bytes || 0) - (event.heap_after_bytes || 0)), 0),
+    estimated_allocation_rate_bytes_per_sec: allocationRates.length ? allocationRates.reduce((sum, value) => sum + value, 0) / allocationRates.length : 0,
+    peak_allocation_rate_bytes_per_sec: allocationRates.reduce((peak, value) => Math.max(peak, value), 0),
     heap_before_last_bytes: lastHeap?.heap_before_bytes,
     heap_after_last_bytes: lastHeap?.heap_after_bytes,
     first_timestamp: events.find(event => event.timestamp)?.timestamp,
@@ -95,6 +112,7 @@ export function analyzeGCLog(text: string, fileName = 'gc.log'): GCAnalysis {
   const warnings: string[] = [];
   if (!events.length) warnings.push('No recognizable GC pause events found. Check the JVM GC log format and ensure the file contains pause events.');
   if (events.length && pauses.length < events.length) warnings.push(`${events.length - pauses.length} parsed events have no recognized pause duration.`);
+  if (!allocationRates.length && events.length > 1) warnings.push('Allocation rate could not be estimated: consecutive GC events need heap before/after values and comparable wall-clock timestamps or JVM uptime.');
   if (summary.full_count > 0) warnings.push('Full GC events were found; correlate their frequency and pause duration with allocation pressure and heap occupancy.');
   if (summary.pauses_over_1s > 0) warnings.push('One or more GC pauses exceeded 1 second; inspect request latency and affected node timelines.');
   if (truncated) warnings.push('Only the first 25,000 recognized GC events are retained and included in summary statistics; later events are omitted to protect browser memory. Split very large logs into smaller time windows for complete analysis.');

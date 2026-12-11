@@ -129,6 +129,7 @@ func New(c domain.Cluster) (*Client, error) {
 		return nil, fmt.Errorf("endpoint must be an http or https URL")
 	}
 	tr := http.DefaultTransport.(*http.Transport).Clone()
+	configureProxy(tr)
 	if c.InsecureSkipVerify {
 		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	}
@@ -582,7 +583,7 @@ var _ = base64.StdEncoding
 // adjacent samples in the application layer, never from a single response.
 func (c *Client) PerformanceSamples(ctx context.Context, clusterID int64, observedAt time.Time) ([]domain.PerformanceSample, error) {
 	var raw map[string]any
-	if err := c.request(ctx, "/_nodes/stats/os,jvm,thread_pool,fs", &raw); err != nil {
+	if err := c.request(ctx, "/_nodes/stats/os,jvm,thread_pool,fs,indices", &raw); err != nil {
 		return nil, err
 	}
 	nodes, _ := raw["nodes"].(map[string]any)
@@ -596,6 +597,26 @@ func (c *Client) PerformanceSamples(ctx context.Context, clusterID int64, observ
 		gc, _ := jvm["gc"].(map[string]any)
 		collectors, _ := gc["collectors"].(map[string]any)
 		gcCount, gcTime := map[string]int64{}, map[string]int64{}
+		searchTotal, searchTime, indexingTotal, indexingTime := map[string]int64{}, map[string]int64{}, map[string]int64{}, map[string]int64{}
+		indices, _ := node["indices"].(map[string]any)
+		search, _ := indices["search"].(map[string]any)
+		indexing, _ := indices["indexing"].(map[string]any)
+		for name, source := range map[string]map[string]any{"all": search} {
+			if v, ok := source["query_total"]; ok && v != nil {
+				searchTotal[name] = int64(numf(source, "query_total"))
+			}
+			if v, ok := source["query_time_in_millis"]; ok && v != nil {
+				searchTime[name] = int64(numf(source, "query_time_in_millis"))
+			}
+		}
+		for name, source := range map[string]map[string]any{"all": indexing} {
+			if v, ok := source["index_total"]; ok && v != nil {
+				indexingTotal[name] = int64(numf(source, "index_total"))
+			}
+			if v, ok := source["index_time_in_millis"]; ok && v != nil {
+				indexingTime[name] = int64(numf(source, "index_time_in_millis"))
+			}
+		}
 		for name, item := range collectors {
 			stats, _ := item.(map[string]any)
 			if value, ok := stats["collection_count"]; ok && value != nil {
@@ -688,7 +709,7 @@ func (c *Client) PerformanceSamples(ctx context.Context, clusterID int64, observ
 		out = append(out, domain.PerformanceSample{
 			ClusterID: clusterID, NodeID: id, NodeName: str(node, "name"), ObservedAt: observedAt,
 			CPUPercent: cpuPercent, HeapUsedPercent: heapPercent, HeapUsedBytes: heapUsedBytes, HeapMaxBytes: heapMaxBytes,
-			GCCount: gcCount, GCTimeMillis: gcTime,
+			GCCount: gcCount, GCTimeMillis: gcTime, SearchQueryTotal: searchTotal, SearchQueryTimeMillis: searchTime, IndexingTotal: indexingTotal, IndexingTimeMillis: indexingTime,
 			ThreadPoolQueue: queue, ThreadPoolActive: active, ThreadPoolRejected: rejected,
 			FSReadOperations: fsReadOps, FSReadBytes: fsReadBytes, FSWriteOperations: fsWriteOps, FSWriteBytes: fsWriteBytes,
 			FSAvailableBytes: fsAvailableBytes, FSIOAvailable: fsIOAvailable, FSAvailable: fsAvailable,

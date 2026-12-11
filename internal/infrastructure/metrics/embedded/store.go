@@ -264,7 +264,7 @@ func sampleHasMetrics(sample domain.PerformanceSample) bool {
 		return false
 	}
 	fsIO := sample.FSIOAvailable && (sample.FSReadOperations >= 0 || sample.FSReadBytes >= 0 || sample.FSWriteOperations >= 0 || sample.FSWriteBytes >= 0)
-	return sample.CPUPercent >= 0 || sample.HeapUsedPercent >= 0 || sample.HeapUsedBytes >= 0 || sample.HeapMaxBytes >= 0 || hasCounter(sample.GCCount) || hasCounter(sample.GCTimeMillis) || hasCounter(sample.ThreadPoolQueue) || hasCounter(sample.ThreadPoolActive) || hasCounter(sample.ThreadPoolRejected) || fsIO || (sample.FSAvailable && sample.FSAvailableBytes >= 0)
+	return sample.CPUPercent >= 0 || sample.HeapUsedPercent >= 0 || sample.HeapUsedBytes >= 0 || sample.HeapMaxBytes >= 0 || hasCounter(sample.GCCount) || hasCounter(sample.GCTimeMillis) || hasCounter(sample.SearchQueryTotal) || hasCounter(sample.SearchQueryTimeMillis) || hasCounter(sample.IndexingTotal) || hasCounter(sample.IndexingTimeMillis) || hasCounter(sample.ThreadPoolQueue) || hasCounter(sample.ThreadPoolActive) || hasCounter(sample.ThreadPoolRejected) || fsIO || (sample.FSAvailable && sample.FSAvailableBytes >= 0)
 }
 
 func sampleRows(samples []domain.PerformanceSample) []vmstorage.MetricRow {
@@ -281,6 +281,10 @@ func sampleRows(samples []domain.PerformanceSample) []vmstorage.MetricRow {
 		appendRow(&rows, "esinspector_node_jvm_heap_max_bytes", sample, float64(sample.HeapMaxBytes), "", "")
 		appendMapRows(&rows, "esinspector_node_jvm_gc_collection_count_total", sample, sample.GCCount, "collector")
 		appendMapRows(&rows, "esinspector_node_jvm_gc_collection_time_millis_total", sample, sample.GCTimeMillis, "collector")
+		appendMapRows(&rows, "esinspector_node_search_query_total", sample, sample.SearchQueryTotal, "scope")
+		appendMapRows(&rows, "esinspector_node_search_query_time_millis_total", sample, sample.SearchQueryTimeMillis, "scope")
+		appendMapRows(&rows, "esinspector_node_indexing_total", sample, sample.IndexingTotal, "scope")
+		appendMapRows(&rows, "esinspector_node_indexing_time_millis_total", sample, sample.IndexingTimeMillis, "scope")
 		appendMapRows(&rows, "esinspector_node_thread_pool_queue", sample, sample.ThreadPoolQueue, "pool")
 		appendMapRows(&rows, "esinspector_node_thread_pool_active", sample, sample.ThreadPoolActive, "pool")
 		appendMapRows(&rows, "esinspector_node_thread_pool_rejected_total", sample, sample.ThreadPoolRejected, "pool")
@@ -400,7 +404,7 @@ func ensureSample(samples map[sampleKey]*domain.PerformanceSample, clusterID int
 			ObservedAt: time.UnixMilli(at).UTC(), CPUPercent: -1, HeapUsedPercent: -1,
 			HeapUsedBytes: -1, HeapMaxBytes: -1, FSReadOperations: -1, FSReadBytes: -1,
 			FSWriteOperations: -1, FSWriteBytes: -1, FSAvailableBytes: -1,
-			GCCount: map[string]int64{}, GCTimeMillis: map[string]int64{},
+			GCCount: map[string]int64{}, GCTimeMillis: map[string]int64{}, SearchQueryTotal: map[string]int64{}, SearchQueryTimeMillis: map[string]int64{}, IndexingTotal: map[string]int64{}, IndexingTimeMillis: map[string]int64{},
 			ThreadPoolQueue: map[string]int64{}, ThreadPoolActive: map[string]int64{}, ThreadPoolRejected: map[string]int64{},
 		}
 		samples[key] = item
@@ -426,6 +430,14 @@ func metricValue(item *domain.PerformanceSample, metric, dimension string, value
 		item.GCCount[dimension] = v
 	case "esinspector_node_jvm_gc_collection_time_millis_total":
 		item.GCTimeMillis[dimension] = v
+	case "esinspector_node_search_query_total":
+		item.SearchQueryTotal[dimension] = v
+	case "esinspector_node_search_query_time_millis_total":
+		item.SearchQueryTimeMillis[dimension] = v
+	case "esinspector_node_indexing_total":
+		item.IndexingTotal[dimension] = v
+	case "esinspector_node_indexing_time_millis_total":
+		item.IndexingTimeMillis[dimension] = v
 	case "esinspector_node_thread_pool_queue":
 		item.ThreadPoolQueue[dimension] = v
 	case "esinspector_node_thread_pool_active":
@@ -484,6 +496,9 @@ func readFromStorage(ctx context.Context, st *vmstorage.Storage, clusterID int64
 			continue
 		}
 		dimension := labels["pool"]
+		if dimension == "" {
+			dimension = labels["scope"]
+		}
 		if dimension == "" {
 			dimension = labels["collector"]
 		}

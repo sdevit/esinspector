@@ -11,6 +11,7 @@ import (
 	devtoolsapp "github.com/sdevit/esinspector/internal/application/devtools"
 	inspectionapp "github.com/sdevit/esinspector/internal/application/inspection"
 	performanceapp "github.com/sdevit/esinspector/internal/application/performance"
+	clusterclient "github.com/sdevit/esinspector/internal/cluster"
 	"github.com/sdevit/esinspector/internal/repository"
 	"strings"
 
@@ -23,6 +24,10 @@ type Server struct {
 	Inspections *inspectionapp.Service
 	Performance *performanceapp.Service
 	Mux         *http.ServeMux
+	Settings    interface {
+		GetAppSetting(string) (string, error)
+		SaveAppSetting(string, string) error
+	}
 }
 
 func New(clusters repository.ClusterRepository, inspections repository.InspectionRepository, devtools repository.DevToolsRepository, performanceStores ...repository.PerformanceRepository) *Server {
@@ -35,7 +40,11 @@ func New(clusters repository.ClusterRepository, inspections repository.Inspectio
 	if performanceRecords != nil {
 		performanceService = performanceapp.New(clusters, performanceRecords)
 	}
-	v := &Server{Clusters: clusterapp.New(clusters), Performance: performanceService, Inspections: inspectionapp.New(clusters, inspections, diagnosticRecords, performanceRecords), DevTools: devtoolsapp.New(clusters, devtools), Mux: http.NewServeMux()}
+	settings, _ := clusters.(interface {
+		GetAppSetting(string) (string, error)
+		SaveAppSetting(string, string) error
+	})
+	v := &Server{Settings: settings, Clusters: clusterapp.New(clusters), Performance: performanceService, Inspections: inspectionapp.New(clusters, inspections, diagnosticRecords, performanceRecords), DevTools: devtoolsapp.New(clusters, devtools), Mux: http.NewServeMux()}
 	v.routes()
 	return v
 }
@@ -49,6 +58,7 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, map[string]any{"status": "ok", "version": "0.1.0"})
 	})
+	s.Mux.HandleFunc("/api/settings", s.settings)
 	s.Mux.HandleFunc("/api/clusters", s.clusters)
 	s.Mux.HandleFunc("/api/clusters/test", s.testCluster)
 	s.Mux.HandleFunc("/api/clusters/", s.clusterRoutes)
@@ -422,4 +432,40 @@ func securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
+	if s.Settings == nil {
+		fail(w, http.StatusServiceUnavailable, errors.New("settings storage unavailable"))
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		proxyURL, err := s.Settings.GetAppSetting("proxy_url")
+		if err != nil {
+			fail(w, 500, err)
+			return
+		}
+		// Never return proxy URLs or embedded credentials to the browser.
+		write(w, 200, map[string]any{"proxy_configured": proxyURL != ""})
+	case http.MethodPut:
+		var input struct {
+			ProxyURL string `json:"proxy_url"`
+		}
+		if err := decode(r, &input); err != nil {
+			fail(w, 400, err)
+			return
+		}
+		if err := clusterclient.SetGlobalProxy(input.ProxyURL); err != nil {
+			fail(w, 400, err)
+			return
+		}
+		if err := s.Settings.SaveAppSetting("proxy_url", input.ProxyURL); err != nil {
+			fail(w, 500, err)
+			return
+		}
+		write(w, 200, map[string]any{"proxy_configured": input.ProxyURL != ""})
+	default:
+		method(w)
+	}
 }

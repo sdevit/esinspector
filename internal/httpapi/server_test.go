@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	clusterclient "github.com/sdevit/esinspector/internal/cluster"
 	"github.com/sdevit/esinspector/internal/domain"
 	"github.com/sdevit/esinspector/internal/infrastructure/metrics/embedded"
 	"github.com/sdevit/esinspector/internal/infrastructure/persistence/sqlite"
@@ -190,7 +191,7 @@ func TestPerformanceCollectionAPIAndDiagnosticsCorrelation(t *testing.T) {
 	upstreamMux.HandleFunc("/_nodes/stats/jvm,fs,process,thread_pool", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"nodes":{"n1":{"name":"hot-node","jvm":{"mem":{"heap_used_percent":95}},"fs":{"total":{"total_in_bytes":2000,"available_in_bytes":1000}},"thread_pool":{"write":{"queue":120,"active":8,"rejected":500}}}}}`))
 	})
-	upstreamMux.HandleFunc("/_nodes/stats/os,jvm,thread_pool,fs", func(w http.ResponseWriter, _ *http.Request) {
+	upstreamMux.HandleFunc("/_nodes/stats/os,jvm,thread_pool,fs,indices", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"nodes":{"n1":{"name":"hot-node","roles":["data"],"os":{"cpu":{"percent":96}},"jvm":{"mem":{"heap_used_percent":95,"heap_used_in_bytes":950,"heap_max_in_bytes":1000},"gc":{"collectors":{"young":{"collection_count":30,"collection_time_in_millis":50000}}}},"thread_pool":{"write":{"queue":120,"active":8,"rejected":500}},"fs":{"total":{"available_in_bytes":1000},"io_stats":{"total":{"read_operations":10,"read_kilobytes":20,"write_operations":5,"write_kilobytes":8}}}}}}`))
 	})
 	upstreamMux.HandleFunc("/_nodes/stats/jvm,os,fs,thread_pool", func(w http.ResponseWriter, _ *http.Request) {
@@ -238,5 +239,41 @@ func TestPerformanceCollectionAPIAndDiagnosticsCorrelation(t *testing.T) {
 	}
 	if res := request(http.MethodGet, "/diagnostics"); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "PERFORMANCE_NODE_CPU_HIGH") {
 		t.Fatalf("diagnostics performance correlation: %d %s", res.Code, res.Body.String())
+	}
+}
+
+func TestGlobalSettingsProxyPersistenceAndValidation(t *testing.T) {
+	st, err := sqlite.Open(filepath.Join(t.TempDir(), "settings.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv := New(st, st, st)
+	get := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(get, httptest.NewRequest(http.MethodGet, "/api/settings", nil))
+	if get.Code != http.StatusOK || !strings.Contains(get.Body.String(), `"proxy_configured":false`) {
+		t.Fatalf("unexpected initial settings: %d %s", get.Code, get.Body.String())
+	}
+	put := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(put, httptest.NewRequest(http.MethodPut, "/api/settings", strings.NewReader(`{"proxy_url":"http://alice:secret@127.0.0.1:7890"}`)))
+	if put.Code != http.StatusOK {
+		t.Fatalf("save proxy: %d %s", put.Code, put.Body.String())
+	}
+	readBack := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(readBack, httptest.NewRequest(http.MethodGet, "/api/settings", nil))
+	if strings.Contains(readBack.Body.String(), "secret") || strings.Contains(readBack.Body.String(), "alice") {
+		t.Fatalf("proxy credentials leaked through settings API: %s", readBack.Body.String())
+	}
+	saved, err := st.GetAppSetting("proxy_url")
+	if err != nil || saved != "http://alice:secret@127.0.0.1:7890" {
+		t.Fatalf("proxy not persisted: %q %v", saved, err)
+	}
+	invalid := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(invalid, httptest.NewRequest(http.MethodPut, "/api/settings", strings.NewReader(`{"proxy_url":"file:///tmp/proxy"}`)))
+	if invalid.Code != http.StatusBadRequest {
+		t.Fatalf("invalid proxy accepted: %d %s", invalid.Code, invalid.Body.String())
+	}
+	if err := clusterclient.SetGlobalProxy(""); err != nil {
+		t.Fatal(err)
 	}
 }

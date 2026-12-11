@@ -17,6 +17,7 @@ func performanceSample(clusterID int64, nodeID string, at time.Time) domain.Perf
 		ObservedAt: at.UTC(), CPUPercent: 73, HeapUsedPercent: 68,
 		HeapUsedBytes: 680, HeapMaxBytes: 1000,
 		GCCount: map[string]int64{"young": 12}, GCTimeMillis: map[string]int64{"young": 345},
+		SearchQueryTotal: map[string]int64{"all": 100}, SearchQueryTimeMillis: map[string]int64{"all": 250}, IndexingTotal: map[string]int64{"all": 50}, IndexingTimeMillis: map[string]int64{"all": 125},
 		ThreadPoolQueue: map[string]int64{"write": 3}, ThreadPoolActive: map[string]int64{"write": 2},
 		ThreadPoolRejected: map[string]int64{"write": 9},
 		FSReadOperations:   10, FSReadBytes: 2048, FSWriteOperations: 4, FSWriteBytes: 1024, FSAvailableBytes: 5000,
@@ -119,7 +120,7 @@ func TestStoreHotBufferAndPersistentRoundTrip(t *testing.T) {
 		t.Fatalf("expected one persisted sample after restart, got %d: %+v", len(rows), rows)
 	}
 	got := rows[0]
-	if got.NodeID != "node-1" || got.NodeName != "data-node-1" || got.CPUPercent != 73 || got.HeapUsedBytes != 680 || got.GCCount["young"] != 12 || got.GCTimeMillis["young"] != 345 || got.ThreadPoolRejected["write"] != 9 || got.FSReadBytes != 2048 || got.FSAvailableBytes != 5000 {
+	if got.NodeID != "node-1" || got.NodeName != "data-node-1" || got.CPUPercent != 73 || got.HeapUsedBytes != 680 || got.GCCount["young"] != 12 || got.GCTimeMillis["young"] != 345 || got.SearchQueryTotal["all"] != 100 || got.SearchQueryTimeMillis["all"] != 250 || got.IndexingTotal["all"] != 50 || got.IndexingTimeMillis["all"] != 125 || got.ThreadPoolRejected["write"] != 9 || got.FSReadBytes != 2048 || got.FSAvailableBytes != 5000 {
 		t.Fatalf("embedded TSDB round trip mismatch: %+v", got)
 	}
 }

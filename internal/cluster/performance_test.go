@@ -12,8 +12,8 @@ import (
 
 func TestPerformanceSamplesParsesNodeStatsCounters(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/_nodes/stats/os,jvm,thread_pool,fs", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"nodes":{"n1":{"name":"data-1","os":{"cpu":{"percent":73}},"jvm":{"mem":{"heap_used_percent":82,"heap_used_in_bytes":820,"heap_max_in_bytes":1000},"gc":{"collectors":{"young":{"collection_count":12,"collection_time_in_millis":345},"old":{"collection_count":2,"collection_time_in_millis":90}}}},"thread_pool":{"write":{"queue":4,"active":3,"rejected":21},"search":{"queue":2,"active":1,"rejected":9}},"fs":{"total":{"available_in_bytes":500},"io_stats":{"total":{"read_operations":10,"read_kilobytes":20,"write_operations":5,"write_kilobytes":8}}}}}}`))
+	mux.HandleFunc("/_nodes/stats/os,jvm,thread_pool,fs,indices", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"nodes":{"n1":{"name":"data-1","os":{"cpu":{"percent":73}},"jvm":{"mem":{"heap_used_percent":82,"heap_used_in_bytes":820,"heap_max_in_bytes":1000},"gc":{"collectors":{"young":{"collection_count":12,"collection_time_in_millis":345},"old":{"collection_count":2,"collection_time_in_millis":90}}}},"indices":{"search":{"query_total":100,"query_time_in_millis":250},"indexing":{"index_total":50,"index_time_in_millis":125}},"thread_pool":{"write":{"queue":4,"active":3,"rejected":21},"search":{"queue":2,"active":1,"rejected":9}},"fs":{"total":{"available_in_bytes":500},"io_stats":{"total":{"read_operations":10,"read_kilobytes":20,"write_operations":5,"write_kilobytes":8}}}}}}`))
 	})
 	server := httptest.NewServer(mux)
 	defer server.Close()
@@ -34,6 +34,9 @@ func TestPerformanceSamplesParsesNodeStatsCounters(t *testing.T) {
 	}
 	if got.ThreadPoolRejected["write"] != 21 || got.ThreadPoolRejected["search"] != 9 {
 		t.Fatalf("lost per-pool counters: %+v", got.ThreadPoolRejected)
+	}
+	if got.SearchQueryTotal["all"] != 100 || got.SearchQueryTimeMillis["all"] != 250 || got.IndexingTotal["all"] != 50 || got.IndexingTimeMillis["all"] != 125 {
+		t.Fatalf("bad request latency counters: %+v", got)
 	}
 	if got.GCCount["young"] != 12 || got.GCTimeMillis["old"] != 90 {
 		t.Fatalf("bad GC counters: %+v %+v", got.GCCount, got.GCTimeMillis)

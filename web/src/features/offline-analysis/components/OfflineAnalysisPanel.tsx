@@ -7,6 +7,7 @@ import type { Cluster } from '@/services/api';
 import { formatBytes, formatNumber } from '@/shared/lib/format';
 import { analyzeGCLog, type GCAnalysis } from '../lib/gc-parser';
 import './offline-analysis.less';
+import { useGCAnalysisStore } from '@/shared/store/gc-analysis';
 
 const { Text, Title, Paragraph } = Typography;
 const MAX_GC_LOG_BYTES = 50 * 1024 * 1024;
@@ -34,7 +35,10 @@ async function readGCLogFile(file: File): Promise<string> {
 }
 
 export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
-  const [gcAnalyses, setGCAnalyses] = useState<GCAnalysis[]>([]);
+  const storedGCCluster = useGCAnalysisStore(state => state.clusterId);
+  const storedGCAnalyses = useGCAnalysisStore(state => state.analyses);
+  const setGCAnalyses = useGCAnalysisStore(state => state.setAnalyses);
+  const gcAnalyses = storedGCCluster === cluster.id ? storedGCAnalyses : [];
   const [exporting, setExporting] = useState(false);
   const overviewQuery = useQuery({ queryKey: ['cluster', cluster.id, 'overview'], queryFn: () => api.overview(cluster.id) });
   const indicesQuery = useQuery({ queryKey: ['cluster', cluster.id, 'indices'], queryFn: () => api.indices(cluster.id) });
@@ -62,7 +66,7 @@ export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
     try {
       const content = await readGCLogFile(file);
       const result = analyzeGCLog(content, file.name);
-      setGCAnalyses(current => {
+      setGCAnalyses(cluster.id, current => {
         const duplicateCount = current.filter(item => item.file_name === file.name || item.file_name.startsWith(`${file.name} (`)).length;
         const displayName = duplicateCount ? `${file.name} (${duplicateCount + 1})` : file.name;
         return [...current, { ...result, file_name: displayName }];
@@ -79,7 +83,7 @@ export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
     try {
       const bundle = {
         format: 'esinspector-ai-analysis',
-        schema_version: '1.0.0',
+        schema_version: '1.1.0',
         exported_at: new Date().toISOString(),
         cluster: { name: cluster.name, version: cluster.version, distribution: cluster.distribution },
         collection: {
@@ -124,7 +128,7 @@ export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
           instructions: [
             'Start with cluster distribution/version, health, node/index/shard topology and collection time windows.',
             'Use node and shard placement data to identify hot nodes, uneven shard distribution and unassigned copies.',
-            'Correlate GC pauses and heap occupancy with node-level CPU, JVM heap, GC counters, thread-pool queues/rejections and diagnostic evidence.',
+            'Correlate timestamped GC pauses with node-level CPU, sampled JVM heap occupancy, GC counters, search/indexing interval-average service time, thread-pool queues/rejections and diagnostic evidence. Verify node identity and time zone before interpreting alignment.',
             'Compare timestamps and node identities before correlating events. Do not infer causality from temporal coincidence alone.',
             'Call out missing, failed, stale, truncated or incomparable data. Do not treat missing data as zero.',
             'For every suspected root cause, provide supporting evidence, contradictory evidence, confidence and validation steps.',
@@ -136,7 +140,7 @@ export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
             'collection.sources.nodes': 'Node inventory and roles.',
             'collection.sources.cluster_topology': 'Shard placement, node topology and cluster settings.',
             'collection.sources.indices': 'Per-index health, document counts, shard counts and store byte sizes.',
-            'collection.sources.performance': 'Time-series node CPU, heap, GC counters, thread-pool and filesystem metrics for the requested window.',
+            'collection.sources.performance': 'Time-series node CPU, heap, GC counters, thread-pool and filesystem metrics, plus search/indexing operation counters and interval-average service time derived from adjacent counter samples.',
             'collection.sources.latest_diagnostics': 'Most recent persisted diagnostic report; reading it does not trigger a new cluster inspection.',
             'collection.sources.diagnostic_history': 'Persisted diagnostic report history, newest first.',
             'collection.sources.diagnostic_interventions': 'Recorded remediation actions and control/confounder metadata.',
@@ -205,8 +209,8 @@ export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
           <Col xs={12} md={6}><Card size="small"><Statistic title="Longest pause" value={gcSummary.max.toFixed(1)} suffix="ms" valueStyle={{ color: gcSummary.max > 1000 ? '#cf1322' : undefined }} /></Card></Col>
         </Row>
         <div style={{ marginTop: 16 }}>
-          {gcAnalyses.map(analysis => <Card size="small" key={analysis.file_name} style={{ marginBottom: 8 }} title={<Space wrap><Text strong>{analysis.file_name}</Text><Tag>{formatBytes(analysis.file_size_bytes)}</Tag><Tag color="blue">{formatNumber(analysis.parsed_events)} events</Tag></Space>} extra={<Button type="text" danger icon={<DeleteOutlined />} onClick={() => setGCAnalyses(current => current.filter(item => item.file_name !== analysis.file_name))}>Remove</Button>}>
-            <Row gutter={[12, 8]}><Col xs={12} md={6}>Young GC: <Text strong>{analysis.summary.young_count}</Text></Col><Col xs={12} md={6}>Mixed GC: <Text strong>{analysis.summary.mixed_count}</Text></Col><Col xs={12} md={6}>Full GC: <Text strong>{analysis.summary.full_count}</Text></Col><Col xs={12} md={6}>Concurrent: <Text strong>{analysis.summary.concurrent_count}</Text></Col><Col xs={12} md={6}>Average pause: <Text strong>{analysis.summary.average_pause_ms.toFixed(2)} ms</Text></Col><Col xs={12} md={6}>P95 / P99: <Text strong>{analysis.summary.p95_pause_ms.toFixed(1)} / {analysis.summary.p99_pause_ms.toFixed(1)} ms</Text></Col><Col xs={12} md={6}>Over 200 ms: <Text strong>{analysis.summary.pauses_over_200ms}</Text></Col><Col xs={12} md={6}>Over 1 s: <Text strong>{analysis.summary.pauses_over_1s}</Text></Col><Col xs={12} md={6}>Reclaimed: <Text strong>{formatBytes(analysis.summary.total_reclaimed_bytes)}</Text></Col></Row>
+          {gcAnalyses.map(analysis => <Card size="small" key={analysis.file_name} style={{ marginBottom: 8 }} title={<Space wrap><Text strong>{analysis.file_name}</Text><Tag>{formatBytes(analysis.file_size_bytes)}</Tag><Tag color="blue">{formatNumber(analysis.parsed_events)} events</Tag></Space>} extra={<Button type="text" danger icon={<DeleteOutlined />} onClick={() => setGCAnalyses(cluster.id, current => current.filter(item => item.file_name !== analysis.file_name))}>Remove</Button>}>
+            <Row gutter={[12, 8]}><Col xs={12} md={6}>Young GC: <Text strong>{analysis.summary.young_count}</Text></Col><Col xs={12} md={6}>Mixed GC: <Text strong>{analysis.summary.mixed_count}</Text></Col><Col xs={12} md={6}>Full GC: <Text strong>{analysis.summary.full_count}</Text></Col><Col xs={12} md={6}>Concurrent: <Text strong>{analysis.summary.concurrent_count}</Text></Col><Col xs={12} md={6}>Average pause: <Text strong>{analysis.summary.average_pause_ms.toFixed(2)} ms</Text></Col><Col xs={12} md={6}>P95 / P99: <Text strong>{analysis.summary.p95_pause_ms.toFixed(1)} / {analysis.summary.p99_pause_ms.toFixed(1)} ms</Text></Col><Col xs={12} md={6}>Over 200 ms: <Text strong>{analysis.summary.pauses_over_200ms}</Text></Col><Col xs={12} md={6}>Over 1 s: <Text strong>{analysis.summary.pauses_over_1s}</Text></Col><Col xs={12} md={6}>Reclaimed: <Text strong>{formatBytes(analysis.summary.total_reclaimed_bytes)}</Text></Col><Col xs={12} md={6}>Est. allocation: <Text strong>{analysis.summary.estimated_allocation_rate_bytes_per_sec > 0 ? `${formatBytes(analysis.summary.estimated_allocation_rate_bytes_per_sec)}/s` : '—'}</Text></Col><Col xs={12} md={6}>Peak allocation: <Text strong>{analysis.summary.peak_allocation_rate_bytes_per_sec > 0 ? `${formatBytes(analysis.summary.peak_allocation_rate_bytes_per_sec)}/s` : '—'}</Text></Col></Row>
             {analysis.warnings.map(warning => <Alert key={warning} type="warning" showIcon message={warning} style={{ marginTop: 8 }} />)}
           </Card>)}
         </div>

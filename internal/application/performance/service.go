@@ -218,6 +218,16 @@ func (s *Service) Query(clusterID int64, rangeName string) (domain.PerformanceRe
 			}
 			trend.GCCountDelta, _ = counterDeltaAcross(items, func(sample domain.PerformanceSample) map[string]int64 { return sample.GCCount })
 			trend.GCTimeDeltaMillis, _ = counterDeltaAcross(items, func(sample domain.PerformanceSample) map[string]int64 { return sample.GCTimeMillis })
+			trend.SearchQueryCountDelta, _ = counterDeltaAcross(items, func(sample domain.PerformanceSample) map[string]int64 { return sample.SearchQueryTotal })
+			trend.SearchQueryTimeDeltaMillis, _ = counterDeltaAcross(items, func(sample domain.PerformanceSample) map[string]int64 { return sample.SearchQueryTimeMillis })
+			if trend.SearchQueryCountDelta > 0 {
+				trend.SearchAvgLatencyMillis = float64(trend.SearchQueryTimeDeltaMillis) / float64(trend.SearchQueryCountDelta)
+			}
+			trend.IndexingCountDelta, _ = counterDeltaAcross(items, func(sample domain.PerformanceSample) map[string]int64 { return sample.IndexingTotal })
+			trend.IndexingTimeDeltaMillis, _ = counterDeltaAcross(items, func(sample domain.PerformanceSample) map[string]int64 { return sample.IndexingTimeMillis })
+			if trend.IndexingCountDelta > 0 {
+				trend.IndexingAvgLatencyMillis = float64(trend.IndexingTimeDeltaMillis) / float64(trend.IndexingCountDelta)
+			}
 			trend.FSReadBytesDelta = scalarDeltaAcross(items, func(sample domain.PerformanceSample) int64 { return sample.FSReadBytes })
 			trend.FSWriteBytesDelta = scalarDeltaAcross(items, func(sample domain.PerformanceSample) int64 { return sample.FSWriteBytes })
 			trend.FSReadOperationsDelta = scalarDeltaAcross(items, func(sample domain.PerformanceSample) int64 { return sample.FSReadOperations })

@@ -13,6 +13,8 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 export const api = {
+  settings: () => call<{proxy_url?:string;proxy_configured:boolean}>('/api/settings'),
+  saveSettings: (proxy_url:string) => call<{proxy_configured:boolean}>('/api/settings',{method:'PUT',body:JSON.stringify({proxy_url})}),
   clusters: () => call<Cluster[]>('/api/clusters'),
   createCluster: (data: Record<string, unknown>) => call<Cluster>('/api/clusters', { method: 'POST', body: JSON.stringify(data) }),
   deleteCluster: (id: number) => call(`/api/clusters/${id}`, { method: 'DELETE' }),

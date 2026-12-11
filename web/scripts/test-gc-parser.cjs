@@ -22,6 +22,9 @@ assert.equal(modern.events[2].kind, 'other');
 assert.equal(modern.events[0].heap_before_bytes, 100 * 1024 * 1024);
 assert.equal(modern.events[1].pause_ms, 1250);
 assert.equal(modern.summary.p95_pause_ms, 1250);
+assert.ok(modern.summary.estimated_allocation_rate_bytes_per_sec > 0);
+assert.ok(modern.summary.peak_allocation_rate_bytes_per_sec >= modern.summary.estimated_allocation_rate_bytes_per_sec);
+assert.ok(modern.events[1].estimated_allocation_rate_bytes_per_sec > 0);
 
 const legacy = '[GC (Allocation Failure) 123456K->23456K(256000K), 0.0123456 secs]\n[Full GC 23456K->12000K(256000K), 1.234 secs]';
 const old = analyzeGCLog(legacy, 'legacy.log');

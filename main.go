@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	clusterclient "github.com/sdevit/esinspector/internal/cluster"
 	"github.com/sdevit/esinspector/internal/httpapi"
 	"github.com/sdevit/esinspector/internal/infrastructure/metrics/embedded"
 	"github.com/sdevit/esinspector/internal/infrastructure/persistence/sqlite"
@@ -29,6 +30,13 @@ func main() {
 		log.Fatal(err)
 	}
 	defer st.Close()
+	proxyURL, err := st.GetAppSetting("proxy_url")
+	if err != nil {
+		log.Fatalf("load application settings: %v", err)
+	}
+	if err := clusterclient.SetGlobalProxy(proxyURL); err != nil {
+		log.Fatalf("load global proxy: %v", err)
+	}
 	if *metricsPath == "" {
 		base := filepath.Dir(*dbPath)
 		if *dbPath == ":memory:" {

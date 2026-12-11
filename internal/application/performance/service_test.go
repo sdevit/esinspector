@@ -172,3 +172,19 @@ func TestMissingThreadPoolCountersAreGapsNotCounterResets(t *testing.T) {
 		t.Fatalf("missing pool telemetry was misclassified as a reset: %+v", trend)
 	}
 }
+
+func TestQueryDerivesSearchAndIndexingAverageLatencyFromCounterDeltas(t *testing.T) {
+	now := time.Now().UTC()
+	repo := &sampleRepo{rows: []domain.PerformanceSample{
+		{ClusterID: 1, NodeID: "n1", NodeName: "data-1", ObservedAt: now.Add(-20 * time.Second), SearchQueryTotal: map[string]int64{"all": 100}, SearchQueryTimeMillis: map[string]int64{"all": 500}, IndexingTotal: map[string]int64{"all": 50}, IndexingTimeMillis: map[string]int64{"all": 250}},
+		{ClusterID: 1, NodeID: "n1", NodeName: "data-1", ObservedAt: now, SearchQueryTotal: map[string]int64{"all": 200}, SearchQueryTimeMillis: map[string]int64{"all": 900}, IndexingTotal: map[string]int64{"all": 150}, IndexingTimeMillis: map[string]int64{"all": 650}},
+	}}
+	result, err := New(clusterRepo{}, repo).Query(1, "5m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	trend := result.Trends[0]
+	if trend.SearchQueryCountDelta != 100 || trend.SearchAvgLatencyMillis != 4 || trend.IndexingCountDelta != 100 || trend.IndexingAvgLatencyMillis != 4 {
+		t.Fatalf("unexpected derived operation latency: %+v", trend)
+	}
+}
