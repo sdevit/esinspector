@@ -12,6 +12,7 @@ ESInspector is a local-first inspection and operations console for Elasticsearch
 - Shard Analyzer: searchable/filterable primary and replica shard inventory, unassigned reasons, relocating/initializing states, and active recovery stages with file/byte/translog progress.
 - Node resource overview.
 - Scenario-based baseline inspections for red/yellow cluster health, JVM pressure, unassigned/high shard counts, zero-replica indices, oversized/undersized primary shards and deleted-document ratios.
+- Diagnostics rule engine correlates live cluster health, shard placement/allocation, per-node JVM and thread-pool telemetry, index statistics, and saved inspection history into evidence-backed findings with severity, confidence, root-cause context and remediation guidance.
 - Inspection runs persist complete findings, evidence and remediation guidance; historical runs can be expanded and filtered by severity.
 - Inspection history persisted in SQLite.
 - Guided DevTools console with API path suggestions, request examples, endpoint-aware hints, JSON request bodies, response formatting, status and latency.
@@ -36,7 +37,7 @@ git push origin v1.0.0
 
 ## Development
 
-Requirements: Go 1.22+, Node.js 20+, npm.
+Requirements: Go 1.27.5, Node.js 22, npm.
 
 ```bash
 make web
@@ -60,11 +61,19 @@ The repository is organized as a Go backend and an independently buildable front
 ```text
 .
 ├── internal/
-│   ├── cluster/                 # Elasticsearch-compatible transport client and cluster DTOs
-│   ├── httpapi/                 # HTTP API handlers, DevTools and response helpers
-│   ├── inspection/              # Inspection rules and finding engine
-│   ├── platform/httpserver/     # Fiber application, middleware and transport adapters
-│   └── store/                   # SQLite persistence
+│   ├── application/
+│   │   ├── cluster/             # Cluster lifecycle and explorer use cases
+│   │   ├── inspection/          # Inspection history and diagnostics orchestration
+│   │   └── devtools/            # Guided DevTools and operation-mode use cases
+│   ├── cluster/                 # Elasticsearch-compatible transport client and DTOs
+│   ├── diagnostics/             # Independent diagnostic rules and evidence correlation engine
+│   ├── domain/                  # Persistence- and transport-independent domain models
+│   ├── httpapi/                 # HTTP routes, request/response contracts
+│   ├── infrastructure/
+│   │   └── persistence/sqlite/  # SQLite adapter and schema initialization
+│   ├── inspection/              # Legacy baseline inspection rules
+│   ├── platform/httpserver/     # Fiber application and middleware
+│   └── repository/              # Persistence ports consumed by application services
 ├── web/
 │   ├── src/
 │   │   ├── features/            # Feature-oriented UI modules
@@ -79,4 +88,4 @@ The repository is organized as a Go backend and an independently buildable front
 
 The frontend is built from `web/` (`make web`, `make dev`, `make test-web`). Its generated `web/.public` directory is embedded by Go, preserving the single-binary deployment model. Frontend server state is managed by TanStack Query (query caching, refetching and invalidation); cross-feature workspace state is managed by Zustand; transient form, editor and panel state stays local to each feature. The HTTP runtime is Fiber v2 with recovery, request ID, access logging and compression middleware. Existing API handlers are adapted at the transport boundary during the migration, keeping API semantics stable while allowing route handlers and domain services to be migrated incrementally.
 
-Backend package boundaries are intentional: `cluster` owns Elasticsearch-compatible API access, `inspection` owns diagnostic rules, `store` owns persistence, `httpapi` owns HTTP contracts, and `platform/httpserver` owns the Fiber runtime. Feature UI code belongs under `web/src/features/<feature>` rather than growing the application page into a monolith.
+Backend dependencies point inward: domain models and repository ports do not depend on SQLite or HTTP. Application use cases are split by business capability; `infrastructure/persistence/sqlite` is the concrete repository adapter, `cluster` owns Elasticsearch-compatible API access, and `diagnostics` evaluates immutable snapshots without knowing how telemetry was collected. `GET /api/clusters/{id}/diagnostics` assembles timestamped observations and prior inspection evidence into a diagnostic report. Feature UI code belongs under `web/src/features/<feature>` rather than growing the application page into a monolith.

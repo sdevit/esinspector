@@ -1,0 +1,84 @@
+package diagnostics
+
+import (
+	"testing"
+	"time"
+
+	"github.com/sdevit/esinspector/internal/cluster"
+	"github.com/sdevit/esinspector/internal/domain"
+)
+
+func TestEngineCorrelatesSignalsAndBuildsSummary(t *testing.T) {
+	now := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
+	s := Snapshot{
+		ClusterID: 7, CapturedAt: now, OverviewObservedAt: now.Add(-time.Second), IndicesObservedAt: now.Add(-2 * time.Second), ExplorerObservedAt: now.Add(-3 * time.Second),
+		Overview: cluster.Overview{Status: "red", UnassignedShards: 2, HeapPercent: 85, ThreadPoolRejected: 9, ThreadPoolQueue: 4},
+		Indices:  []cluster.Index{{Name: "events", Status: "open", Primaries: 2, Replicas: 0, Docs: 800000, DeletedDocs: 300000, PrimaryStoreBytes: 120 << 30}},
+		Explorer: cluster.Explorer{Nodes: []cluster.Node{{Name: "data-a", HeapPercent: 94}}, Shards: []cluster.Shard{{State: "UNASSIGNED", Primary: "p", UnassignedReason: "NODE_LEFT"}}},
+	}
+	report := Default().Evaluate(s)
+	if report.ClusterID != 7 || report.GeneratedAt.IsZero() || report.GeneratedAt.Before(now) {
+		t.Fatalf("unexpected report metadata: %+v", report)
+	}
+	if report.Summary.Critical != 3 || report.Summary.Warning < 1 || report.Summary.Info < 1 {
+		t.Fatalf("unexpected severity summary: %+v", report.Summary)
+	}
+	codes := map[string]domain.DiagnosticFinding{}
+	for _, f := range report.Findings {
+		codes[f.Code] = f
+	}
+	for _, code := range []string{"CLUSTER_HEALTH_RED", "SHARDS_UNASSIGNED", "JVM_HEAP_PRESSURE", "THREAD_POOL_REJECTIONS", "INDEX_WITHOUT_REPLICAS", "INDEX_DELETED_DOCS_HIGH", "INDEX_PRIMARY_SHARD_LARGE"} {
+		if _, ok := codes[code]; !ok {
+			t.Errorf("missing diagnostic %s", code)
+		}
+	}
+	if got := codes["THREAD_POOL_REJECTIONS"].Evidence[0].Values["rejected_total"]; got != int64(9) {
+		t.Fatalf("thread pool evidence lost: %#v", got)
+	}
+	if !codes["CLUSTER_HEALTH_RED"].Evidence[0].ObservedAt.Equal(now.Add(-time.Second)) {
+		t.Fatal("source observation timestamp was not preserved")
+	}
+}
+
+func TestEngineDoesNotFlagMissingOptionalTelemetry(t *testing.T) {
+	report := Default().Evaluate(Snapshot{ClusterID: 1, CapturedAt: time.Now(), Overview: cluster.Overview{Status: "green"}})
+	if len(report.Findings) != 0 {
+		t.Fatalf("missing optional telemetry should not create findings: %+v", report.Findings)
+	}
+}
+
+func TestNodeShardSkewRequiresEnoughEvidence(t *testing.T) {
+	rule := NodeShardSkewRule{MinimumShards: 10, SkewRatio: .5}
+	if got := rule.Evaluate(Snapshot{Explorer: cluster.Explorer{Shards: []cluster.Shard{{Node: "a", State: "STARTED"}}}}); len(got) != 0 {
+		t.Fatalf("unexpected finding with one node: %+v", got)
+	}
+}
+
+func TestInspectionHistoryIsAttachedAsHistoricalEvidence(t *testing.T) {
+	created := time.Date(2026, 12, 10, 23, 0, 0, 0, time.UTC)
+	report := Default().Evaluate(Snapshot{CapturedAt: created.Add(time.Hour), InspectionHistory: []domain.Inspection{{ID: 42, Status: "completed", FindingCount: 1, CreatedAt: created, Findings: []byte(`[{"code":"CLUSTER_RED","severity":"critical"}]`)}}})
+	var contextFinding *domain.DiagnosticFinding
+	for i := range report.Findings {
+		if report.Findings[i].Code == "INSPECTION_HISTORY_CONTEXT" {
+			contextFinding = &report.Findings[i]
+			break
+		}
+	}
+	if contextFinding == nil {
+		t.Fatal("expected historical inspection context")
+	}
+	if contextFinding.Evidence[0].Values["inspection_id"] != int64(42) {
+		t.Fatalf("missing inspection reference: %+v", contextFinding.Evidence)
+	}
+	codes, ok := contextFinding.Evidence[0].Values["finding_codes"].([]string)
+	if !ok || len(codes) != 1 || codes[0] != "CLUSTER_RED" {
+		t.Fatalf("unexpected historical codes: %#v", contextFinding.Evidence[0].Values["finding_codes"])
+	}
+}
+
+func TestFindingIDsAreUniquePerIndex(t *testing.T) {
+	got := (IndexReplicaRule{}).Evaluate(Snapshot{Indices: []cluster.Index{{Name: "a", Status: "open", Primaries: 1}, {Name: "b", Status: "open", Primaries: 2}}})
+	if len(got) != 2 || got[0].ID == got[1].ID {
+		t.Fatalf("finding IDs must identify individual resources: %+v", got)
+	}
+}

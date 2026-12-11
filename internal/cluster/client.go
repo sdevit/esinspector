@@ -40,6 +40,9 @@ type Overview struct {
 	DiskPercent        float64 `json:"disk_percent"`
 	Docs               int64   `json:"docs"`
 	StoreBytes         int64   `json:"store_bytes"`
+	ThreadPoolQueue    int64   `json:"thread_pool_queue"`
+	ThreadPoolActive   int64   `json:"thread_pool_active"`
+	ThreadPoolRejected int64   `json:"thread_pool_rejected"`
 }
 type Index struct {
 	Name              string `json:"name"`
@@ -98,12 +101,15 @@ type Explorer struct {
 	ClusterSettings map[string]any `json:"cluster_settings"`
 }
 type Node struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Roles       []string `json:"roles"`
-	HeapPercent float64  `json:"heap_percent"`
-	CPUPercent  float64  `json:"cpu_percent"`
-	DiskPercent float64  `json:"disk_percent"`
+	ID                 string   `json:"id"`
+	Name               string   `json:"name"`
+	Roles              []string `json:"roles"`
+	HeapPercent        float64  `json:"heap_percent"`
+	CPUPercent         float64  `json:"cpu_percent"`
+	DiskPercent        float64  `json:"disk_percent"`
+	ThreadPoolQueue    int64    `json:"thread_pool_queue"`
+	ThreadPoolActive   int64    `json:"thread_pool_active"`
+	ThreadPoolRejected int64    `json:"thread_pool_rejected"`
 }
 
 func New(c domain.Cluster) (*Client, error) {
@@ -230,7 +236,7 @@ func (c *Client) Overview(ctx context.Context) (Overview, error) {
 		return Overview{}, e
 	}
 	var nodes map[string]any
-	if e := c.request(ctx, "/_nodes/stats/jvm,fs,process", &nodes); e != nil {
+	if e := c.request(ctx, "/_nodes/stats/jvm,fs,process,thread_pool", &nodes); e != nil {
 		return Overview{}, e
 	}
 	var root map[string]any
@@ -267,6 +273,13 @@ func (c *Client) Overview(ctx context.Context) (Overview, error) {
 		if total > 0 {
 			fs += (total - free) / total * 100
 		}
+		threadPool, _ := n["thread_pool"].(map[string]any)
+		for _, poolValue := range threadPool {
+			pool, _ := poolValue.(map[string]any)
+			o.ThreadPoolQueue += int64(numf(pool, "queue"))
+			o.ThreadPoolActive += int64(numf(pool, "active"))
+			o.ThreadPoolRejected += int64(numf(pool, "rejected"))
+		}
 	}
 	if len(nodesMap) > 0 {
 		o.HeapPercent = heap / float64(len(nodesMap))
@@ -281,7 +294,7 @@ func (c *Client) Indices(ctx context.Context) ([]Index, error) {
 	}
 	out := make([]Index, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, Index{Name: str(r, "index"), Health: str(r, "health"), Status: str(r, "status"), Primaries: atoi(r["pri"]), Replicas: atoi(r["rep"]), Docs: atoi64(r["docs.count"]), DeletedDocs: atoi64(r["docs.deleted"]), StoreBytes: atoi64(r["store.size"]), PrimaryStoreBytes: atoi64(r["pri.store.size"])})
+		out = append(out, Index{Name: str(r, "index"), Health: str(r, "health"), Status: str(r, "status"), Primaries: atoi(r["pri"]), Replicas: atoi(r["rep"]), Docs: atoi64(r["docs.count"]), DeletedDocs: atoi64(r["docs.deleted"]), StoreBytes: atoi64(r["sqlite.size"]), PrimaryStoreBytes: atoi64(r["pri.sqlite.size"])})
 	}
 	// Fetch mappings once for all indices rather than issuing one request per row.
 	// Mapping payloads can be large on real clusters, so preserve the CAT result
@@ -451,7 +464,7 @@ func (c *Client) Explorer(ctx context.Context) (Explorer, error) {
 
 func (c *Client) Nodes(ctx context.Context) ([]Node, error) {
 	var raw map[string]any
-	if e := c.request(ctx, "/_nodes/stats/jvm,os,fs", &raw); e != nil {
+	if e := c.request(ctx, "/_nodes/stats/jvm,os,fs,thread_pool", &raw); e != nil {
 		return nil, e
 	}
 	nodes, _ := raw["nodes"].(map[string]any)
@@ -470,13 +483,21 @@ func (c *Client) Nodes(ctx context.Context) ([]Node, error) {
 		if total > 0 {
 			disk = (total - free) / total * 100
 		}
+		threadPool, _ := n["thread_pool"].(map[string]any)
+		var queue, active, rejected int64
+		for _, poolValue := range threadPool {
+			pool, _ := poolValue.(map[string]any)
+			queue += int64(numf(pool, "queue"))
+			active += int64(numf(pool, "active"))
+			rejected += int64(numf(pool, "rejected"))
+		}
 		roles := []string{}
 		if rr, ok := n["roles"].([]any); ok {
 			for _, x := range rr {
 				roles = append(roles, fmt.Sprint(x))
 			}
 		}
-		out = append(out, Node{ID: id, Name: str(n, "name"), Roles: roles, HeapPercent: numf(mem, "heap_used_percent"), CPUPercent: numf(cpu, "percent"), DiskPercent: disk})
+		out = append(out, Node{ID: id, Name: str(n, "name"), Roles: roles, HeapPercent: numf(mem, "heap_used_percent"), CPUPercent: numf(cpu, "percent"), DiskPercent: disk, ThreadPoolQueue: queue, ThreadPoolActive: active, ThreadPoolRejected: rejected})
 	}
 	return out, nil
 }

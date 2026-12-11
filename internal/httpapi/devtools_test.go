@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sdevit/esinspector/internal/application"
-	"github.com/sdevit/esinspector/internal/store"
+	"github.com/sdevit/esinspector/internal/application/devtools"
+	"github.com/sdevit/esinspector/internal/infrastructure/persistence/sqlite"
 )
 
 func TestValidateDevtoolsRequestPolicy(t *testing.T) {
@@ -33,11 +33,11 @@ func TestValidateDevtoolsRequestPolicy(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := application.ValidateDevToolsPath(tc.in.Path)
-			if err == nil && !application.IsDevToolsMutation(tc.in.Method, tc.in.Path) {
-				err = application.ValidateReadOnlyDevToolsRequest(application.DevToolsRequest{Method: tc.in.Method, Path: tc.in.Path, Body: tc.in.Body})
+			err := devtools.ValidateDevToolsPath(tc.in.Path)
+			if err == nil && !devtools.IsDevToolsMutation(tc.in.Method, tc.in.Path) {
+				err = devtools.ValidateReadOnlyDevToolsRequest(devtools.DevToolsRequest{Method: tc.in.Method, Path: tc.in.Path, Body: tc.in.Body})
 			}
-			if err == nil && application.IsDevToolsMutation(tc.in.Method, tc.in.Path) {
+			if err == nil && devtools.IsDevToolsMutation(tc.in.Method, tc.in.Path) {
 				err = errors.New("operation mode required")
 			}
 			if (err == nil) != tc.ok {
@@ -59,12 +59,12 @@ func TestDevtoolsExecutesAndPersistsHistory(t *testing.T) {
 		_, _ = w.Write([]byte(`{"hits":{"total":{"value":0}}}`))
 	}))
 	defer upstream.Close()
-	st, err := store.Open(filepath.Join(t.TempDir(), "devtools.db"))
+	st, err := sqlite.Open(filepath.Join(t.TempDir(), "devtools.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	c, err := st.SaveCluster(store.Cluster{Name: "test", Endpoint: upstream.URL, AuthType: "none"})
+	c, err := st.SaveCluster(sqlite.Cluster{Name: "test", Endpoint: upstream.URL, AuthType: "none"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,12 +95,12 @@ func TestMutatingDevtoolsRequiresModeAndPerRequestConfirmation(t *testing.T) {
 		_, _ = w.Write([]byte(`{"acknowledged":true}`))
 	}))
 	defer upstream.Close()
-	st, err := store.Open(filepath.Join(t.TempDir(), "audit.db"))
+	st, err := sqlite.Open(filepath.Join(t.TempDir(), "audit.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	c, err := st.SaveCluster(store.Cluster{Name: "test", Endpoint: upstream.URL, AuthType: "none"})
+	c, err := st.SaveCluster(sqlite.Cluster{Name: "test", Endpoint: upstream.URL, AuthType: "none"})
 	if err != nil {
 		t.Fatal(err)
 	}

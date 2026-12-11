@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/sdevit/esinspector/internal/application"
+	"github.com/sdevit/esinspector/internal/application/devtools"
 )
 
 type devtoolsRequest struct {
@@ -84,16 +84,16 @@ func (s *Server) devtools(w http.ResponseWriter, r *http.Request, clusterID int6
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	result, err := s.DevTools.Execute(ctx, clusterID, application.DevToolsRequest{Method: in.Method, Path: in.Path, Body: in.Body, Confirmed: in.Confirmed})
+	result, err := s.DevTools.Execute(ctx, clusterID, devtools.DevToolsRequest{Method: in.Method, Path: in.Path, Body: in.Body, Confirmed: in.Confirmed})
 	if err != nil {
 		status := 502
-		if errors.Is(err, application.ErrOperationBlocked) {
+		if errors.Is(err, devtools.ErrOperationBlocked) {
 			status = 403
 		}
-		if errors.Is(err, application.ErrInvalidDevToolsRequest) {
+		if errors.Is(err, devtools.ErrInvalidDevToolsRequest) {
 			status = 400
 		}
-		if errors.Is(err, application.ErrClusterNotFound) {
+		if errors.Is(err, devtools.ErrClusterNotFound) {
 			status = 404
 		}
 		fail(w, status, err)

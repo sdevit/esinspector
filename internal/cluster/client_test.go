@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/sdevit/esinspector/internal/store"
+	"github.com/sdevit/esinspector/internal/infrastructure/persistence/sqlite"
 )
 
 func TestOverviewAndNodes(t *testing.T) {
@@ -21,12 +21,12 @@ func TestOverviewAndNodes(t *testing.T) {
 	mux.HandleFunc("/_cluster/stats", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"indices": map[string]any{"count": 3, "docs": map[string]any{"count": 1000}, "store": map[string]any{"size_in_bytes": 4096}}})
 	})
-	nodeStats := map[string]any{"nodes": map[string]any{"n1": map[string]any{"name": "node-1", "roles": []any{"data_hot", "master"}, "jvm": map[string]any{"mem": map[string]any{"heap_used_percent": 85}}, "os": map[string]any{"cpu": map[string]any{"percent": 23}}, "fs": map[string]any{"total": map[string]any{"total_in_bytes": 1000, "available_in_bytes": 250}}}, "n2": map[string]any{"name": "node-2", "roles": []any{"data_content"}, "jvm": map[string]any{"mem": map[string]any{"heap_used_percent": 65}}, "os": map[string]any{"cpu": map[string]any{"percent": 10}}, "fs": map[string]any{"total": map[string]any{"total_in_bytes": 2000, "available_in_bytes": 1000}}}}}
-	mux.HandleFunc("/_nodes/stats/jvm,fs,process", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(nodeStats) })
-	mux.HandleFunc("/_nodes/stats/jvm,os,fs", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(nodeStats) })
+	nodeStats := map[string]any{"nodes": map[string]any{"n1": map[string]any{"name": "node-1", "roles": []any{"data_hot", "master"}, "jvm": map[string]any{"mem": map[string]any{"heap_used_percent": 85}}, "os": map[string]any{"cpu": map[string]any{"percent": 23}}, "fs": map[string]any{"total": map[string]any{"total_in_bytes": 1000, "available_in_bytes": 250}}, "thread_pool": map[string]any{"write": map[string]any{"queue": 2, "active": 1, "rejected": 3}}}, "n2": map[string]any{"name": "node-2", "roles": []any{"data_content"}, "jvm": map[string]any{"mem": map[string]any{"heap_used_percent": 65}}, "os": map[string]any{"cpu": map[string]any{"percent": 10}}, "fs": map[string]any{"total": map[string]any{"total_in_bytes": 2000, "available_in_bytes": 1000}}, "thread_pool": map[string]any{"write": map[string]any{"queue": 1, "active": 2, "rejected": 4}}}}}
+	mux.HandleFunc("/_nodes/stats/jvm,fs,process,thread_pool", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(nodeStats) })
+	mux.HandleFunc("/_nodes/stats/jvm,os,fs,thread_pool", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(nodeStats) })
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c, err := New(store.Cluster{Endpoint: srv.URL})
+	c, err := New(sqlite.Cluster{Endpoint: srv.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,6 +39,9 @@ func TestOverviewAndNodes(t *testing.T) {
 	}
 	if o.HeapPercent != 75 || o.DiskPercent != 62.5 {
 		t.Fatalf("unexpected resource averages: heap=%v disk=%v", o.HeapPercent, o.DiskPercent)
+	}
+	if o.ThreadPoolQueue != 3 || o.ThreadPoolActive != 3 || o.ThreadPoolRejected != 7 {
+		t.Fatalf("unexpected thread pool totals: %+v", o)
 	}
 	nodes, err := c.Nodes(context.Background())
 	if err != nil {
@@ -56,7 +59,7 @@ func TestOverviewAndNodes(t *testing.T) {
 
 func TestNewRejectsInvalidEndpoint(t *testing.T) {
 	for _, endpoint := range []string{"", "localhost:9200", "ftp://localhost"} {
-		if _, err := New(store.Cluster{Endpoint: endpoint}); err == nil {
+		if _, err := New(sqlite.Cluster{Endpoint: endpoint}); err == nil {
 			t.Errorf("expected error for %q", endpoint)
 		}
 	}
@@ -74,10 +77,10 @@ func TestIndicesPreservesQueryParameters(t *testing.T) {
 		if r.URL.Query().Get("format") != "json" || r.URL.Query().Get("bytes") != "b" {
 			t.Errorf("query parameters missing: %s", r.URL.RawQuery)
 		}
-		_ = json.NewEncoder(w).Encode([]map[string]any{{"index": "logs", "health": "green", "status": "open", "pri": "3", "rep": "1", "docs.count": "120", "docs.deleted": "5", "store.size": "4096", "pri.store.size": "2048"}})
+		_ = json.NewEncoder(w).Encode([]map[string]any{{"index": "logs", "health": "green", "status": "open", "pri": "3", "rep": "1", "docs.count": "120", "docs.deleted": "5", "sqlite.size": "4096", "pri.sqlite.size": "2048"}})
 	}))
 	defer srv.Close()
-	c, err := New(store.Cluster{Endpoint: srv.URL})
+	c, err := New(sqlite.Cluster{Endpoint: srv.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +112,7 @@ func TestIndexDetailBuildsNestedFieldTreeAndCountsRuntimeFields(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c, err := New(store.Cluster{Endpoint: srv.URL})
+	c, err := New(sqlite.Cluster{Endpoint: srv.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +135,7 @@ func TestIndexDetailBuildsNestedFieldTreeAndCountsRuntimeFields(t *testing.T) {
 }
 
 func TestIndexDetailRejectsPathInjection(t *testing.T) {
-	c, _ := New(store.Cluster{Endpoint: "http://127.0.0.1:9200"})
+	c, _ := New(sqlite.Cluster{Endpoint: "http://127.0.0.1:9200"})
 	for _, name := range []string{"", "../_all", "logs/other", "logs?pretty", "logs#x"} {
 		if _, err := c.IndexDetail(context.Background(), name); err == nil {
 			t.Errorf("expected invalid index name %q", name)
@@ -157,7 +160,7 @@ func TestMappingDefinitionSupportsTypedAndTypelessMappings(t *testing.T) {
 
 func TestExplorerCollectsShardPlacementAndOptionalData(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/_nodes/stats/jvm,os,fs", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/_nodes/stats/jvm,os,fs,thread_pool", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"nodes": map[string]any{"n1": map[string]any{"name": "data-1", "roles": []any{"data_hot"}, "jvm": map[string]any{"mem": map[string]any{"heap_used_percent": 70}}, "os": map[string]any{"cpu": map[string]any{"percent": 20}}, "fs": map[string]any{"total": map[string]any{"total_in_bytes": 1000, "available_in_bytes": 400}}}}})
 	})
 	mux.HandleFunc("/_cat/shards", func(w http.ResponseWriter, r *http.Request) {
@@ -174,7 +177,7 @@ func TestExplorerCollectsShardPlacementAndOptionalData(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c, err := New(store.Cluster{Endpoint: srv.URL})
+	c, err := New(sqlite.Cluster{Endpoint: srv.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +202,7 @@ func TestExplorerCollectsShardPlacementAndOptionalData(t *testing.T) {
 func TestExplorerToleratesOptionalEndpointFailures(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/_nodes/stats/jvm,os,fs":
+		case "/_nodes/stats/jvm,os,fs,thread_pool":
 			_ = json.NewEncoder(w).Encode(map[string]any{"nodes": map[string]any{}})
 		case "/_cat/shards":
 			_ = json.NewEncoder(w).Encode([]map[string]any{})
@@ -208,7 +211,7 @@ func TestExplorerToleratesOptionalEndpointFailures(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	c, err := New(store.Cluster{Endpoint: srv.URL})
+	c, err := New(sqlite.Cluster{Endpoint: srv.URL})
 	if err != nil {
 		t.Fatal(err)
 	}

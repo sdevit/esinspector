@@ -7,7 +7,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/sdevit/esinspector/internal/application"
+	clusterapp "github.com/sdevit/esinspector/internal/application/cluster"
+	devtoolsapp "github.com/sdevit/esinspector/internal/application/devtools"
+	inspectionapp "github.com/sdevit/esinspector/internal/application/inspection"
 	"github.com/sdevit/esinspector/internal/repository"
 	"strings"
 
@@ -15,13 +17,14 @@ import (
 )
 
 type Server struct {
-	DevTools *application.DevToolsService
-	App      *application.Service
-	Mux      *http.ServeMux
+	DevTools    *devtoolsapp.Service
+	Clusters    *clusterapp.Service
+	Inspections *inspectionapp.Service
+	Mux         *http.ServeMux
 }
 
 func New(clusters repository.ClusterRepository, inspections repository.InspectionRepository, devtools repository.DevToolsRepository) *Server {
-	v := &Server{App: application.New(clusters, inspections), DevTools: application.NewDevToolsService(clusters, devtools), Mux: http.NewServeMux()}
+	v := &Server{Clusters: clusterapp.New(clusters), Inspections: inspectionapp.New(clusters, inspections), DevTools: devtoolsapp.New(clusters, devtools), Mux: http.NewServeMux()}
 	v.routes()
 	return v
 }
@@ -37,7 +40,7 @@ func (s *Server) routes() {
 func (s *Server) clusters(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		rows, e := s.App.ListClusters()
+		rows, e := s.Clusters.List()
 		if e != nil {
 			fail(w, 500, e)
 			return
@@ -54,7 +57,7 @@ func (s *Server) clusters(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, e)
 			return
 		}
-		saved, e := s.App.CreateCluster(c)
+		saved, e := s.Clusters.Create(c)
 		if e != nil {
 			fail(w, 500, e)
 			return
@@ -77,7 +80,7 @@ func (s *Server) testCluster(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, e)
 		return
 	}
-	meta, e := s.App.TestCluster(c)
+	meta, e := s.Clusters.Test(c)
 	if e != nil {
 		fail(w, 502, e)
 		return
@@ -95,7 +98,7 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(parts) == 1 && r.Method == http.MethodDelete {
-		if e = s.App.DeleteCluster(id); e != nil {
+		if e = s.Clusters.Delete(id); e != nil {
 			fail(w, 500, e)
 			return
 		}
@@ -103,14 +106,14 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(parts) >= 2 && parts[1] == "devtools" {
-		if _, lookupErr := s.App.GetCluster(id); lookupErr != nil {
+		if _, lookupErr := s.Clusters.Get(id); lookupErr != nil {
 			fail(w, 404, errors.New("cluster not found"))
 			return
 		}
 		s.devtools(w, r, id, parts[2:])
 		return
 	}
-	_, e = s.App.GetCluster(id)
+	_, e = s.Clusters.Get(id)
 	if e != nil {
 		fail(w, 404, errors.New("cluster not found"))
 		return
@@ -127,7 +130,7 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			method(w)
 			return
 		}
-		v, e := s.App.Overview(ctx, id)
+		v, e := s.Clusters.Overview(ctx, id)
 		if e != nil {
 			fail(w, 502, e)
 			return
@@ -138,7 +141,7 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			method(w)
 			return
 		}
-		v, e := s.App.Indices(ctx, id)
+		v, e := s.Clusters.Indices(ctx, id)
 		if e != nil {
 			fail(w, 502, e)
 			return
@@ -150,7 +153,7 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		name := r.URL.Query().Get("name")
-		v, e := s.App.IndexDetail(ctx, id, name)
+		v, e := s.Clusters.IndexDetail(ctx, id, name)
 		if e != nil {
 			fail(w, 502, e)
 			return
@@ -161,7 +164,7 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			method(w)
 			return
 		}
-		v, e := s.App.Explorer(ctx, id)
+		v, e := s.Clusters.Explorer(ctx, id)
 		if e != nil {
 			fail(w, 502, e)
 			return
@@ -172,15 +175,26 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			method(w)
 			return
 		}
-		v, e := s.App.Nodes(ctx, id)
+		v, e := s.Clusters.Nodes(ctx, id)
 		if e != nil {
 			fail(w, 502, e)
 			return
 		}
 		write(w, 200, v)
+	case "diagnostics":
+		if r.Method != http.MethodGet {
+			method(w)
+			return
+		}
+		report, e := s.Inspections.RunDiagnostics(ctx, id)
+		if e != nil {
+			fail(w, 502, e)
+			return
+		}
+		write(w, 200, report)
 	case "inspections":
 		if r.Method == http.MethodGet {
-			v, e := s.App.ListInspections(id)
+			v, e := s.Inspections.List(id)
 			if e != nil {
 				fail(w, 500, e)
 				return
@@ -192,7 +206,7 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			method(w)
 			return
 		}
-		result, e := s.App.RunInspection(ctx, id)
+		result, e := s.Inspections.Run(ctx, id)
 		if e != nil {
 			fail(w, 502, e)
 			return

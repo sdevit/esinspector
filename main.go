@@ -9,8 +9,8 @@ import (
 	"syscall"
 
 	"github.com/sdevit/esinspector/internal/httpapi"
+	"github.com/sdevit/esinspector/internal/infrastructure/persistence/sqlite"
 	"github.com/sdevit/esinspector/internal/platform/httpserver"
-	"github.com/sdevit/esinspector/internal/store"
 )
 
 var version = "dev"
@@ -19,7 +19,7 @@ func main() {
 	addr := flag.String("listen", env("ESINSPECTOR_LISTEN", "127.0.0.1:8080"), "HTTP listen address (default is localhost for safety)")
 	dbPath := flag.String("db", env("ESINSPECTOR_DB", defaultDB()), "SQLite database path")
 	flag.Parse()
-	st, err := store.Open(*dbPath)
+	st, err := sqlite.Open(*dbPath)
 	if err != nil {
 		log.Fatal(err)
 	}

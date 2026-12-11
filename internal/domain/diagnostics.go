@@ -1,0 +1,43 @@
+package domain
+
+import "time"
+
+type DiagnosticSeverity string
+
+const (
+	DiagnosticCritical DiagnosticSeverity = "critical"
+	DiagnosticWarning  DiagnosticSeverity = "warning"
+	DiagnosticInfo     DiagnosticSeverity = "info"
+)
+
+type DiagnosticEvidence struct {
+	Source     string         `json:"source"`
+	ObservedAt time.Time      `json:"observed_at"`
+	Values     map[string]any `json:"values"`
+}
+
+type DiagnosticFinding struct {
+	ID             string               `json:"id"`
+	Code           string               `json:"code"`
+	Category       string               `json:"category"`
+	Severity       DiagnosticSeverity   `json:"severity"`
+	Title          string               `json:"title"`
+	Summary        string               `json:"summary"`
+	RootCause      string               `json:"root_cause"`
+	Recommendation string               `json:"recommendation"`
+	Confidence     string               `json:"confidence"`
+	Evidence       []DiagnosticEvidence `json:"evidence"`
+}
+
+type DiagnosticReport struct {
+	ClusterID   int64               `json:"cluster_id"`
+	GeneratedAt time.Time           `json:"generated_at"`
+	Findings    []DiagnosticFinding `json:"findings"`
+	Summary     DiagnosticSummary   `json:"summary"`
+}
+
+type DiagnosticSummary struct {
+	Critical int `json:"critical"`
+	Warning  int `json:"warning"`
+	Info     int `json:"info"`
+}

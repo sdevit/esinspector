@@ -5,11 +5,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sdevit/esinspector/internal/store"
+	"github.com/sdevit/esinspector/internal/infrastructure/persistence/sqlite"
 )
 
 func TestHealthAndClusterList(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	st, err := sqlite.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

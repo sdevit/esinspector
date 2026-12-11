@@ -1,4 +1,4 @@
-package application
+package devtools
 
 import (
 	"context"
@@ -20,7 +20,7 @@ var ErrOperationBlocked = errors.New("operation blocked: enable operation mode a
 var ErrInvalidDevToolsRequest = errors.New("invalid DevTools request")
 var ErrClusterNotFound = errors.New("cluster not found")
 
-type DevToolsService struct {
+type Service struct {
 	clusters repository.ClusterRepository
 	records  repository.DevToolsRepository
 	mu       sync.Mutex
@@ -42,10 +42,10 @@ type OperationMode struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
-func NewDevToolsService(c repository.ClusterRepository, r repository.DevToolsRepository) *DevToolsService {
-	return &DevToolsService{clusters: c, records: r, modes: map[int64]time.Time{}}
+func New(c repository.ClusterRepository, r repository.DevToolsRepository) *Service {
+	return &Service{clusters: c, records: r, modes: map[int64]time.Time{}}
 }
-func (s *DevToolsService) Mode(id int64) OperationMode {
+func (s *Service) Mode(id int64) OperationMode {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	until, ok := s.modes[id]
@@ -55,7 +55,7 @@ func (s *DevToolsService) Mode(id int64) OperationMode {
 	}
 	return OperationMode{Enabled: ok, ExpiresAt: until}
 }
-func (s *DevToolsService) EnableMode(id int64, confirmed bool) (OperationMode, error) {
+func (s *Service) EnableMode(id int64, confirmed bool) (OperationMode, error) {
 	if !confirmed {
 		return OperationMode{}, errors.New("explicit confirmation is required to enable operation mode")
 	}
@@ -65,14 +65,14 @@ func (s *DevToolsService) EnableMode(id int64, confirmed bool) (OperationMode, e
 	s.mu.Unlock()
 	return OperationMode{Enabled: true, ExpiresAt: until}, nil
 }
-func (s *DevToolsService) DisableMode(id int64) { s.mu.Lock(); delete(s.modes, id); s.mu.Unlock() }
-func (s *DevToolsService) History(id int64) ([]domain.DevtoolsEntry, error) {
+func (s *Service) DisableMode(id int64) { s.mu.Lock(); delete(s.modes, id); s.mu.Unlock() }
+func (s *Service) History(id int64) ([]domain.DevtoolsEntry, error) {
 	return s.records.ListDevtoolsHistory(id)
 }
-func (s *DevToolsService) Audit(id int64) ([]domain.OperationAudit, error) {
+func (s *Service) Audit(id int64) ([]domain.OperationAudit, error) {
 	return s.records.ListOperationAudit(id)
 }
-func (s *DevToolsService) Execute(ctx context.Context, id int64, in DevToolsRequest) (DevToolsResult, error) {
+func (s *Service) Execute(ctx context.Context, id int64, in DevToolsRequest) (DevToolsResult, error) {
 	in.Method = strings.ToUpper(strings.TrimSpace(in.Method))
 	in.Path = strings.TrimSpace(in.Path)
 	if err := validatePath(in.Path); err != nil {
