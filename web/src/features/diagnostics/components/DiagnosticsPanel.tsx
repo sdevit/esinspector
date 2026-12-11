@@ -3,7 +3,7 @@ import { Alert, Button, Card, Collapse, Descriptions, Divider, Empty, Input, Inp
 import { useQueryClient } from '@tanstack/react-query';
 import { ReloadOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useDiagnostics } from '../hooks/useDiagnostics';
-import type { DiagnosticFinding, DiagnosticSeverity, DiagnosticRuleConfig, DiagnosticRun, DiagnosticReport } from '../types';
+import type { DiagnosticFinding, DiagnosticSeverity, DiagnosticRuleConfig, DiagnosticRun, DiagnosticReport, DiagnosticRootCause, DiagnosticKnowledgeEntry } from '../types';
 import { useDiagnosticsHistory } from '../hooks/useDiagnosticsHistory';
 import { useDiagnosticRules, useDiagnosticRuleCatalog } from '../hooks/useDiagnosticRules';
 import { api } from '@/services/api';
@@ -31,16 +31,18 @@ function RootCauseAnalysis({ report, clusterId, onInterventionSaved }: { report:
   const rootCauses = report.root_causes ?? [];
   const recommendations = report.recommendations ?? [];
   const validations = report.root_cause_validations ?? [];
-  const [drafts, setDrafts] = useState<Record<string, { title: string; action: string; occurredAt: string }>>({});
+  const [drafts, setDrafts] = useState<Record<string, { title: string; action: string; occurredAt: string; controls: string; confounders: string }>>({});
+  const updateDraft = (rootCauseId: string, patch: Partial<{ title: string; action: string; occurredAt: string; controls: string; confounders: string }>) => setDrafts(current => { const previous = current[rootCauseId] ?? { title: '', action: '', occurredAt: localDateTime(), controls: '', confounders: '' }; return { ...current, [rootCauseId]: { ...previous, ...patch } }; });
   const [saving, setSaving] = useState<string>();
   const saveIntervention = async (rootCauseId: string) => {
     const draft = drafts[rootCauseId];
     if (!draft?.title?.trim() || !draft?.action?.trim()) { message.warning('Enter the intervention title and action'); return; }
     setSaving(rootCauseId);
     try {
-      await api.recordDiagnosticIntervention(clusterId, { root_cause_id: rootCauseId, title: draft.title.trim(), action: draft.action.trim(), occurred_at: new Date(draft.occurredAt).toISOString() });
+      const confounders = Object.fromEntries(draft.confounders.split('\n').map(line => line.trim()).filter(Boolean).map(line => { const separator = line.indexOf('='); return separator < 1 ? ['', ''] : [line.slice(0, separator).trim(), line.slice(separator + 1).trim()]; }).filter(([key, value]) => key && value));
+      await api.recordDiagnosticIntervention(clusterId, { root_cause_id: rootCauseId, title: draft.title.trim(), action: draft.action.trim(), occurred_at: new Date(draft.occurredAt).toISOString(), control_node_ids: draft.controls.split(',').map(value => value.trim()).filter(Boolean), confounders });
       message.success('Intervention recorded. Refresh diagnostics after the post-intervention observation window.');
-      setDrafts(current => ({ ...current, [rootCauseId]: { title: '', action: '', occurredAt: localDateTime() } }));
+      updateDraft(rootCauseId, { title: '', action: '', occurredAt: localDateTime(), controls: '', confounders: '' });
       onInterventionSaved();
     } catch (error: any) { message.error(error.message || 'Could not record intervention'); }
     finally { setSaving(undefined); }
@@ -71,9 +73,11 @@ function RootCauseAnalysis({ report, clusterId, onInterventionSaved }: { report:
           <Card type="inner" size="small" title="Record an intervention" style={{ marginTop: 8 }}>
             <Alert type="info" showIcon message="Record an action that was actually performed. This only annotates the timeline; it does not execute cluster operations." style={{ marginBottom: 8 }} />
             <Space direction="vertical" style={{ width: '100%' }}>
-              <Input placeholder="Intervention title" value={drafts[root.id]?.title ?? ''} onChange={event => setDrafts(current => ({ ...current, [root.id]: { title: event.target.value, action: current[root.id]?.action ?? '', occurredAt: current[root.id]?.occurredAt ?? localDateTime() } }))} />
-              <Input.TextArea rows={2} placeholder="Describe the actual change performed" value={drafts[root.id]?.action ?? ''} onChange={event => setDrafts(current => ({ ...current, [root.id]: { title: current[root.id]?.title ?? '', action: event.target.value, occurredAt: current[root.id]?.occurredAt ?? localDateTime() } }))} />
-              <Space wrap><Text type="secondary">Occurred at</Text><Input type="datetime-local" value={drafts[root.id]?.occurredAt ?? localDateTime()} onChange={event => setDrafts(current => ({ ...current, [root.id]: { title: current[root.id]?.title ?? '', action: current[root.id]?.action ?? '', occurredAt: event.target.value } }))} /><Button size="small" type="primary" loading={saving === root.id} onClick={() => saveIntervention(root.id)}>Record intervention</Button></Space>
+              <Input placeholder="Intervention title" value={drafts[root.id]?.title ?? ''} onChange={event => updateDraft(root.id, { title: event.target.value })} />
+              <Input.TextArea rows={2} placeholder="Describe the actual change performed" value={drafts[root.id]?.action ?? ''} onChange={event => updateDraft(root.id, { action: event.target.value })} />
+              <Input placeholder="Control node IDs or names, comma separated (optional)" value={drafts[root.id]?.controls ?? ''} onChange={event => updateDraft(root.id, { controls: event.target.value })} />
+              <Input.TextArea rows={2} placeholder={'Confounders, one per line: traffic=stable\nworkload_mix=unchanged\ndeployment=none'} value={drafts[root.id]?.confounders ?? ''} onChange={event => updateDraft(root.id, { confounders: event.target.value })} />
+              <Space wrap><Text type="secondary">Occurred at</Text><Input type="datetime-local" value={drafts[root.id]?.occurredAt ?? localDateTime()} onChange={event => updateDraft(root.id, { occurredAt: event.target.value })} /><Button size="small" type="primary" loading={saving === root.id} onClick={() => saveIntervention(root.id)}>Record intervention</Button></Space>
             </Space>
           </Card>
         </Card>;
@@ -86,10 +90,48 @@ function RootCauseAnalysis({ report, clusterId, onInterventionSaved }: { report:
       {validations.map(item => <Card key={item.root_cause_id} size="small" title={<Space wrap><Text strong>{rootCauses.find(root => root.id === item.root_cause_id)?.title ?? item.root_cause_id}</Text><Tag color={item.status === 'persistent' ? 'orange' : item.status === 'resolved' ? 'green' : item.status === 'recurring' ? 'purple' : item.status === 'unverified' ? 'warning' : 'default'}>{item.status}</Tag><Tag>Historical confidence {(item.historical_confidence * 100).toFixed(0)}%</Tag></Space>}>
         <Descriptions size="small" column={{ xs: 1, sm: 2 }}><Descriptions.Item label="Observations">{item.observation_count}</Descriptions.Item><Descriptions.Item label="Duration">{Math.round(item.duration_seconds)}s (active {Math.round(item.active_duration_seconds)}s)</Descriptions.Item><Descriptions.Item label="Metric samples">{item.metric_observation_count}{item.metric_persistent ? ' · sustained' : ''}</Descriptions.Item><Descriptions.Item label="Metric window">{item.metric_window_start ? `${new Date(item.metric_window_start).toLocaleTimeString()} – ${new Date(item.metric_window_end!).toLocaleTimeString()}` : '—'}</Descriptions.Item><Descriptions.Item label="Historical support">{(item.historical_support * 100).toFixed(0)}%</Descriptions.Item><Descriptions.Item label="Data coverage">{(item.observation_coverage * 100).toFixed(0)}%</Descriptions.Item><Descriptions.Item label="First seen">{item.first_seen_at ? new Date(item.first_seen_at).toLocaleString() : '—'}</Descriptions.Item><Descriptions.Item label="Last seen">{item.last_seen_at ? new Date(item.last_seen_at).toLocaleString() : '—'}</Descriptions.Item><Descriptions.Item label="Intervention assessment">{item.causal_assessment}</Descriptions.Item></Descriptions>
         {!!item.metric_changes?.length && <Table size="small" pagination={false} rowKey="metric" dataSource={item.metric_changes} columns={[{ title: 'Metric', dataIndex: 'metric' }, { title: 'Before', dataIndex: 'before', render: (v: number) => v.toFixed(1) }, { title: 'After', dataIndex: 'after', render: (v: number) => v.toFixed(1) }, { title: 'Change', dataIndex: 'delta_percent', render: (v: number) => `${v.toFixed(1)}%` }, { title: 'Status', dataIndex: 'status' }]} />}
-        {item.interventions?.map(event => <Card key={event.intervention_id} size="small" style={{ marginTop: 8 }} title={event.title}><Paragraph>{event.action}</Paragraph><Alert type={event.assessment === 'improvement_observed' ? 'success' : event.assessment === 'worsening_observed' ? 'warning' : 'info'} showIcon message={event.assessment} description={`${event.before_samples} pre / ${event.after_samples} post samples. This is an associated before/after change, not proof of causality.`} />{!!event.metric_changes?.length && <Table size="small" pagination={false} rowKey="metric" dataSource={event.metric_changes} columns={[{ title: 'Metric', dataIndex: 'metric' }, { title: 'Before', dataIndex: 'before', render: (v: number) => v.toFixed(2) }, { title: 'After', dataIndex: 'after', render: (v: number) => v.toFixed(2) }, { title: 'Change', dataIndex: 'delta_percent', render: (v: number) => `${v.toFixed(1)}%` }, { title: 'Status', dataIndex: 'status' }]} />}</Card>)}
+        {item.interventions?.map(event => <Card key={event.intervention_id} size="small" style={{ marginTop: 8 }} title={event.title}><Paragraph>{event.action}</Paragraph>{!!event.confounders && !!Object.keys(event.confounders).length && <Descriptions size="small" column={1}>{Object.entries(event.confounders).map(([key, value]) => <Descriptions.Item key={key} label={key}>{value}</Descriptions.Item>)}</Descriptions>}<Alert type={event.assessment === 'improvement_observed' || event.assessment === 'controlled_improvement_observed' ? 'success' : event.assessment === 'worsening_observed' || event.assessment === 'controlled_worsening_observed' ? 'warning' : 'info'} showIcon message={event.assessment} description={`${event.before_samples} treated pre / ${event.after_samples} treated post; ${event.control_before_samples ?? 0} control pre / ${event.control_after_samples ?? 0} control post. ITS and difference-in-differences are observational support, not proof of causality.`} />{!!event.metric_changes?.length && <Table size="small" pagination={false} rowKey="metric" dataSource={event.metric_changes} columns={[{ title: 'Metric', dataIndex: 'metric' }, { title: 'Before', dataIndex: 'before', render: (v: number) => v.toFixed(2) }, { title: 'After', dataIndex: 'after', render: (v: number) => v.toFixed(2) }, { title: 'Change', dataIndex: 'delta_percent', render: (v: number) => `${v.toFixed(1)}%` }, { title: 'Status', dataIndex: 'status' }]} />}{!!event.its?.length && <Table size="small" pagination={false} rowKey="metric" dataSource={event.its} columns={[{ title: 'ITS metric', dataIndex: 'metric' }, { title: 'Pre slope/min', dataIndex: 'pre_slope_per_minute', render: (v: number) => v.toFixed(2) }, { title: 'Post slope/min', dataIndex: 'post_slope_per_minute', render: (v: number) => v.toFixed(2) }, { title: 'Level change', dataIndex: 'level_change', render: (v: number) => v.toFixed(2) }, { title: 'Control Δ', dataIndex: 'control_level_change', render: (v: number) => v.toFixed(2) }, { title: 'DiD', dataIndex: 'difference_in_differences', render: (v: number) => v.toFixed(2) }, { title: 'Assessment', dataIndex: 'status' }]} />}</Card>)}
         {!!item.limitations?.length && <ul>{item.limitations.map((limitation, index) => <li key={index}><Text type="secondary">{limitation}</Text></li>)}</ul>}
       </Card>)}
     </Space>}
+  </Card>;
+}
+
+function RootCauseKnowledgeBase({ clusterId, rootCauses }: { clusterId: number; rootCauses: DiagnosticRootCause[] }) {
+  const [entries, setEntries] = useState<DiagnosticKnowledgeEntry[]>([]);
+  const [outcomes, setOutcomes] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState<string>();
+  const refresh = async () => { try { setEntries(await api.diagnosticKnowledgeBase()); } catch (error: any) { message.error(error.message || 'Could not load root-cause knowledge base'); } };
+  useEffect(() => { void refresh(); }, [clusterId]);
+  const submit = async (root: DiagnosticRootCause) => {
+    if (!outcomes[root.id]) { message.warning('Choose a review outcome first'); return; }
+    setSaving(root.id);
+    try {
+      await api.reviewDiagnosticRootCause(clusterId, { root_cause_id: root.id, outcome: (outcomes[root.id] || 'inconclusive') as 'confirmed' | 'rejected' | 'inconclusive', notes: notes[root.id] || '' });
+      message.success('Review recorded. Only confirmed/rejected reviews enter calibration metrics.');
+      await refresh();
+    } catch (error: any) { message.error(error.message || 'Could not record review'); }
+    finally { setSaving(undefined); }
+  };
+  return <Card title="Verified root-cause knowledge base" style={{ marginTop: 16 }} extra={<Button size="small" onClick={refresh}>Refresh</Button>}>
+    <Alert type="info" showIcon message="Only explicit operator reviews are used as outcome labels. Inconclusive reviews are retained but excluded from Brier score and confirmation rate. At least 10 labeled outcomes per kind are required before calibration is marked measurable." style={{ marginBottom: 12 }} />
+    {!!entries.length && <Table size="small" pagination={false} rowKey="kind" dataSource={entries} columns={[{ title: 'Root-cause kind', dataIndex: 'kind' }, { title: 'Reviews', dataIndex: 'review_count' }, { title: 'Confirmed', dataIndex: 'confirmed_count' }, { title: 'Rejected', dataIndex: 'rejected_count' }, { title: 'Mean confidence', dataIndex: 'mean_predicted_confidence', render: (v: number) => `${(v * 100).toFixed(1)}%` }, { title: 'Observed confirmation', dataIndex: 'observed_confirmation_rate', render: (v: number) => `${(v * 100).toFixed(1)}%` }, { title: 'Brier score', dataIndex: 'brier_score', render: (v: number, row: any) => row.confirmed_count + row.rejected_count ? v.toFixed(3) : '—' }, { title: 'Calibration', dataIndex: 'calibration_status', render: (v: string) => <Tag color={v === 'measurable' ? 'green' : 'default'}>{v}</Tag> }]} expandable={{ expandedRowRender: row => <Table size="small" pagination={false} rowKey="range" dataSource={row.calibration_bins ?? []} columns={[{ title: 'Confidence bucket', dataIndex: 'range' }, { title: 'Samples', dataIndex: 'count' }, { title: 'Mean prediction', dataIndex: 'mean_predicted_confidence', render: (v: number) => `${(v * 100).toFixed(1)}%` }, { title: 'Observed rate', dataIndex: 'observed_confirmation_rate', render: (v: number) => `${(v * 100).toFixed(1)}%` }, { title: 'Brier', dataIndex: 'brier_score', render: (v: number) => v.toFixed(3) }]} /> }} />}
+    {!entries.length && <Text type="secondary">No reviewed root causes yet. Review a candidate below to start building the evidence base.</Text>}
+    {!!rootCauses.length && <>
+      <Divider />
+      <Text strong>Review current candidates</Text>
+      <Space direction="vertical" style={{ width: '100%', marginTop: 8 }}>
+        {rootCauses.map(root => <Card size="small" key={root.id} title={root.title}>
+          <Space direction="vertical" style={{ width: '100%' }}>
+            <Space wrap><Text type="secondary">Predicted confidence: {(root.confidence * 100).toFixed(1)}%</Text><Text type="secondary">Kind: {root.kind}</Text></Space>
+            <Select value={outcomes[root.id]} placeholder="Choose review outcome" onChange={value => setOutcomes(current => ({ ...current, [root.id]: value }))} style={{ width: 220 }} options={[{ value: 'confirmed', label: 'Confirmed by operator' }, { value: 'rejected', label: 'Rejected / false positive' }, { value: 'inconclusive', label: 'Inconclusive' }]} />
+            <Input.TextArea rows={2} value={notes[root.id] || ''} onChange={event => setNotes(current => ({ ...current, [root.id]: event.target.value }))} placeholder="Review evidence, verification method and remaining uncertainty" />
+            <Button size="small" type="primary" loading={saving === root.id} onClick={() => submit(root)}>Record review</Button>
+          </Space>
+        </Card>)}
+      </Space>
+    </>}
   </Card>;
 }
 
@@ -135,6 +177,7 @@ export function DiagnosticsPanel({ clusterId }: { clusterId: number }) {
         </div>
         {!!report.collection_issues?.length && <Alert style={{ marginBottom: 16 }} type="warning" showIcon message={`${report.collection_issues.length} telemetry collection issue(s)`} description={<Space direction="vertical" size={4}>{report.collection_issues.map((issue, i) => <Text key={`${issue.source}-${i}`}><Text code>{issue.source}</Text> — {issue.message}</Text>)}</Space>} />}
         <RootCauseAnalysis report={report} clusterId={clusterId} onInterventionSaved={() => queryClient.invalidateQueries({ queryKey: ['cluster', clusterId, 'diagnostics'] })} />
+        <RootCauseKnowledgeBase clusterId={clusterId} rootCauses={report.root_causes ?? []} />
         <Card title="Diagnostic findings" extra={<Space wrap><Input allowClear prefix={<SearchOutlined />} placeholder="Search findings" value={search} onChange={event => setSearch(event.target.value)} style={{ width: 210 }} /><Select value={severity} onChange={setSeverity} style={{ width: 145 }} options={[{ label: 'All severities', value: 'all' }, ...Object.entries(severityLabel).map(([value, label]) => ({ value, label }))]} /></Space>}>
           <Table<DiagnosticFinding> rowKey={(item) => item.id || `${item.code}-${item.title}`} dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: true }} expandable={{ expandedRowRender: item => <Evidence finding={item} />, rowExpandable: () => true }} columns={[
             { title: 'Severity', dataIndex: 'severity', width: 120, render: (value: DiagnosticSeverity) => <Tag color={severityColor[value]}>{severityLabel[value] ?? value}</Tag> },

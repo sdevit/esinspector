@@ -138,7 +138,15 @@ func TestDiagnosticsHistoryAndRuleConfigRoutes(t *testing.T) {
 	if res := request(http.MethodPut, "/diagnostics/rules", `{"rules":{"JVM_HEAP_PRESSURE":{"enabled":true,"thresholds":{"unknown_threshold":75}}}}`); res.Code != http.StatusBadRequest {
 		t.Fatalf("unknown threshold should be rejected, got %d: %s", res.Code, res.Body.String())
 	}
-	rootRaw, _ := json.Marshal(domain.DiagnosticReport{ClusterID: cluster.ID, GeneratedAt: time.Now().UTC(), RootCauses: []domain.DiagnosticRootCause{{ID: "root-cause:node:jvm-heap-pressure", Title: "JVM heap pressure", Confidence: 0.8}}})
+	roots := make([]domain.DiagnosticRootCause, 0, 10)
+	for i := 0; i < 10; i++ {
+		rootID := "root-cause:node:jvm-heap-pressure"
+		if i > 0 {
+			rootID = fmt.Sprintf("root-cause:node:jvm-heap-pressure:%d", i)
+		}
+		roots = append(roots, domain.DiagnosticRootCause{ID: rootID, Kind: "observed_condition", Title: "JVM heap pressure", Confidence: 0.8})
+	}
+	rootRaw, _ := json.Marshal(domain.DiagnosticReport{ClusterID: cluster.ID, GeneratedAt: time.Now().UTC(), RootCauses: roots})
 	if _, err := st.SaveDiagnosticRun(domain.DiagnosticRun{ClusterID: cluster.ID, GeneratedAt: time.Now().UTC(), Report: rootRaw}); err != nil {
 		t.Fatal(err)
 	}
@@ -149,6 +157,28 @@ func TestDiagnosticsHistoryAndRuleConfigRoutes(t *testing.T) {
 	}
 	if res := request(http.MethodGet, "/diagnostics/interventions?root_cause_id=root-cause%3Anode%3Ajvm-heap-pressure", ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "Reduce query concurrency") {
 		t.Fatalf("list interventions: %d %s", res.Code, res.Body.String())
+	}
+	if res := request(http.MethodPost, "/diagnostics/root-causes/reviews", `{"root_cause_id":"root-cause:node:jvm-heap-pressure","outcome":"confirmed","notes":"Validated with a controlled change"}`); res.Code != http.StatusCreated || !strings.Contains(res.Body.String(), `"predicted_confidence":0.8`) {
+		t.Fatalf("record root cause review: %d %s", res.Code, res.Body.String())
+	}
+	if res := request(http.MethodGet, "/diagnostics/root-causes/reviews", ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "Validated with a controlled change") {
+		t.Fatalf("list root cause reviews: %d %s", res.Code, res.Body.String())
+	}
+	for i := 1; i < 10; i++ {
+		rootID := fmt.Sprintf("root-cause:node:jvm-heap-pressure:%d", i)
+		payload := fmt.Sprintf(`{"root_cause_id":%q,"outcome":"confirmed"}`, rootID)
+		if res := request(http.MethodPost, "/diagnostics/root-causes/reviews", payload); res.Code != http.StatusCreated {
+			t.Fatalf("append review %d: %d %s", i, res.Code, res.Body.String())
+		}
+	}
+	if res := request(http.MethodGet, "/diagnostics/knowledge-base", ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "observed_condition") {
+		t.Fatalf("root cause knowledge base: %d %s", res.Code, res.Body.String())
+	}
+	globalReq := httptest.NewRequest(http.MethodGet, "/api/diagnostics/knowledge-base", nil)
+	globalRes := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(globalRes, globalReq)
+	if globalRes.Code != http.StatusOK || !strings.Contains(globalRes.Body.String(), `"calibration_status":"measurable"`) {
+		t.Fatalf("global root cause knowledge base: %d %s", globalRes.Code, globalRes.Body.String())
 	}
 }
 

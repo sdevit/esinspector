@@ -52,6 +52,18 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/clusters", s.clusters)
 	s.Mux.HandleFunc("/api/clusters/test", s.testCluster)
 	s.Mux.HandleFunc("/api/clusters/", s.clusterRoutes)
+	s.Mux.HandleFunc("/api/diagnostics/knowledge-base", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			method(w)
+			return
+		}
+		rows, err := s.Inspections.DiagnosticKnowledgeBase(0)
+		if err != nil {
+			fail(w, 500, err)
+			return
+		}
+		write(w, http.StatusOK, rows)
+	})
 }
 func (s *Server) clusters(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
@@ -234,6 +246,45 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 		}
 		method(w)
 	case "diagnostics":
+		if len(parts) == 3 && parts[2] == "knowledge-base" {
+			if r.Method != http.MethodGet {
+				method(w)
+				return
+			}
+			rows, err := s.Inspections.DiagnosticKnowledgeBase(id)
+			if err != nil {
+				fail(w, 500, err)
+				return
+			}
+			write(w, http.StatusOK, rows)
+			return
+		}
+		if len(parts) == 4 && parts[2] == "root-causes" && parts[3] == "reviews" {
+			switch r.Method {
+			case http.MethodGet:
+				rows, err := s.Inspections.DiagnosticRootCauseReviews(id)
+				if err != nil {
+					fail(w, 500, err)
+					return
+				}
+				write(w, http.StatusOK, rows)
+			case http.MethodPost:
+				var review domain.DiagnosticRootCauseReview
+				if err := decode(r, &review); err != nil {
+					fail(w, 400, err)
+					return
+				}
+				saved, err := s.Inspections.RecordDiagnosticRootCauseReview(id, review)
+				if err != nil {
+					fail(w, 400, err)
+					return
+				}
+				write(w, http.StatusCreated, saved)
+			default:
+				method(w)
+			}
+			return
+		}
 		if len(parts) == 3 && parts[2] == "interventions" {
 			switch r.Method {
 			case http.MethodGet:

@@ -49,4 +49,4 @@ The endpoint records an annotation only. It never executes the described operati
 - Diagnostic history is bounded; the application reads at most 50 recent runs for validation.
 - Performance sample comparisons are limited by the embedded metrics store's retention window.
 - The first implementation uses observational pre/post comparisons. It does not control for traffic, workload mix, topology changes, deployments or concurrent actions. Therefore `intervention_associated_change` must not be displayed as causal proof.
-- A stronger causal claim requires controlled or repeated interventions, explicit confounder capture, and ideally a comparison node/cluster or interrupted time-series analysis.
+- The follow-on implementation now adds same-cluster control-node cohorts, interrupted time-series estimates, difference-in-differences, explicit confounder annotations and operator-reviewed root-cause outcomes. See [Causal Inference & Root-Cause Learning](diagnostics-causal-learning.md). These remain observational support, not proof of causality.

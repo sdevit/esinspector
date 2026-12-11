@@ -3,6 +3,7 @@ package inspection
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -174,4 +175,86 @@ func TestRunDiagnosticsCombinesLiveSignalsAndInspectionHistory(t *testing.T) {
 		}
 	}
 	t.Fatal("unassigned shard finding missing")
+}
+
+func TestKnowledgeBaseCalibrationUsesOnlyExplicitLabeledReviews(t *testing.T) {
+	store, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	cluster, err := store.SaveCluster(domain.Cluster{Name: "calibration", Endpoint: "http://127.0.0.1:9200"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 12; i++ {
+		outcome := "confirmed"
+		if i == 10 {
+			outcome = "rejected"
+		}
+		if i == 11 {
+			outcome = "inconclusive"
+		}
+		_, err := store.SaveDiagnosticRootCauseReview(domain.DiagnosticRootCauseReview{ClusterID: cluster.ID, RootCauseID: fmt.Sprintf("root:heap:%d", i), Kind: "observed_condition", Outcome: outcome, PredictedConfidence: 0.8, ReviewedAt: time.Now().UTC()})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	service := New(store, store, store)
+	entries, err := service.DiagnosticKnowledgeBase(cluster.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("expected one knowledge entry: %+v", entries)
+	}
+	entry := entries[0]
+	if entry.ReviewCount != 12 || entry.ConfirmedCount != 10 || entry.RejectedCount != 1 || entry.CalibrationStatus != "measurable" {
+		t.Fatalf("unexpected calibration counts: %+v", entry)
+	}
+	if entry.ObservedConfirmationRate != 10.0/11.0 || len(entry.CalibrationBins) != 1 || entry.CalibrationBins[0].Count != 11 {
+		t.Fatalf("inconclusive labels must not enter calibration bins: %+v", entry)
+	}
+	_, err = store.SaveDiagnosticRootCauseReview(domain.DiagnosticRootCauseReview{ClusterID: cluster.ID, RootCauseID: "root:heap:0", Kind: "observed_condition", Outcome: "rejected", PredictedConfidence: 0.8, ReviewedAt: time.Now().UTC().Add(time.Second)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, err := service.DiagnosticKnowledgeBase(cluster.ID)
+	if err != nil || len(updated) != 1 || updated[0].ReviewCount != 12 || updated[0].ConfirmedCount != 9 || updated[0].RejectedCount != 2 {
+		t.Fatalf("a re-review must replace the prior calibration label, not inflate sample size: %+v, %v", updated, err)
+	}
+	otherCluster, err := store.SaveCluster(domain.Cluster{Name: "other", Endpoint: "http://127.0.0.1:9201"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = store.SaveDiagnosticRootCauseReview(domain.DiagnosticRootCauseReview{ClusterID: otherCluster.ID, RootCauseID: "root:other", Kind: "observed_condition", Outcome: "confirmed", PredictedConfidence: 0.6, ReviewedAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	global, err := service.DiagnosticKnowledgeBase(0)
+	if err != nil || len(global) != 1 || global[0].ReviewCount != 13 || global[0].ConfirmedCount != 10 {
+		t.Fatalf("knowledge base should aggregate reviews across clusters: %+v, %v", global, err)
+	}
+}
+
+func TestInterventionRejectsControlNodesInsideAffectedScope(t *testing.T) {
+	store, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	cluster, err := store.SaveCluster(domain.Cluster{Name: "controls", Endpoint: "http://127.0.0.1:9200"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := domain.DiagnosticRootCause{ID: "root:cpu", Kind: "observed_condition", Confidence: 0.8, Impact: []domain.DiagnosticImpact{{EntityID: "node:n1", EntityType: "node", EntityName: "data-a"}}}
+	raw, _ := json.Marshal(domain.DiagnosticReport{RootCauses: []domain.DiagnosticRootCause{root}})
+	if _, err = store.SaveDiagnosticRun(domain.DiagnosticRun{ClusterID: cluster.ID, GeneratedAt: time.Now().UTC(), Report: raw}); err != nil {
+		t.Fatal(err)
+	}
+	service := New(store, store, store)
+	_, err = service.RecordDiagnosticIntervention(cluster.ID, domain.DiagnosticIntervention{RootCauseID: root.ID, Title: "Tune", Action: "Change", OccurredAt: time.Now().UTC(), ControlNodeIDs: []string{"data-a"}})
+	if err == nil || !strings.Contains(err.Error(), "must not overlap") {
+		t.Fatalf("affected node must not be accepted as control: %v", err)
+	}
 }

@@ -38,8 +38,10 @@ func Open(path string) (*Store, error) {
  CREATE TABLE IF NOT EXISTS diagnostic_runs (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,generated_at DATETIME NOT NULL,finding_count INTEGER NOT NULL,critical_count INTEGER NOT NULL,warning_count INTEGER NOT NULL,info_count INTEGER NOT NULL,report TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS idx_diagnostic_runs_cluster_generated ON diagnostic_runs(cluster_id,generated_at DESC,id DESC);
  CREATE TABLE IF NOT EXISTS diagnostic_rule_configs (cluster_id INTEGER PRIMARY KEY REFERENCES clusters(id) ON DELETE CASCADE,rules TEXT NOT NULL,updated_at DATETIME NOT NULL);
- CREATE TABLE IF NOT EXISTS diagnostic_interventions (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,root_cause_id TEXT NOT NULL,occurred_at DATETIME NOT NULL,title TEXT NOT NULL,action TEXT NOT NULL,notes TEXT NOT NULL DEFAULT '',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
+ CREATE TABLE IF NOT EXISTS diagnostic_interventions (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,root_cause_id TEXT NOT NULL,occurred_at DATETIME NOT NULL,title TEXT NOT NULL,action TEXT NOT NULL,notes TEXT NOT NULL DEFAULT '',control_node_ids TEXT NOT NULL DEFAULT '[]',confounders TEXT NOT NULL DEFAULT '{}',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
  CREATE INDEX IF NOT EXISTS idx_diagnostic_interventions_cluster_occurred ON diagnostic_interventions(cluster_id,occurred_at DESC,id DESC);
+ CREATE TABLE IF NOT EXISTS diagnostic_root_cause_reviews (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,root_cause_id TEXT NOT NULL,kind TEXT NOT NULL,outcome TEXT NOT NULL,predicted_confidence REAL NOT NULL,notes TEXT NOT NULL DEFAULT '',reviewed_at DATETIME NOT NULL,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
+ CREATE INDEX IF NOT EXISTS idx_diagnostic_root_cause_reviews_cluster_created ON diagnostic_root_cause_reviews(cluster_id,created_at DESC,id DESC);
  CREATE TABLE IF NOT EXISTS devtools_history (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,method TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',status_code INTEGER NOT NULL DEFAULT 0,duration_ms INTEGER NOT NULL DEFAULT 0,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
  CREATE INDEX IF NOT EXISTS idx_devtools_cluster_created ON devtools_history(cluster_id,created_at DESC);
  CREATE TABLE IF NOT EXISTS operation_audit (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,method TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',status_code INTEGER NOT NULL DEFAULT 0,duration_ms INTEGER NOT NULL DEFAULT 0,outcome TEXT NOT NULL,error TEXT NOT NULL DEFAULT '',confirmed INTEGER NOT NULL DEFAULT 0,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
@@ -47,6 +49,44 @@ func Open(path string) (*Store, error) {
 	if _, err = db.Exec(schema); err != nil {
 		db.Close()
 		return nil, err
+	}
+	// Existing installations predate comparison cohorts and confounder metadata.
+	// Add the columns idempotently so upgrades preserve recorded interventions.
+	for _, migration := range []struct{ name, statement string }{
+		{"control_node_ids", `ALTER TABLE diagnostic_interventions ADD COLUMN control_node_ids TEXT NOT NULL DEFAULT '[]'`},
+		{"confounders", `ALTER TABLE diagnostic_interventions ADD COLUMN confounders TEXT NOT NULL DEFAULT '{}'`},
+	} {
+		rows, queryErr := db.Query(`PRAGMA table_info(diagnostic_interventions)`)
+		if queryErr != nil {
+			db.Close()
+			return nil, queryErr
+		}
+		found := false
+		for rows.Next() {
+			var cid, notnull, pk int
+			var name, typ string
+			var dflt sql.NullString
+			if scanErr := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); scanErr != nil {
+				rows.Close()
+				db.Close()
+				return nil, scanErr
+			}
+			if name == migration.name {
+				found = true
+			}
+		}
+		rowsErr := rows.Err()
+		rows.Close()
+		if rowsErr != nil {
+			db.Close()
+			return nil, rowsErr
+		}
+		if !found {
+			if _, err = db.Exec(migration.statement); err != nil {
+				db.Close()
+				return nil, err
+			}
+		}
 	}
 	if path != ":memory:" {
 		if err := os.Chmod(path, 0600); err != nil {
@@ -292,7 +332,15 @@ func (s *Store) SaveDiagnosticIntervention(v domain.DiagnosticIntervention) (dom
 	if len(v.Title) > 256 || len(v.Action) > 4096 || len(v.Notes) > 4096 {
 		return v, fmt.Errorf("intervention title, action or notes exceed the allowed length")
 	}
-	res, err := s.DB.Exec(`INSERT INTO diagnostic_interventions(cluster_id,root_cause_id,occurred_at,title,action,notes) VALUES(?,?,?,?,?,?)`, v.ClusterID, v.RootCauseID, v.OccurredAt.UTC(), v.Title, v.Action, v.Notes)
+	controlIDs, err := json.Marshal(v.ControlNodeIDs)
+	if err != nil {
+		return v, err
+	}
+	confounders, err := json.Marshal(v.Confounders)
+	if err != nil {
+		return v, err
+	}
+	res, err := s.DB.Exec(`INSERT INTO diagnostic_interventions(cluster_id,root_cause_id,occurred_at,title,action,notes,control_node_ids,confounders) VALUES(?,?,?,?,?,?,?,?)`, v.ClusterID, v.RootCauseID, v.OccurredAt.UTC(), v.Title, v.Action, v.Notes, string(controlIDs), string(confounders))
 	if err != nil {
 		return v, err
 	}
@@ -305,7 +353,7 @@ func (s *Store) SaveDiagnosticIntervention(v domain.DiagnosticIntervention) (dom
 }
 
 func (s *Store) ListDiagnosticInterventions(clusterID int64, rootCauseID string) ([]domain.DiagnosticIntervention, error) {
-	query := `SELECT id,cluster_id,root_cause_id,occurred_at,title,action,notes,created_at FROM diagnostic_interventions WHERE cluster_id=?`
+	query := `SELECT id,cluster_id,root_cause_id,occurred_at,title,action,notes,control_node_ids,confounders,created_at FROM diagnostic_interventions WHERE cluster_id=?`
 	args := []any{clusterID}
 	if rootCauseID != "" {
 		query += ` AND root_cause_id=?`
@@ -320,7 +368,54 @@ func (s *Store) ListDiagnosticInterventions(clusterID int64, rootCauseID string)
 	out := make([]domain.DiagnosticIntervention, 0)
 	for rows.Next() {
 		var v domain.DiagnosticIntervention
-		if err = rows.Scan(&v.ID, &v.ClusterID, &v.RootCauseID, &v.OccurredAt, &v.Title, &v.Action, &v.Notes, &v.CreatedAt); err != nil {
+		var controlIDs, confounders string
+		if err = rows.Scan(&v.ID, &v.ClusterID, &v.RootCauseID, &v.OccurredAt, &v.Title, &v.Action, &v.Notes, &controlIDs, &confounders, &v.CreatedAt); err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal([]byte(controlIDs), &v.ControlNodeIDs)
+		_ = json.Unmarshal([]byte(confounders), &v.Confounders)
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SaveDiagnosticRootCauseReview(v domain.DiagnosticRootCauseReview) (domain.DiagnosticRootCauseReview, error) {
+	v.RootCauseID, v.Kind, v.Outcome, v.Notes = strings.TrimSpace(v.RootCauseID), strings.TrimSpace(v.Kind), strings.TrimSpace(v.Outcome), strings.TrimSpace(v.Notes)
+	if v.ClusterID <= 0 || v.RootCauseID == "" || v.Kind == "" || (v.Outcome != "confirmed" && v.Outcome != "rejected" && v.Outcome != "inconclusive") {
+		return v, fmt.Errorf("cluster, root cause, kind and a valid review outcome are required")
+	}
+	if v.PredictedConfidence < 0 || v.PredictedConfidence > 1 || len(v.Notes) > 4096 || v.ReviewedAt.IsZero() {
+		return v, fmt.Errorf("invalid predicted confidence, notes or reviewed_at")
+	}
+	res, err := s.DB.Exec(`INSERT INTO diagnostic_root_cause_reviews(cluster_id,root_cause_id,kind,outcome,predicted_confidence,notes,reviewed_at) VALUES(?,?,?,?,?,?,?)`, v.ClusterID, v.RootCauseID, v.Kind, v.Outcome, v.PredictedConfidence, v.Notes, v.ReviewedAt.UTC())
+	if err != nil {
+		return v, err
+	}
+	v.ID, err = res.LastInsertId()
+	if err != nil {
+		return v, err
+	}
+	v.CreatedAt = time.Now().UTC()
+	return v, nil
+}
+
+func (s *Store) ListDiagnosticRootCauseReviews(clusterID int64) ([]domain.DiagnosticRootCauseReview, error) {
+	query := `SELECT id,cluster_id,root_cause_id,kind,outcome,predicted_confidence,notes,reviewed_at,created_at FROM diagnostic_root_cause_reviews`
+	args := []any{}
+	if clusterID > 0 {
+		query += ` WHERE cluster_id=?`
+		args = append(args, clusterID)
+	}
+	query += ` ORDER BY reviewed_at DESC,id DESC LIMIT 5000`
+	rows, err := s.DB.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]domain.DiagnosticRootCauseReview, 0)
+	for rows.Next() {
+		var v domain.DiagnosticRootCauseReview
+		if err := rows.Scan(&v.ID, &v.ClusterID, &v.RootCauseID, &v.Kind, &v.Outcome, &v.PredictedConfidence, &v.Notes, &v.ReviewedAt, &v.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, v)

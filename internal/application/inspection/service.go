@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -281,6 +282,32 @@ func (s *Service) RecordDiagnosticIntervention(id int64, event domain.Diagnostic
 	event.Title = strings.TrimSpace(event.Title)
 	event.Action = strings.TrimSpace(event.Action)
 	event.Notes = strings.TrimSpace(event.Notes)
+	if len(event.ControlNodeIDs) > 100 || len(event.Confounders) > 32 {
+		return event, fmt.Errorf("control_node_ids or confounders exceed the allowed count")
+	}
+	controls := map[string]bool{}
+	cleanControls := make([]string, 0, len(event.ControlNodeIDs))
+	for _, nodeID := range event.ControlNodeIDs {
+		nodeID = strings.TrimSpace(nodeID)
+		if nodeID == "" || len(nodeID) > 256 {
+			return event, fmt.Errorf("control node IDs must be non-empty and at most 256 bytes")
+		}
+		if controls[nodeID] {
+			continue
+		}
+		controls[nodeID] = true
+		cleanControls = append(cleanControls, nodeID)
+	}
+	event.ControlNodeIDs = cleanControls
+	cleanConfounders := make(map[string]string, len(event.Confounders))
+	for key, value := range event.Confounders {
+		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+		if key == "" || len(key) > 128 || len(value) > 512 {
+			return event, fmt.Errorf("confounder keys must be <=128 bytes and values <=512 bytes")
+		}
+		cleanConfounders[key] = value
+	}
+	event.Confounders = cleanConfounders
 	if event.RootCauseID == "" || event.Title == "" || event.Action == "" || event.OccurredAt.IsZero() {
 		return event, fmt.Errorf("root_cause_id, title, action and occurred_at are required")
 	}
@@ -312,9 +339,158 @@ func (s *Service) RecordDiagnosticIntervention(id int64, event domain.Diagnostic
 	if !known {
 		return event, fmt.Errorf("root cause %q was not found in recent diagnostic history", event.RootCauseID)
 	}
+	for _, run := range runs {
+		var report domain.DiagnosticReport
+		if json.Unmarshal(run.Report, &report) != nil {
+			continue
+		}
+		for _, root := range report.RootCauses {
+			if root.ID != event.RootCauseID {
+				continue
+			}
+			for _, impact := range root.Impact {
+				if impact.EntityType != "node" {
+					continue
+				}
+				if controls[impact.EntityID] || controls[impact.EntityName] || controls[strings.TrimPrefix(impact.EntityID, "node:")] {
+					return event, fmt.Errorf("control nodes must not overlap the affected node scope")
+				}
+			}
+		}
+	}
 	event.ClusterID = id
 	return s.diagnosticRecords.SaveDiagnosticIntervention(event)
 }
+func (s *Service) DiagnosticRootCauseReviews(id int64) ([]domain.DiagnosticRootCauseReview, error) {
+	if s.diagnosticRecords == nil {
+		return nil, fmt.Errorf("diagnostic root-cause review persistence is unavailable")
+	}
+	return s.diagnosticRecords.ListDiagnosticRootCauseReviews(id)
+}
+
+func (s *Service) RecordDiagnosticRootCauseReview(id int64, review domain.DiagnosticRootCauseReview) (domain.DiagnosticRootCauseReview, error) {
+	if s.diagnosticRecords == nil {
+		return review, fmt.Errorf("diagnostic root-cause review persistence is unavailable")
+	}
+	review.RootCauseID, review.Outcome, review.Notes = strings.TrimSpace(review.RootCauseID), strings.TrimSpace(review.Outcome), strings.TrimSpace(review.Notes)
+	if review.RootCauseID == "" || (review.Outcome != "confirmed" && review.Outcome != "rejected" && review.Outcome != "inconclusive") {
+		return review, fmt.Errorf("root_cause_id and outcome confirmed, rejected or inconclusive are required")
+	}
+	if len(review.Notes) > 4096 {
+		return review, fmt.Errorf("review notes exceed 4096 bytes")
+	}
+	runs, err := s.diagnosticRecords.ListDiagnosticRuns(id, 50)
+	if err != nil {
+		return review, err
+	}
+	var matched *domain.DiagnosticRootCause
+	for _, run := range runs {
+		var report domain.DiagnosticReport
+		if json.Unmarshal(run.Report, &report) != nil {
+			continue
+		}
+		for i := range report.RootCauses {
+			if report.RootCauses[i].ID == review.RootCauseID {
+				copyRoot := report.RootCauses[i]
+				matched = &copyRoot
+				break
+			}
+		}
+		if matched != nil {
+			break
+		}
+	}
+	if matched == nil {
+		return review, fmt.Errorf("root cause %q was not found in recent diagnostic history", review.RootCauseID)
+	}
+	review.ClusterID, review.Kind, review.PredictedConfidence = id, matched.Kind, matched.Confidence
+	review.ReviewedAt = time.Now().UTC()
+	return s.diagnosticRecords.SaveDiagnosticRootCauseReview(review)
+}
+
+func (s *Service) DiagnosticKnowledgeBase(id int64) ([]domain.DiagnosticKnowledgeEntry, error) {
+	reviews, err := s.DiagnosticRootCauseReviews(id)
+	if err != nil {
+		return nil, err
+	}
+	type accumulator struct {
+		count, confirmed, rejected int
+		confidence, brier          float64
+		bins                       [5]struct {
+			count, confirmed  int
+			confidence, brier float64
+		}
+	}
+	byKind := map[string]*accumulator{}
+	seenReview := map[string]bool{}
+	for _, review := range reviews {
+		// Review history is append-only, but only the latest adjudication for a
+		// cluster/root-cause pair is one calibration observation.
+		reviewKey := fmt.Sprintf("%d:%s", review.ClusterID, review.RootCauseID)
+		if seenReview[reviewKey] {
+			continue
+		}
+		seenReview[reviewKey] = true
+		entry := byKind[review.Kind]
+		if entry == nil {
+			entry = &accumulator{}
+			byKind[review.Kind] = entry
+		}
+		entry.count++
+		if review.Outcome == "inconclusive" {
+			continue
+		}
+		entry.confidence += review.PredictedConfidence
+		outcome := 0.0
+		if review.Outcome == "confirmed" {
+			outcome = 1
+			entry.confirmed++
+		} else {
+			entry.rejected++
+		}
+		delta := review.PredictedConfidence - outcome
+		entry.brier += delta * delta
+		binIndex := int(review.PredictedConfidence * 5)
+		if binIndex > 4 {
+			binIndex = 4
+		}
+		bin := &entry.bins[binIndex]
+		bin.count++
+		bin.confidence += review.PredictedConfidence
+		bin.brier += delta * delta
+		if outcome == 1 {
+			bin.confirmed++
+		}
+	}
+	kinds := make([]string, 0, len(byKind))
+	for kind := range byKind {
+		kinds = append(kinds, kind)
+	}
+	sort.Strings(kinds)
+	out := make([]domain.DiagnosticKnowledgeEntry, 0, len(kinds))
+	for _, kind := range kinds {
+		entry := byKind[kind]
+		labeled := entry.confirmed + entry.rejected
+		row := domain.DiagnosticKnowledgeEntry{Kind: kind, ReviewCount: entry.count, ConfirmedCount: entry.confirmed, RejectedCount: entry.rejected, CalibrationStatus: "insufficient_sample", CalibrationBins: []domain.DiagnosticCalibrationBin{}}
+		if labeled > 0 {
+			row.MeanPredictedConfidence = entry.confidence / float64(labeled)
+			row.ObservedConfirmationRate = float64(entry.confirmed) / float64(labeled)
+			row.BrierScore = entry.brier / float64(labeled)
+		}
+		if labeled >= 10 {
+			row.CalibrationStatus = "measurable"
+		}
+		for i, bin := range entry.bins {
+			if bin.count == 0 {
+				continue
+			}
+			row.CalibrationBins = append(row.CalibrationBins, domain.DiagnosticCalibrationBin{Range: fmt.Sprintf("%d-%d%%", i*20, (i+1)*20), Count: bin.count, MeanPredictedConfidence: bin.confidence / float64(bin.count), ObservedConfirmationRate: float64(bin.confirmed) / float64(bin.count), BrierScore: bin.brier / float64(bin.count)})
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
 func (s *Service) DiagnosticRuleCatalog() []diagnostics.RuleDefinition {
 	return diagnostics.RuleCatalog()
 }

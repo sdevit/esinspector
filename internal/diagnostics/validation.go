@@ -146,14 +146,34 @@ func ValidateRootCauses(report *domain.DiagnosticReport, history []domain.Diagno
 		if len(validation.Interventions) == 0 {
 			validation.CausalAssessment = "not_tested"
 		} else {
-			validation.CausalAssessment = "inconclusive"
+			observationalChange, controlledChange, conflicting := false, false, false
 			for _, result := range validation.Interventions {
-				if result.Assessment == "improvement_observed" || result.Assessment == "worsening_observed" {
-					validation.CausalAssessment = "intervention_associated_change"
-					break
+				switch result.Assessment {
+				case "improvement_observed", "worsening_observed", "its_change_observed":
+					observationalChange = true
+				case "controlled_improvement_observed", "controlled_worsening_observed":
+					controlledChange = true
+				}
+				if result.Assessment == "improvement_observed" || result.Assessment == "controlled_improvement_observed" {
+					for _, other := range validation.Interventions {
+						if other.Assessment == "worsening_observed" || other.Assessment == "controlled_worsening_observed" {
+							conflicting = true
+							break
+						}
+					}
 				}
 			}
-			validation.Limitations = append(validation.Limitations, "Before/after change is observational and may be affected by workload, traffic, topology or concurrent configuration changes; it is not proof of causality.")
+			switch {
+			case conflicting:
+				validation.CausalAssessment = "conflicting_intervention_results"
+			case controlledChange:
+				validation.CausalAssessment = "controlled_intervention_associated_change"
+			case observationalChange:
+				validation.CausalAssessment = "intervention_associated_change"
+			default:
+				validation.CausalAssessment = "inconclusive"
+			}
+			validation.Limitations = append(validation.Limitations, "Interrupted time-series and difference-in-differences estimates remain observational; non-random control selection, parallel-trend violations and unmeasured workload changes can still bias the result. They are not proof of causality.")
 		}
 		if validation.ObservationCount < 2 {
 			validation.Limitations = append(validation.Limitations, "Only one diagnostic observation is available; persistence and recurrence cannot yet be established.")
@@ -333,49 +353,9 @@ func metricChangesAround(at time.Time, nodeIDs []string, samples []domain.Perfor
 	return summarizeMetricChanges(before, after)
 }
 func compareIntervention(event domain.DiagnosticIntervention, nodeIDs []string, samples []domain.PerformanceSample) domain.DiagnosticInterventionResult {
-	result := domain.DiagnosticInterventionResult{InterventionID: event.ID, Title: event.Title, Action: event.Action, OccurredAt: event.OccurredAt, MetricChanges: []domain.DiagnosticMetricChange{}, Assessment: "insufficient_samples"}
-	before, after := []domain.PerformanceSample{}, []domain.PerformanceSample{}
-	nodes := map[string]bool{}
-	for _, id := range nodeIDs {
-		nodes[id] = true
-	}
-	for _, sample := range samples {
-		if len(nodes) > 0 && !matchesNode(nodes, sample) {
-			continue
-		}
-		if !sample.ObservedAt.Before(event.OccurredAt.Add(-validationWindow)) && sample.ObservedAt.Before(event.OccurredAt) {
-			before = append(before, sample)
-		}
-		if !sample.ObservedAt.Before(event.OccurredAt) && sample.ObservedAt.Before(event.OccurredAt.Add(validationWindow)) {
-			after = append(after, sample)
-		}
-	}
-	result.BeforeSamples, result.AfterSamples = len(before), len(after)
-	result.MetricChanges = summarizeMetricChanges(before, after)
-	if len(before) < minimumValidationSamples || len(after) < minimumValidationSamples {
-		return result
-	}
-	improved, worsened := false, false
-	for _, change := range result.MetricChanges {
-		if change.Metric == "cpu_percent" || change.Metric == "heap_used_percent" || change.Metric == "thread_pool_queue" {
-			if change.DeltaPercent <= -10 {
-				improved = true
-			}
-			if change.DeltaPercent >= 10 {
-				worsened = true
-			}
-		}
-	}
-	switch {
-	case improved && !worsened:
-		result.Assessment = "improvement_observed"
-	case worsened && !improved:
-		result.Assessment = "worsening_observed"
-	default:
-		result.Assessment = "no_clear_change"
-	}
-	return result
+	return AnalyzeIntervention(event, nodeIDs, samples)
 }
+
 func average(samples []domain.PerformanceSample, value func(domain.PerformanceSample) float64) float64 {
 	if len(samples) == 0 {
 		return 0

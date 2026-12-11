@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"github.com/sdevit/esinspector/internal/domain"
@@ -121,7 +122,7 @@ func TestDiagnosticInterventionPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	event := domain.DiagnosticIntervention{ClusterID: cluster.ID, RootCauseID: "root:cpu", OccurredAt: time.Now().UTC(), Title: "Reduce query concurrency", Action: "Reduced client concurrency", Notes: "Operator confirmed"}
+	event := domain.DiagnosticIntervention{ClusterID: cluster.ID, RootCauseID: "root:cpu", OccurredAt: time.Now().UTC(), Title: "Reduce query concurrency", Action: "Reduced client concurrency", Notes: "Operator confirmed", ControlNodeIDs: []string{"node-b", "node-c"}, Confounders: map[string]string{"traffic": "stable", "deployment": "none"}}
 	saved, err := store.SaveDiagnosticIntervention(event)
 	if err != nil {
 		t.Fatal(err)
@@ -136,5 +137,64 @@ func TestDiagnosticInterventionPersistence(t *testing.T) {
 	all, err := store.ListDiagnosticInterventions(cluster.ID, "")
 	if err != nil || len(all) != 1 {
 		t.Fatalf("unfiltered interventions: %+v %v", all, err)
+	}
+}
+
+func TestDiagnosticRootCauseReviewPersistence(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "reviews.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	cluster, err := store.SaveCluster(Cluster{Name: "review", Endpoint: "http://127.0.0.1:9200"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	review := domain.DiagnosticRootCauseReview{ClusterID: cluster.ID, RootCauseID: "root:cpu", Kind: "node_cpu_pressure", Outcome: "confirmed", PredictedConfidence: 0.82, Notes: "Repeated controlled observation", ReviewedAt: time.Now().UTC()}
+	saved, err := store.SaveDiagnosticRootCauseReview(review)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := store.ListDiagnosticRootCauseReviews(cluster.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].ID != saved.ID || rows[0].PredictedConfidence != 0.82 || rows[0].Outcome != "confirmed" {
+		t.Fatalf("unexpected root-cause reviews: %+v", rows)
+	}
+}
+
+func TestDiagnosticInterventionSchemaMigratesExistingDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE diagnostic_interventions (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL,root_cause_id TEXT NOT NULL,occurred_at DATETIME NOT NULL,title TEXT NOT NULL,action TEXT NOT NULL,notes TEXT NOT NULL DEFAULT '',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	cluster, err := store.SaveCluster(Cluster{Name: "legacy", Endpoint: "http://127.0.0.1:9200"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	event, err := store.SaveDiagnosticIntervention(domain.DiagnosticIntervention{ClusterID: cluster.ID, RootCauseID: "root:cpu", OccurredAt: time.Now().UTC(), Title: "Tune", Action: "Adjusted concurrency", ControlNodeIDs: []string{"control-1"}, Confounders: map[string]string{"traffic": "stable"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := store.ListDiagnosticInterventions(cluster.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].ID != event.ID || len(rows[0].ControlNodeIDs) != 1 || rows[0].Confounders["traffic"] != "stable" {
+		t.Fatalf("legacy schema migration did not persist new fields: %+v", rows)
 	}
 }

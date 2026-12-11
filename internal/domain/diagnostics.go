@@ -174,25 +174,77 @@ type DiagnosticMetricChange struct {
 }
 
 type DiagnosticIntervention struct {
-	ID          int64     `json:"id"`
-	ClusterID   int64     `json:"cluster_id"`
-	RootCauseID string    `json:"root_cause_id"`
-	OccurredAt  time.Time `json:"occurred_at"`
-	Title       string    `json:"title"`
-	Action      string    `json:"action"`
-	Notes       string    `json:"notes,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID             int64             `json:"id"`
+	ClusterID      int64             `json:"cluster_id"`
+	RootCauseID    string            `json:"root_cause_id"`
+	OccurredAt     time.Time         `json:"occurred_at"`
+	Title          string            `json:"title"`
+	Action         string            `json:"action"`
+	Notes          string            `json:"notes,omitempty"`
+	ControlNodeIDs []string          `json:"control_node_ids,omitempty"`
+	Confounders    map[string]string `json:"confounders,omitempty"`
+	CreatedAt      time.Time         `json:"created_at"`
 }
 
 type DiagnosticInterventionResult struct {
-	InterventionID int64                    `json:"intervention_id"`
-	Title          string                   `json:"title"`
-	Action         string                   `json:"action"`
-	OccurredAt     time.Time                `json:"occurred_at"`
-	BeforeSamples  int                      `json:"before_samples"`
-	AfterSamples   int                      `json:"after_samples"`
-	MetricChanges  []DiagnosticMetricChange `json:"metric_changes"`
-	Assessment     string                   `json:"assessment"`
+	InterventionID       int64                    `json:"intervention_id"`
+	Title                string                   `json:"title"`
+	Action               string                   `json:"action"`
+	OccurredAt           time.Time                `json:"occurred_at"`
+	BeforeSamples        int                      `json:"before_samples"`
+	AfterSamples         int                      `json:"after_samples"`
+	ControlBeforeSamples int                      `json:"control_before_samples"`
+	ControlAfterSamples  int                      `json:"control_after_samples"`
+	MetricChanges        []DiagnosticMetricChange `json:"metric_changes"`
+	ITS                  []DiagnosticITSMetric    `json:"its"`
+	Confounders          map[string]string        `json:"confounders,omitempty"`
+	Assessment           string                   `json:"assessment"`
+}
+
+type DiagnosticITSMetric struct {
+	Metric                  string  `json:"metric"`
+	PreSlopePerMinute       float64 `json:"pre_slope_per_minute"`
+	PostSlopePerMinute      float64 `json:"post_slope_per_minute"`
+	LevelChange             float64 `json:"level_change"`
+	ControlLevelChange      float64 `json:"control_level_change,omitempty"`
+	DifferenceInDifferences float64 `json:"difference_in_differences,omitempty"`
+	PreSamples              int     `json:"pre_samples"`
+	PostSamples             int     `json:"post_samples"`
+	ControlPreSamples       int     `json:"control_pre_samples"`
+	ControlPostSamples      int     `json:"control_post_samples"`
+	Status                  string  `json:"status"`
+}
+
+type DiagnosticRootCauseReview struct {
+	ID                  int64     `json:"id"`
+	ClusterID           int64     `json:"cluster_id"`
+	RootCauseID         string    `json:"root_cause_id"`
+	Kind                string    `json:"kind"`
+	Outcome             string    `json:"outcome"`
+	PredictedConfidence float64   `json:"predicted_confidence"`
+	Notes               string    `json:"notes,omitempty"`
+	ReviewedAt          time.Time `json:"reviewed_at"`
+	CreatedAt           time.Time `json:"created_at"`
+}
+
+type DiagnosticKnowledgeEntry struct {
+	Kind                     string                     `json:"kind"`
+	ReviewCount              int                        `json:"review_count"`
+	ConfirmedCount           int                        `json:"confirmed_count"`
+	RejectedCount            int                        `json:"rejected_count"`
+	MeanPredictedConfidence  float64                    `json:"mean_predicted_confidence"`
+	ObservedConfirmationRate float64                    `json:"observed_confirmation_rate"`
+	BrierScore               float64                    `json:"brier_score"`
+	CalibrationStatus        string                     `json:"calibration_status"`
+	CalibrationBins          []DiagnosticCalibrationBin `json:"calibration_bins"`
+}
+
+type DiagnosticCalibrationBin struct {
+	Range                    string  `json:"range"`
+	Count                    int     `json:"count"`
+	MeanPredictedConfidence  float64 `json:"mean_predicted_confidence"`
+	ObservedConfirmationRate float64 `json:"observed_confirmation_rate"`
+	BrierScore               float64 `json:"brier_score"`
 }
 
 type DiagnosticSummary struct {

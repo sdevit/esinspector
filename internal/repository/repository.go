@@ -28,6 +28,8 @@ type DiagnosticsRepository interface {
 	SaveDiagnosticRuleConfig(domain.DiagnosticRuleConfig) (domain.DiagnosticRuleConfig, error)
 	SaveDiagnosticIntervention(domain.DiagnosticIntervention) (domain.DiagnosticIntervention, error)
 	ListDiagnosticInterventions(clusterID int64, rootCauseID string) ([]domain.DiagnosticIntervention, error)
+	SaveDiagnosticRootCauseReview(domain.DiagnosticRootCauseReview) (domain.DiagnosticRootCauseReview, error)
+	ListDiagnosticRootCauseReviews(clusterID int64) ([]domain.DiagnosticRootCauseReview, error)
 }
 type DevToolsRepository interface {
 	SaveDevtoolsEntry(domain.DevtoolsEntry) (domain.DevtoolsEntry, error)

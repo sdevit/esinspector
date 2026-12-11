@@ -67,11 +67,9 @@ func TestInterventionComparisonRequiresSamplesAndNeverClaimsCausality(t *testing
 	root := validationRoot("root-a")
 	report := domain.DiagnosticReport{GeneratedAt: start.Add(20 * time.Minute), RootCauses: []domain.DiagnosticRootCause{root}}
 	samples := []domain.PerformanceSample{}
-	for i := 0; i < 3; i++ {
-		samples = append(samples, sampleAt(eventAt.Add(time.Duration(i-3)*time.Minute), 90, 90))
-	}
-	for i := 0; i < 3; i++ {
-		samples = append(samples, sampleAt(eventAt.Add(time.Duration(i)*time.Minute), 50, 60))
+	for i := 0; i < 7; i++ {
+		samples = append(samples, sampleAt(eventAt.Add(-70*time.Second+time.Duration(i)*10*time.Second), 90, 90))
+		samples = append(samples, sampleAt(eventAt.Add(time.Duration(i)*10*time.Second), 50, 60))
 	}
 	event := domain.DiagnosticIntervention{ID: 7, RootCauseID: "root-a", Title: "Reduce query concurrency", OccurredAt: eventAt, Action: "Reduced search concurrency"}
 	ValidateRootCauses(&report, []domain.DiagnosticRun{validationRun(start, root)}, samples, []domain.DiagnosticIntervention{event})
@@ -86,9 +84,23 @@ func TestInterventionComparisonRequiresSamplesAndNeverClaimsCausality(t *testing
 		t.Fatal("causal limitations must be explicit")
 	}
 
-	insufficient := compareIntervention(event, []string{"node:data-a"}, samples[:2])
+	insufficient := AnalyzeIntervention(event, []string{"node:data-a"}, samples[:2])
 	if insufficient.Assessment != "insufficient_samples" {
 		t.Fatalf("insufficient samples must not be interpreted: %+v", insufficient)
+	}
+}
+
+func TestInterruptedTimeSeriesRejectsSparseOrGappedSamples(t *testing.T) {
+	at := time.Date(2026, 12, 11, 22, 0, 0, 0, time.UTC)
+	event := domain.DiagnosticIntervention{OccurredAt: at}
+	samples := []domain.PerformanceSample{}
+	for i := 0; i < 3; i++ {
+		samples = append(samples, sampleAt(at.Add(time.Duration(i-3)*time.Minute), 90, 90))
+		samples = append(samples, sampleAt(at.Add(time.Duration(i)*time.Minute), 50, 50))
+	}
+	result := AnalyzeIntervention(event, []string{"node:data-a"}, samples)
+	if result.Assessment != "insufficient_samples" {
+		t.Fatalf("sparse observations must not qualify as an ITS window: %+v", result)
 	}
 }
 
@@ -182,5 +194,49 @@ func TestHistoricalConfidenceIsAdjustedByDataCoverage(t *testing.T) {
 	ValidateRootCauses(&degraded, []domain.DiagnosticRun{complete, incomplete}, nil, nil)
 	if degraded.RootCauseValidations[0].HistoricalConfidence >= base.RootCauseValidations[0].HistoricalConfidence {
 		t.Fatalf("incomplete history should reduce calibrated confidence: full=%+v degraded=%+v", base.RootCauseValidations[0], degraded.RootCauseValidations[0])
+	}
+}
+
+func TestControlledInterruptedTimeSeriesUsesDifferenceInDifferences(t *testing.T) {
+	at := time.Date(2026, 12, 11, 20, 0, 0, 0, time.UTC)
+	event := domain.DiagnosticIntervention{ID: 9, RootCauseID: "root-a", Title: "Reduce load", Action: "Reduced search concurrency", OccurredAt: at, ControlNodeIDs: []string{"control-b"}, Confounders: map[string]string{"deployment": "none", "traffic": "stable"}}
+	samples := []domain.PerformanceSample{}
+	for i := 0; i < 7; i++ {
+		beforeAt := at.Add(-70*time.Second + time.Duration(i)*10*time.Second)
+		afterAt := at.Add(time.Duration(i) * 10 * time.Second)
+		samples = append(samples, sampleAt(beforeAt, 85, 80))
+		samples = append(samples, domain.PerformanceSample{NodeID: "n2", NodeName: "control-b", ObservedAt: beforeAt, CPUPercent: 60, HeapUsedPercent: 65})
+		samples = append(samples, sampleAt(afterAt, 50, 55))
+		samples = append(samples, domain.PerformanceSample{NodeID: "n2", NodeName: "control-b", ObservedAt: afterAt, CPUPercent: 60, HeapUsedPercent: 65})
+	}
+	result := AnalyzeIntervention(event, []string{"node:data-a"}, samples)
+	if result.Assessment != "controlled_improvement_observed" || result.ControlBeforeSamples != 7 || result.ControlAfterSamples != 7 {
+		t.Fatalf("expected controlled improvement, got %+v", result)
+	}
+	if len(result.ITS) != 3 || result.ITS[0].DifferenceInDifferences >= 0 || result.ITS[0].Status != "controlled_improvement_observed" {
+		t.Fatalf("expected negative controlled CPU difference-in-differences: %+v", result.ITS)
+	}
+	if result.Confounders["traffic"] != "stable" {
+		t.Fatalf("confounders must remain auditable: %+v", result.Confounders)
+	}
+	root := validationRoot("root-a")
+	report := domain.DiagnosticReport{GeneratedAt: at.Add(10 * time.Minute), RootCauses: []domain.DiagnosticRootCause{root}}
+	ValidateRootCauses(&report, []domain.DiagnosticRun{validationRun(at.Add(-time.Minute), root)}, samples, []domain.DiagnosticIntervention{event})
+	if report.RootCauseValidations[0].CausalAssessment != "controlled_intervention_associated_change" {
+		t.Fatalf("controlled support must be surfaced distinctly from unadjusted change: %+v", report.RootCauseValidations[0])
+	}
+}
+
+func TestInterruptedTimeSeriesCapturesTrendChangeWithoutControl(t *testing.T) {
+	at := time.Date(2026, 12, 11, 21, 0, 0, 0, time.UTC)
+	before := []domain.PerformanceSample{}
+	after := []domain.PerformanceSample{}
+	for i := 0; i < 7; i++ {
+		before = append(before, sampleAt(at.Add(-70*time.Second+time.Duration(i)*10*time.Second), 50+float64(i)*2, 60))
+		after = append(after, sampleAt(at.Add(time.Duration(i)*10*time.Second), 70-float64(i)*2, 60))
+	}
+	analysis := analyzeSegmentedMetric("cpu_percent", before, after)
+	if analysis.PreSamples != 7 || analysis.PostSamples != 7 || analysis.PreSlopePerMinute <= 0 || analysis.PostSlopePerMinute >= 0 {
+		t.Fatalf("expected ITS to detect trend reversal: %+v", analysis)
 	}
 }
