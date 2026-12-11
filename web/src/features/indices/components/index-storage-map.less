@@ -1,0 +1,17 @@
+.storage-map-card { margin-bottom: 16px; }
+.storage-map-card .ant-card-head { flex-wrap: wrap; }
+.storage-map-card .ant-card-extra { max-width: 100%; }
+.storage-map-legend { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; font-size: 12px; }
+.storage-map-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.storage-map-legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.storage-map-legend .ant-typography { margin-left: auto; }
+.storage-map-canvas { width: 100%; height: clamp(280px, 42vw, 520px); overflow: hidden; border-radius: 6px; background: #f1f5f9; }
+.storage-map-canvas svg { width: 100%; height: 100%; display: block; }
+.storage-map-tile { cursor: pointer; outline: none; }
+.storage-map-tile rect { transition: opacity .15s ease, filter .15s ease; }
+.storage-map-tile:hover rect, .storage-map-tile:focus rect { filter: brightness(.88); stroke: #111827; stroke-width: 2; }
+.storage-map-name { fill: #fff; font-size: 16px; font-weight: 650; paint-order: stroke; stroke: rgba(0,0,0,.18); stroke-width: 2px; }
+.storage-map-size { fill: rgba(255,255,255,.94); font-size: 13px; font-weight: 550; }
+.storage-map-tooltip { display: grid; gap: 3px; }
+.storage-map-tooltip b { margin-bottom: 3px; overflow-wrap: anywhere; }
+.storage-map-footer { margin-top: 10px; }
