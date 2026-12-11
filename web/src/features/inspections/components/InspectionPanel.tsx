@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Card, Empty, Select, Space, Table, Tag, Typography, message } from 'antd';
 const { Text } = Typography;
 import { ReloadOutlined } from '@ant-design/icons';
-import { api } from '@/services/api';
+import { useInspectionHistory } from '../hooks/useInspectionHistory';
+import type { InspectionPanelProps } from '../types';
 
-export function InspectionPanel({clusterId,onRun}:{clusterId:number;onRun:()=>Promise<void>}) {
+export function InspectionPanel({clusterId,onRun}: InspectionPanelProps) {
  const queryClient=useQueryClient();
- const historyQuery=useQuery({queryKey:['cluster',clusterId,'inspection-history'],queryFn:()=>api.history(clusterId),enabled:!!clusterId});
+ const historyQuery=useInspectionHistory(clusterId);
  const rows=historyQuery.data??[]; const [severity,setSeverity]=useState('all'); const [busy,setBusy]=useState(false);
  const refresh=()=>queryClient.invalidateQueries({queryKey:['cluster',clusterId,'inspection-history']});
  useEffect(()=>{if(historyQuery.error)message.error(historyQuery.error.message)},[historyQuery.error]);

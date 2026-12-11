@@ -2,29 +2,29 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
 	"sync"
 	"time"
 
-	"github.com/sdevit/esinspector/internal/cluster"
+	"github.com/sdevit/esinspector/internal/application"
+	"github.com/sdevit/esinspector/internal/repository"
 	"strings"
 
-	"github.com/sdevit/esinspector/internal/inspection"
 	"github.com/sdevit/esinspector/internal/store"
 )
 
 type Server struct {
-	Store          *store.Store
+	Store          repository.Repository
+	App            *application.Service
 	Mux            *http.ServeMux
 	modeMu         sync.Mutex
 	operationModes map[int64]time.Time
 }
 
-func New(s *store.Store) *Server {
-	v := &Server{Store: s, Mux: http.NewServeMux(), operationModes: map[int64]time.Time{}}
+func New(s repository.Repository) *Server {
+	v := &Server{Store: s, App: application.New(s), Mux: http.NewServeMux(), operationModes: map[int64]time.Time{}}
 	v.routes()
 	return v
 }
@@ -40,7 +40,7 @@ func (s *Server) routes() {
 func (s *Server) clusters(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		rows, e := s.Store.ListClusters()
+		rows, e := s.App.ListClusters()
 		if e != nil {
 			fail(w, 500, e)
 			return
@@ -57,22 +57,7 @@ func (s *Server) clusters(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, e)
 			return
 		}
-		if strings.TrimSpace(c.Name) == "" {
-			fail(w, 400, errors.New("name is required"))
-			return
-		}
-		if _, e := cluster.New(c); e != nil {
-			fail(w, 400, e)
-			return
-		}
-		meta, e := s.test(c)
-		if e != nil {
-			fail(w, 502, e)
-			return
-		}
-		c.Version, _ = meta["version"].(string)
-		c.Distribution, _ = meta["distribution"].(string)
-		saved, e := s.Store.SaveCluster(c)
+		saved, e := s.App.CreateCluster(c)
 		if e != nil {
 			fail(w, 500, e)
 			return
@@ -95,21 +80,12 @@ func (s *Server) testCluster(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, e)
 		return
 	}
-	meta, e := s.test(c)
+	meta, e := s.App.TestCluster(c)
 	if e != nil {
 		fail(w, 502, e)
 		return
 	}
 	write(w, 200, meta)
-}
-func (s *Server) test(c store.Cluster) (map[string]any, error) {
-	cl, e := cluster.New(c)
-	if e != nil {
-		return nil, e
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	return cl.Test(ctx)
 }
 func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/clusters/"), "/"), "/")
@@ -122,26 +98,26 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(parts) == 1 && r.Method == http.MethodDelete {
-		if e = s.Store.DeleteCluster(id); e != nil {
+		if e = s.App.DeleteCluster(id); e != nil {
 			fail(w, 500, e)
 			return
 		}
 		write(w, 200, map[string]bool{"deleted": true})
 		return
 	}
-	c, e := s.Store.GetCluster(id)
+	_, e = s.App.GetCluster(id)
 	if e != nil {
 		fail(w, 404, errors.New("cluster not found"))
-		return
-	}
-	cl, e := cluster.New(c)
-	if e != nil {
-		fail(w, 500, e)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	if len(parts) >= 2 && parts[1] == "devtools" {
+		cl, clientErr := s.App.ClusterClient(id)
+		if clientErr != nil {
+			fail(w, 500, clientErr)
+			return
+		}
 		s.devtools(w, r, cl, id, parts[2:])
 		return
 	}
@@ -155,7 +131,7 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			method(w)
 			return
 		}
-		v, e := cl.Overview(ctx)
+		v, e := s.App.Overview(ctx, id)
 		if e != nil {
 			fail(w, 502, e)
 			return
@@ -166,7 +142,7 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			method(w)
 			return
 		}
-		v, e := cl.Indices(ctx)
+		v, e := s.App.Indices(ctx, id)
 		if e != nil {
 			fail(w, 502, e)
 			return
@@ -178,7 +154,7 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		name := r.URL.Query().Get("name")
-		v, e := cl.IndexDetail(ctx, name)
+		v, e := s.App.IndexDetail(ctx, id, name)
 		if e != nil {
 			fail(w, 502, e)
 			return
@@ -189,7 +165,7 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			method(w)
 			return
 		}
-		v, e := cl.Explorer(ctx)
+		v, e := s.App.Explorer(ctx, id)
 		if e != nil {
 			fail(w, 502, e)
 			return
@@ -200,7 +176,7 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			method(w)
 			return
 		}
-		v, e := cl.Nodes(ctx)
+		v, e := s.App.Nodes(ctx, id)
 		if e != nil {
 			fail(w, 502, e)
 			return
@@ -208,7 +184,7 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, v)
 	case "inspections":
 		if r.Method == http.MethodGet {
-			v, e := s.Store.ListInspections(id)
+			v, e := s.App.ListInspections(id)
 			if e != nil {
 				fail(w, 500, e)
 				return
@@ -220,24 +196,12 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			method(w)
 			return
 		}
-		o, e := cl.Overview(ctx)
+		result, e := s.App.RunInspection(ctx, id)
 		if e != nil {
 			fail(w, 502, e)
 			return
 		}
-		indices, e := cl.Indices(ctx)
-		if e != nil {
-			fail(w, 502, e)
-			return
-		}
-		findings := inspection.Default().Run(inspection.Snapshot{Overview: o, Indices: indices})
-		raw, _ := json.Marshal(findings)
-		saved, e := s.Store.SaveInspection(store.Inspection{ClusterID: id, Status: "completed", FindingCount: len(findings), Findings: raw})
-		if e != nil {
-			fail(w, 500, e)
-			return
-		}
-		write(w, 200, map[string]any{"id": saved.ID, "status": "completed", "finding_count": len(findings), "findings": findings})
+		write(w, 200, result)
 	default:
 		fail(w, 404, errors.New("not found"))
 	}

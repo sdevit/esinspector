@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Card, Col, Input, Progress, Row, Select, Space, Statistic, Table, Tag, Typography, message } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 const { Text } = Typography;
-import { api } from '@/services/api';
+import { useExplorer } from '../hooks/useExplorer';
+import type { ExplorerPanelProps } from '../types';
 
-export function ExplorerPanel({clusterId,mode}:{clusterId:number;mode:'cluster'|'shards'}) {
+export function ExplorerPanel({clusterId,mode}: ExplorerPanelProps) {
  const [filter,setFilter]=useState('all'); const [query,setQuery]=useState('');
- const explorerQuery=useQuery({queryKey:['cluster',clusterId,'explorer'],queryFn:()=>api.explorer(clusterId),enabled:!!clusterId});
+ const explorerQuery=useExplorer(clusterId);
  const data=explorerQuery.data; const busy=explorerQuery.isFetching;
  const load=()=>explorerQuery.refetch();
  useEffect(()=>{if(explorerQuery.error)message.error(`Explorer query failed: ${explorerQuery.error.message}`)},[explorerQuery.error]);

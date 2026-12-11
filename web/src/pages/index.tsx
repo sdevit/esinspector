@@ -5,10 +5,10 @@ import { Alert, Button, Card, Col, Form, Input, Layout, Menu, Modal, Progress, R
 import { AppstoreOutlined, ClusterOutlined, DatabaseOutlined, DashboardOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { api, type IndexInfo } from '@/services/api';
 import './style.less';
-import { IndexDetailPanel } from '@/features/indices/IndexDetailPanel';
-import { ExplorerPanel } from '@/features/explorer/ExplorerPanel';
-import { InspectionPanel } from '@/features/inspections/InspectionPanel';
-import { DevToolsPanel } from '@/features/devtools/DevToolsPanel';
+import { IndexDetailPanel } from '@/features/indices';
+import { ExplorerPanel } from '@/features/explorer';
+import { InspectionPanel } from '@/features/inspections';
+import { DevToolsPanel } from '@/features/devtools';
 import { formatBytes, formatNumber } from '@/shared/lib/format';
 
 const { Sider, Content } = Layout;

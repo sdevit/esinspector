@@ -1,12 +1,12 @@
 import React from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Card, Col, Collapse, Empty, Row, Space, Spin, Statistic, Table, Tree, Typography, message } from 'antd';
 const { Text } = Typography;
-import { api } from '@/services/api';
+import { useIndexDetail } from '../hooks/useIndexDetail';
+import type { IndexDetailPanelProps } from '../types';
 import { formatBytes } from '@/shared/lib/format';
 
-export function IndexDetailPanel({clusterId,name}:{clusterId:number;name:string}) {
- const detailQuery=useQuery({queryKey:['cluster',clusterId,'index-detail',name],queryFn:()=>api.indexDetail(clusterId,name),enabled:!!clusterId&&!!name});
+export function IndexDetailPanel({clusterId,name}: IndexDetailPanelProps) {
+ const detailQuery=useIndexDetail(clusterId,name);
  const detail=detailQuery.data; const busy=detailQuery.isFetching;
  React.useEffect(()=>{if(detailQuery.error)message.error(`Unable to load ${name}: ${detailQuery.error.message}`)},[detailQuery.error,name]);
  const treeData=(nodes:any[]):any[]=>nodes.map(n=>({title:<Space size={6}><Text strong>{n.name}</Text><Text type="secondary">{n.type}</Text><Text code type="secondary">{n.path}</Text></Space>,key:n.path,children:n.children?.length?treeData(n.children):undefined}));
