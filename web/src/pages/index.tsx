@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useWorkspaceStore } from '@/shared/store/workspace';
 import { Alert, Button, Card, Col, Form, Input, Layout, Menu, Modal, Progress, Row, Select, Space, Spin, Statistic, Switch, Table, Tag, Typography, message } from 'antd';
 import { AppstoreOutlined, ClusterOutlined, DatabaseOutlined, DashboardOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined, ThunderboltOutlined } from '@ant-design/icons';
-import { api, type Cluster, type IndexInfo, type Overview } from '@/services/api';
+import { api, type IndexInfo } from '@/services/api';
 import './style.less';
 import { IndexDetailPanel } from '@/features/indices/IndexDetailPanel';
 import { ExplorerPanel } from '@/features/explorer/ExplorerPanel';
@@ -13,32 +15,31 @@ const { Sider, Content } = Layout;
 const { Title, Text } = Typography;
 
 export default function Home() {
-  const [clusters, setClusters] = useState<Cluster[]>([]);
-  const [clusterId, setClusterId] = useState<number>();
-  const [overview, setOverview] = useState<Overview>();
-  const [indices, setIndices] = useState<IndexInfo[]>([]);
+  const queryClient = useQueryClient();
+  const clusterId = useWorkspaceStore(state => state.clusterId);
+  const setClusterId = useWorkspaceStore(state => state.setClusterId);
+  const active = useWorkspaceStore(state => state.activePage);
+  const setActive = useWorkspaceStore(state => state.setActivePage);
+  const clustersQuery = useQuery({ queryKey: ['clusters'], queryFn: api.clusters });
+  const clusters = clustersQuery.data ?? [];
+  const overviewQuery = useQuery({ queryKey: ['cluster', clusterId, 'overview'], queryFn: () => api.overview(clusterId!), enabled: !!clusterId });
+  const indicesQuery = useQuery({ queryKey: ['cluster', clusterId, 'indices'], queryFn: () => api.indices(clusterId!), enabled: !!clusterId });
+  const overview = overviewQuery.data;
+  const indices = indicesQuery.data ?? [];
   const [loading, setLoading] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [form] = Form.useForm();
   const [testing, setTesting] = useState(false);
-  const [active, setActive] = useState('overview');
   const [search, setSearch] = useState('');
   const [visibleColumns, setVisibleColumns] = useState(['name', 'health', 'primaries', 'replicas', 'docs', 'field_count', 'store_bytes']);
 
   const refreshClusters = async () => {
-    try { const rows = await api.clusters(); setClusters(rows); if (!clusterId && rows.length) setClusterId(rows[0].id); }
+    try { const rows = await queryClient.fetchQuery({ queryKey: ['clusters'], queryFn: api.clusters, staleTime: 0 }); if (!clusterId && rows.length) setClusterId(rows[0].id); }
     catch (e: any) { message.error(e.message); }
   };
   useEffect(() => { refreshClusters(); }, []);
-  useEffect(() => {
-    if (!clusterId) { setOverview(undefined); setIndices([]); return; }
-    let alive = true; setLoading(true);
-    Promise.all([api.overview(clusterId), api.indices(clusterId)])
-      .then(([o, i]) => { if (alive) { setOverview(o); setIndices(i); } })
-      .catch((e: any) => { if (alive) message.error(`Cluster query failed: ${e.message}`); })
-      .finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; };
-  }, [clusterId]);
+  useEffect(() => { if (clustersQuery.error) message.error(clustersQuery.error.message); }, [clustersQuery.error]);
+  useEffect(() => { if (overviewQuery.error) message.error(`Cluster query failed: ${overviewQuery.error.message}`); }, [overviewQuery.error]);
 
   const submitWizard = async () => {
     try {
@@ -48,7 +49,7 @@ export default function Home() {
       setClusterId(saved.id);
       message.success('Cluster connected and saved');
       setWizardOpen(false); form.resetFields();
-      await refreshClusters();
+      await queryClient.invalidateQueries({ queryKey: ['clusters'] });
     } catch (e: any) { if (e?.errorFields) return; message.error(e.message || 'Unable to connect'); }
     finally { setTesting(false); }
   };
@@ -60,6 +61,8 @@ export default function Home() {
     catch (e: any) { message.error(e.message); }
     finally { setLoading(false); }
   };
+
+  useEffect(() => { setLoading(overviewQuery.isFetching || indicesQuery.isFetching); }, [overviewQuery.isFetching, indicesQuery.isFetching]);
 
   const filteredIndices = useMemo(() => indices.filter(i => i.name.toLowerCase().includes(search.toLowerCase())), [indices, search]);
   const allColumns = [
@@ -92,7 +95,7 @@ export default function Home() {
       <div className="cluster-list">{clusters.map(c => <div key={c.id} className={`cluster-item ${clusterId===c.id?'selected':''}`} onClick={() => {setClusterId(c.id);setActive('overview')}}><span className="cluster-dot"/><span className="cluster-name">{c.name}</span><span className="cluster-version">{c.version || ''}</span></div>)}{!clusters.length && <Text type="secondary" className="empty-hint">No clusters connected</Text>}</div>
       <div className="sider-bottom"><SettingOutlined/> <span>Settings</span><span className="version">v0.1.0</span></div>
     </Sider>
-    <Layout><div className="topbar"><div><Text type="secondary">Workspace</Text><span className="crumb"> / </span><Text strong>{active==='overview'?'Overview':active==='indices'?'Indices':active==='explorer'?'Cluster Explorer':active==='shards'?'Shard Analyzer':active==='inspection'?'Inspections':'DevTools'}</Text></div><Space><Tag color="green">LOCAL MODE</Tag><Button icon={<ReloadOutlined/>} onClick={() => {refreshClusters(); if(clusterId) {api.overview(clusterId).then(setOverview);api.indices(clusterId).then(setIndices);}}}>Refresh</Button><Button type="primary" icon={<PlusOutlined/>} onClick={() => setWizardOpen(true)}>Add cluster</Button></Space></div>
+    <Layout><div className="topbar"><div><Text type="secondary">Workspace</Text><span className="crumb"> / </span><Text strong>{active==='overview'?'Overview':active==='indices'?'Indices':active==='explorer'?'Cluster Explorer':active==='shards'?'Shard Analyzer':active==='inspection'?'Inspections':'DevTools'}</Text></div><Space><Tag color="green">LOCAL MODE</Tag><Button icon={<ReloadOutlined/>} onClick={() => {refreshClusters(); if(clusterId) {queryClient.invalidateQueries({queryKey:['cluster',clusterId]});}}}>Refresh</Button><Button type="primary" icon={<PlusOutlined/>} onClick={() => setWizardOpen(true)}>Add cluster</Button></Space></div>
     <Content className="main-content">
       {!clusters.length ? <div className="welcome"><div className="welcome-icon"><AppstoreOutlined/></div><Title level={2}>Your clusters, understood.</Title><Text type="secondary">Connect an Elasticsearch, OpenSearch, or Easysearch cluster to begin inspecting its health and performance.</Text><Button type="primary" size="large" icon={<PlusOutlined/>} onClick={() => setWizardOpen(true)}>Connect your first cluster</Button></div> : <Spin spinning={loading}>
         <div className="page-heading"><div><Title level={2}>{active==='overview'?'Cluster overview':active==='indices'?'Index explorer':active==='explorer'?'Cluster Explorer':active==='shards'?'Shard Analyzer':active==='inspection'?'Cluster inspections':'Guided DevTools'}</Title><Text type="secondary">{currentCluster?.name} <span className="crumb">·</span> {overview?.distribution || currentCluster?.distribution || 'Elasticsearch'} {overview?.version || currentCluster?.version ? ` ${overview?.version || currentCluster?.version}` : ''}</Text></div>{active==='inspection' && <Button type="primary" icon={<ThunderboltOutlined/>} onClick={runInspection}>Run inspection</Button>}</div>

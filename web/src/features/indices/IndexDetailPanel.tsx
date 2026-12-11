@@ -1,12 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Card, Col, Collapse, Empty, Row, Space, Spin, Statistic, Table, Tree, Typography, message } from 'antd';
 const { Text } = Typography;
 import { api } from '@/services/api';
 import { formatBytes } from '@/shared/lib/format';
 
 export function IndexDetailPanel({clusterId,name}:{clusterId:number;name:string}) {
- const [detail,setDetail]=useState<any>(); const [busy,setBusy]=useState(false);
- useEffect(()=>{let alive=true;setBusy(true);api.indexDetail(clusterId,name).then(v=>{if(alive)setDetail(v)}).catch((e:any)=>message.error(`Unable to load ${name}: ${e.message}`)).finally(()=>{if(alive)setBusy(false)});return()=>{alive=false}},[clusterId,name]);
+ const detailQuery=useQuery({queryKey:['cluster',clusterId,'index-detail',name],queryFn:()=>api.indexDetail(clusterId,name),enabled:!!clusterId&&!!name});
+ const detail=detailQuery.data; const busy=detailQuery.isFetching;
+ React.useEffect(()=>{if(detailQuery.error)message.error(`Unable to load ${name}: ${detailQuery.error.message}`)},[detailQuery.error,name]);
  const treeData=(nodes:any[]):any[]=>nodes.map(n=>({title:<Space size={6}><Text strong>{n.name}</Text><Text type="secondary">{n.type}</Text><Text code type="secondary">{n.path}</Text></Space>,key:n.path,children:n.children?.length?treeData(n.children):undefined}));
  const stats=detail?.stats||{}; const prim=stats.primaries||{}; const docs=prim.docs||{}; const store=prim.store||{}; const indexing=prim.indexing||{}; const search=prim.search||{}; const segments=prim.segments||{};
  const typeRows=Object.entries(detail?.field_types||{}).map(([type,count])=>({type,count}));

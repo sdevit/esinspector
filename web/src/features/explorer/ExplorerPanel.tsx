@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Card, Col, Input, Progress, Row, Select, Space, Statistic, Table, Tag, Typography, message } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 const { Text } = Typography;
 import { api } from '@/services/api';
 
 export function ExplorerPanel({clusterId,mode}:{clusterId:number;mode:'cluster'|'shards'}) {
- const [data,setData]=useState<any>(); const [busy,setBusy]=useState(false); const [filter,setFilter]=useState('all'); const [query,setQuery]=useState('');
- const load=()=>{setBusy(true);api.explorer(clusterId).then(setData).catch((e:any)=>message.error(`Explorer query failed: ${e.message}`)).finally(()=>setBusy(false));};
- useEffect(()=>{setData(undefined);load();},[clusterId]);
+ const [filter,setFilter]=useState('all'); const [query,setQuery]=useState('');
+ const explorerQuery=useQuery({queryKey:['cluster',clusterId,'explorer'],queryFn:()=>api.explorer(clusterId),enabled:!!clusterId});
+ const data=explorerQuery.data; const busy=explorerQuery.isFetching;
+ const load=()=>explorerQuery.refetch();
+ useEffect(()=>{if(explorerQuery.error)message.error(`Explorer query failed: ${explorerQuery.error.message}`)},[explorerQuery.error]);
  const shards=data?.shards||[]; const nodes=data?.nodes||[]; const recoveries=data?.recoveries||[];
  const unassigned=shards.filter((s:any)=>s.state==='UNASSIGNED'); const relocating=shards.filter((s:any)=>s.state==='RELOCATING'); const initializing=shards.filter((s:any)=>s.state==='INITIALIZING');
  const distribution=Object.entries(shards.reduce((a:any,s:any)=>{if(s.node)a[s.node]=(a[s.node]||0)+1;return a;},{})).map(([node,count])=>({node,count}));
