@@ -214,6 +214,7 @@ func (s *Service) RunDiagnostics(ctx context.Context, id int64) (domain.Diagnost
 	}
 	report.EvidenceGraph = diagnostics.BuildEvidenceGraph(diagnosticSnapshot, diagnostics.DefaultCorrelationOptions())
 	diagnostics.LinkFindingsToEvidence(&report)
+	diagnostics.AnalyzeRootCauses(&report)
 
 	if s.diagnosticRecords != nil {
 		raw, marshalErr := json.Marshal(report)

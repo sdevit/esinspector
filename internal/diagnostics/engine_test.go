@@ -1,6 +1,7 @@
 package diagnostics
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
@@ -466,5 +467,146 @@ func TestEvidenceGraphIdentifiersAndOrderingAreDeterministic(t *testing.T) {
 	second := BuildEvidenceGraph(snapshot, DefaultCorrelationOptions())
 	if !reflect.DeepEqual(first, second) {
 		t.Fatalf("evidence graph changed between identical evaluations: first=%+v second=%+v", first, second)
+	}
+}
+
+func TestRootCauseAnalysisUsesAllocationEvidenceAndExpandsImpact(t *testing.T) {
+	now := time.Date(2026, 12, 11, 2, 0, 0, 0, time.UTC)
+	report := Default().Evaluate(Snapshot{ClusterID: 31, CapturedAt: now,
+		Overview: ClusterMetrics{Status: "red", UnassignedShards: 1},
+		Explorer: ExplorerMetrics{Shards: []ShardMetrics{{Index: "orders", Shard: "0", State: "UNASSIGNED", Primary: "p", AllocationExplain: map[string]any{
+			"index": "orders", "shard": float64(0), "primary": true, "can_allocate": "no",
+			"node_allocation_decisions": []any{map[string]any{"node_name": "data-a", "deciders": []any{map[string]any{"decider": "disk_threshold", "decision": "NO"}}}},
+		}}}},
+	})
+	var allocation *domain.DiagnosticRootCause
+	for i := range report.RootCauses {
+		if report.RootCauses[i].Kind == "inferred" {
+			allocation = &report.RootCauses[i]
+			break
+		}
+	}
+	if allocation == nil || !allocation.Causal || !strings.Contains(allocation.Title, "Disk watermark") {
+		t.Fatalf("explicit allocation blocker was not classified: %+v", report.RootCauses)
+	}
+	if len(allocation.FindingIDs) < 2 {
+		t.Fatalf("cluster health and unassigned shard findings should share the evidenced incident: %+v", allocation.FindingIDs)
+	}
+	if len(allocation.SupportingEvidenceIDs) == 0 || len(allocation.Impact) == 0 {
+		t.Fatalf("missing evidence or impact scope: %+v", allocation)
+	}
+	foundIndex, foundShard := false, false
+	for _, impact := range allocation.Impact {
+		foundIndex = foundIndex || impact.EntityType == "index"
+		foundShard = foundShard || impact.EntityType == "shard"
+	}
+	if !foundIndex || !foundShard {
+		t.Fatalf("expected index and shard impact, got %+v", allocation.Impact)
+	}
+	if len(report.Recommendations) == 0 || report.Recommendations[0].Verification == "" || report.Recommendations[0].Risk == "" {
+		t.Fatalf("recommendation must include risk and verification: %+v", report.Recommendations)
+	}
+}
+
+func TestRootCauseDoesNotInventAllocationCauseWithoutExplain(t *testing.T) {
+	report := Default().Evaluate(Snapshot{ClusterID: 4, CapturedAt: time.Now(), Overview: ClusterMetrics{Status: "red", UnassignedShards: 1}, Explorer: ExplorerMetrics{Shards: []ShardMetrics{{Index: "logs", Shard: "1", State: "UNASSIGNED", Primary: "p", UnassignedReason: "NODE_LEFT"}}}})
+	for _, rc := range report.RootCauses {
+		if rc.Kind == "inferred" {
+			t.Fatalf("invented a cause without blocking explain evidence: %+v", rc)
+		}
+	}
+}
+
+func TestTemporalCorrelationLinksFindingWithoutClaimingCausality(t *testing.T) {
+	now := time.Date(2026, 12, 11, 3, 0, 0, 0, time.UTC)
+	report := Default().Evaluate(Snapshot{ClusterID: 5, CapturedAt: now, ExplorerObservedAt: now, OverviewObservedAt: now,
+		Explorer:    ExplorerMetrics{Nodes: []NodeMetrics{{Name: "data-a", HeapPercent: 88}}},
+		Performance: []PerformanceMetrics{{NodeName: "data-a", ObservedAt: now, CPUPercent: 91, HeapPercent: 88}},
+	})
+	found := false
+	for _, rc := range report.RootCauses {
+		if rc.RelationshipType == "temporal_correlation" {
+			found = true
+			if rc.Causal || len(rc.FindingIDs) == 0 || len(rc.CorrelationIDs) != 1 {
+				t.Fatalf("temporal correlation must link findings but remain non-causal: %+v", rc)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("expected temporal root-cause candidate: %+v", report.RootCauses)
+	}
+	// The JVM finding is intentionally represented by both its direct condition
+	// candidate and the separate temporal-correlation candidate.
+	count := 0
+	for _, rc := range report.RootCauses {
+		for _, id := range rc.FindingIDs {
+			if strings.HasPrefix(id, "JVM_HEAP_PRESSURE") {
+				count++
+			}
+		}
+	}
+	if count < 2 {
+		t.Fatalf("one finding should be linkable to multiple candidates, got %d", count)
+	}
+}
+
+func TestMissingCollectionDataReducesRootCauseConfidence(t *testing.T) {
+	now := time.Now().UTC()
+	base := Default().Evaluate(Snapshot{ClusterID: 6, CapturedAt: now, ExplorerObservedAt: now, Explorer: ExplorerMetrics{Nodes: []NodeMetrics{{Name: "data-a", HeapPercent: 95}}}})
+	degraded := Default().Evaluate(Snapshot{ClusterID: 6, CapturedAt: now, ExplorerObservedAt: now, Explorer: ExplorerMetrics{Nodes: []NodeMetrics{{Name: "data-a", HeapPercent: 95}}}, Collection: []CollectionState{{Source: "_cat/shards", Status: EvidenceFailed, Message: "permission denied"}, {Source: "_cat/indices", Status: EvidenceMissing}}})
+	confidence := func(report domain.DiagnosticReport) float64 {
+		for _, rc := range report.RootCauses {
+			if rc.ID == "root-cause:node:jvm-heap-pressure" {
+				return rc.Confidence
+			}
+		}
+		return 0
+	}
+	if confidence(degraded) >= confidence(base) {
+		t.Fatalf("missing/failed collection must lower confidence: base=%f degraded=%f", confidence(base), confidence(degraded))
+	}
+}
+
+func TestRootCauseAnalysisIsDeterministic(t *testing.T) {
+	now := time.Now().UTC()
+	report := Default().Evaluate(Snapshot{ClusterID: 8, CapturedAt: now, Overview: ClusterMetrics{Status: "red", UnassignedShards: 1}, Explorer: ExplorerMetrics{Shards: []ShardMetrics{{Index: "logs", Shard: "0", State: "UNASSIGNED", Primary: "p", AllocationExplain: map[string]any{"index": "logs", "node_allocation_decisions": []any{map[string]any{"deciders": []any{map[string]any{"decider": "disk_threshold", "decision": "NO"}}}}}}}}})
+	first, err := json.Marshal(struct {
+		Root            []domain.DiagnosticRootCause
+		Recommendations []domain.DiagnosticRecommendation
+	}{report.RootCauses, report.Recommendations})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report.RootCauses, report.Recommendations = nil, nil
+	AnalyzeRootCauses(&report)
+	second, err := json.Marshal(struct {
+		Root            []domain.DiagnosticRootCause
+		Recommendations []domain.DiagnosticRecommendation
+	}{report.RootCauses, report.Recommendations})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(first) != string(second) {
+		t.Fatalf("root-cause output is not deterministic\nfirst=%s\nsecond=%s", first, second)
+	}
+}
+
+func TestOneFindingCanHaveMultipleEvidenceBackedRootCauses(t *testing.T) {
+	report := Default().Evaluate(Snapshot{ClusterID: 10, CapturedAt: time.Now(), Overview: ClusterMetrics{Status: "red", UnassignedShards: 1}, Explorer: ExplorerMetrics{Shards: []ShardMetrics{{Index: "events", Shard: "0", State: "UNASSIGNED", Primary: "p", AllocationExplain: map[string]any{"index": "events", "node_allocation_decisions": []any{map[string]any{"deciders": []any{map[string]any{"decider": "disk_threshold", "decision": "NO"}, map[string]any{"decider": "filter", "decision": "NO"}}}}}}}}})
+	kinds := map[string]bool{}
+	sharedFinding := false
+	for _, rc := range report.RootCauses {
+		if rc.Kind != "inferred" {
+			continue
+		}
+		kinds[rc.ID] = true
+		for _, id := range rc.FindingIDs {
+			if strings.HasPrefix(id, "SHARDS_UNASSIGNED") {
+				sharedFinding = true
+			}
+		}
+	}
+	if len(kinds) != 2 || !sharedFinding {
+		t.Fatalf("expected multiple independently classified causes linked to the same finding: %+v", report.RootCauses)
 	}
 }

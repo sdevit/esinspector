@@ -99,6 +99,18 @@ func TestRunDiagnosticsCombinesLiveSignalsAndInspectionHistory(t *testing.T) {
 	if !coincidentPressure {
 		t.Fatalf("cross-module CPU/heap correlation missing: %+v", report.EvidenceGraph.Correlations)
 	}
+	rootCauseCorrelation := false
+	for _, candidate := range report.RootCauses {
+		if candidate.RelationshipType == "temporal_correlation" {
+			rootCauseCorrelation = true
+			if candidate.Causal || len(candidate.FindingIDs) == 0 || candidate.ConfidenceFactors.TemporalEvidence == 0 {
+				t.Fatalf("temporal root-cause candidate must link findings and retain non-causal temporal confidence factors: %+v", candidate)
+			}
+		}
+	}
+	if !rootCauseCorrelation || len(report.Recommendations) == 0 {
+		t.Fatalf("application service did not rebuild root-cause analysis after performance enrichment: root_causes=%+v recommendations=%+v", report.RootCauses, report.Recommendations)
+	}
 	qualityFailed := false
 	for _, item := range report.EvidenceGraph.DataQuality {
 		if item.Source == "_cat/indices" && item.Status == "failed" {

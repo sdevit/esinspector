@@ -139,6 +139,7 @@ func (e *Engine) Evaluate(s Snapshot) domain.DiagnosticReport {
 	})
 	report := domain.DiagnosticReport{ClusterID: s.ClusterID, GeneratedAt: time.Now().UTC(), Findings: findings, CollectionIssues: append([]domain.DiagnosticCollectionIssue(nil), s.CollectionIssues...), EvidenceGraph: BuildEvidenceGraph(s, DefaultCorrelationOptions())}
 	LinkFindingsToEvidence(&report)
+	AnalyzeRootCauses(&report)
 	for _, f := range findings {
 		switch f.Severity {
 		case domain.DiagnosticCritical:

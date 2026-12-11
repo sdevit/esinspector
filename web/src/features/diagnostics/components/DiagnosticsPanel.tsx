@@ -3,7 +3,7 @@ import { Alert, Button, Card, Collapse, Descriptions, Empty, Input, InputNumber,
 import { useQueryClient } from '@tanstack/react-query';
 import { ReloadOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useDiagnostics } from '../hooks/useDiagnostics';
-import type { DiagnosticFinding, DiagnosticSeverity, DiagnosticRuleConfig, DiagnosticRun } from '../types';
+import type { DiagnosticFinding, DiagnosticSeverity, DiagnosticRuleConfig, DiagnosticRun, DiagnosticReport } from '../types';
 import { useDiagnosticsHistory } from '../hooks/useDiagnosticsHistory';
 import { useDiagnosticRules, useDiagnosticRuleCatalog } from '../hooks/useDiagnosticRules';
 import { api } from '@/services/api';
@@ -24,6 +24,38 @@ function Evidence({ finding }: { finding: DiagnosticFinding }) {
       {finding.evidence.map((item, index) => <Card size="small" key={`${item.source}-${index}`} title={<Space><Text code>{item.source}</Text><Text type="secondary">{item.observed_at ? new Date(item.observed_at).toLocaleString() : 'Timestamp unavailable'}</Text></Space>}><pre className="diagnostic-evidence">{JSON.stringify(item.values, null, 2)}</pre></Card>)}
     </Space> : <Text type="secondary">No evidence was attached to this finding.</Text> }]} />
   </div>;
+}
+
+function RootCauseAnalysis({ report }: { report: DiagnosticReport }) {
+  const rootCauses = report.root_causes ?? [];
+  const recommendations = report.recommendations ?? [];
+  return <Card title="Root cause analysis" extra={<Text type="secondary">{rootCauses.length} candidate(s)</Text>} style={{ marginBottom: 16 }}>
+    {!rootCauses.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No root-cause candidates can be established from the current evidence." /> : <Space direction="vertical" style={{ width: '100%' }} size={12}>
+      {rootCauses.map(root => {
+        const linked = recommendations.filter(item => item.root_cause_ids.includes(root.id));
+        const impact = root.impact ?? [];
+        return <Card key={root.id} size="small" title={<Space wrap><Text strong>{root.title}</Text><Tag color={root.causal ? 'green' : 'blue'}>{root.causal ? 'Evidence-backed causal relation' : root.relationship_type.replaceAll('_', ' ')}</Tag><Tag color={root.confidence_label === 'high' ? 'green' : root.confidence_label === 'medium' ? 'gold' : 'default'}>{root.confidence_label} · {(root.confidence * 100).toFixed(0)}%</Tag></Space>}>
+          <Paragraph>{root.description}</Paragraph>
+          <Descriptions size="small" column={{ xs: 1, sm: 2 }}>
+            <Descriptions.Item label="Linked findings">{root.finding_ids?.length ?? 0}</Descriptions.Item>
+            <Descriptions.Item label="Correlations">{root.correlation_ids?.length ?? 0}</Descriptions.Item>
+            <Descriptions.Item label="Supporting evidence">{root.supporting_evidence_ids?.length ?? 0}</Descriptions.Item>
+            <Descriptions.Item label="Contradicting evidence">{root.contradicting_evidence_ids?.length ?? 0}</Descriptions.Item>
+          </Descriptions>
+          {!!impact.length && <div style={{ marginBottom: 8 }}><Text type="secondary">Impact scope: </Text><Space wrap>{impact.map(item => <Tag key={item.entity_id}>{item.entity_type}: {item.entity_name}</Tag>)}</Space></div>}
+          <Collapse ghost items={[
+            { key: 'confidence', label: 'Confidence factors', children: <pre className="diagnostic-evidence">{JSON.stringify(root.confidence_factors, null, 2)}</pre> },
+            { key: 'evidence', label: 'Evidence references', children: <Descriptions size="small" column={1}><Descriptions.Item label="Supporting">{root.supporting_evidence_ids?.join(', ') || 'None'}</Descriptions.Item><Descriptions.Item label="Contradicting">{root.contradicting_evidence_ids?.join(', ') || 'None'}</Descriptions.Item></Descriptions> },
+          ]} />
+          {linked.map(item => <Card key={item.id} type="inner" size="small" title={item.title} style={{ marginTop: 8 }}>
+            <Paragraph>{item.action}</Paragraph>
+            <Paragraph><Text strong>Risk: </Text>{item.risk}</Paragraph>
+            <Paragraph style={{ marginBottom: 0 }}><Text strong>Verification: </Text>{item.verification}</Paragraph>
+          </Card>)}
+        </Card>;
+      })}
+    </Space>}
+  </Card>;
 }
 
 export function DiagnosticsPanel({ clusterId }: { clusterId: number }) {
@@ -67,6 +99,7 @@ export function DiagnosticsPanel({ clusterId }: { clusterId: number }) {
           <Card><Statistic title="Total findings" value={report.findings?.length ?? 0} /></Card>
         </div>
         {!!report.collection_issues?.length && <Alert style={{ marginBottom: 16 }} type="warning" showIcon message={`${report.collection_issues.length} telemetry collection issue(s)`} description={<Space direction="vertical" size={4}>{report.collection_issues.map((issue, i) => <Text key={`${issue.source}-${i}`}><Text code>{issue.source}</Text> — {issue.message}</Text>)}</Space>} />}
+        <RootCauseAnalysis report={report} />
         <Card title="Diagnostic findings" extra={<Space wrap><Input allowClear prefix={<SearchOutlined />} placeholder="Search findings" value={search} onChange={event => setSearch(event.target.value)} style={{ width: 210 }} /><Select value={severity} onChange={setSeverity} style={{ width: 145 }} options={[{ label: 'All severities', value: 'all' }, ...Object.entries(severityLabel).map(([value, label]) => ({ value, label }))]} /></Space>}>
           <Table<DiagnosticFinding> rowKey={(item) => item.id || `${item.code}-${item.title}`} dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: true }} expandable={{ expandedRowRender: item => <Evidence finding={item} />, rowExpandable: () => true }} columns={[
             { title: 'Severity', dataIndex: 'severity', width: 120, render: (value: DiagnosticSeverity) => <Tag color={severityColor[value]}>{severityLabel[value] ?? value}</Tag> },

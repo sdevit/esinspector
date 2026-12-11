@@ -84,12 +84,59 @@ type DiagnosticCollectionIssue struct {
 	ObservedAt time.Time `json:"observed_at"`
 }
 
+type DiagnosticRootCause struct {
+	ID                       string                      `json:"id"`
+	Kind                     string                      `json:"kind"`
+	Title                    string                      `json:"title"`
+	Description              string                      `json:"description"`
+	Causal                   bool                        `json:"causal"`
+	RelationshipType         string                      `json:"relationship_type"`
+	Confidence               float64                     `json:"confidence"`
+	ConfidenceLabel          string                      `json:"confidence_label"`
+	ConfidenceFactors        DiagnosticConfidenceFactors `json:"confidence_factors"`
+	FindingIDs               []string                    `json:"finding_ids"`
+	CorrelationIDs           []string                    `json:"correlation_ids"`
+	SupportingEvidenceIDs    []string                    `json:"supporting_evidence_ids"`
+	ContradictingEvidenceIDs []string                    `json:"contradicting_evidence_ids"`
+	Impact                   []DiagnosticImpact          `json:"impact"`
+}
+
+type DiagnosticConfidenceFactors struct {
+	DirectEvidence        int     `json:"direct_evidence"`
+	IndirectEvidence      int     `json:"indirect_evidence"`
+	TemporalEvidence      int     `json:"temporal_evidence"`
+	DataQualityCoverage   float64 `json:"data_quality_coverage"`
+	ContradictingEvidence int     `json:"contradicting_evidence"`
+	MissingSources        int     `json:"missing_sources"`
+	FailedSources         int     `json:"failed_sources"`
+	StaleEvidence         int     `json:"stale_evidence"`
+}
+
+type DiagnosticImpact struct {
+	EntityID   string `json:"entity_id"`
+	EntityType string `json:"entity_type"`
+	EntityName string `json:"entity_name"`
+	Relation   string `json:"relation"`
+}
+
+type DiagnosticRecommendation struct {
+	ID           string   `json:"id"`
+	RootCauseIDs []string `json:"root_cause_ids"`
+	FindingIDs   []string `json:"finding_ids"`
+	Title        string   `json:"title"`
+	Action       string   `json:"action"`
+	Risk         string   `json:"risk"`
+	Verification string   `json:"verification"`
+}
+
 type DiagnosticReport struct {
 	ClusterID        int64                       `json:"cluster_id"`
 	GeneratedAt      time.Time                   `json:"generated_at"`
 	Findings         []DiagnosticFinding         `json:"findings"`
 	CollectionIssues []DiagnosticCollectionIssue `json:"collection_issues,omitempty"`
 	EvidenceGraph    DiagnosticEvidenceGraph     `json:"evidence_graph"`
+	RootCauses       []DiagnosticRootCause       `json:"root_causes"`
+	Recommendations  []DiagnosticRecommendation  `json:"recommendations"`
 	Summary          DiagnosticSummary           `json:"summary"`
 }
 
