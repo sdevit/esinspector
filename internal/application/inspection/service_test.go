@@ -111,6 +111,9 @@ func TestRunDiagnosticsCombinesLiveSignalsAndInspectionHistory(t *testing.T) {
 	if !rootCauseCorrelation || len(report.Recommendations) == 0 {
 		t.Fatalf("application service did not rebuild root-cause analysis after performance enrichment: root_causes=%+v recommendations=%+v", report.RootCauses, report.Recommendations)
 	}
+	if len(report.RootCauseValidations) == 0 {
+		t.Fatal("root cause validation history was not attached to the diagnostic report")
+	}
 	qualityFailed := false
 	for _, item := range report.EvidenceGraph.DataQuality {
 		if item.Source == "_cat/indices" && item.Status == "failed" {

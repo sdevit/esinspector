@@ -110,3 +110,31 @@ func TestPerformanceSamplesAreNotCreatedInSQLite(t *testing.T) {
 		t.Fatal("performance_samples table must not be created in a fresh SQLite database")
 	}
 }
+
+func TestDiagnosticInterventionPersistence(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "interventions.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	cluster, err := store.SaveCluster(Cluster{Name: "intervention-test", Endpoint: "http://127.0.0.1:9200"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	event := domain.DiagnosticIntervention{ClusterID: cluster.ID, RootCauseID: "root:cpu", OccurredAt: time.Now().UTC(), Title: "Reduce query concurrency", Action: "Reduced client concurrency", Notes: "Operator confirmed"}
+	saved, err := store.SaveDiagnosticIntervention(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := store.ListDiagnosticInterventions(cluster.ID, "root:cpu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].ID != saved.ID || rows[0].Action != event.Action {
+		t.Fatalf("unexpected interventions: %+v", rows)
+	}
+	all, err := store.ListDiagnosticInterventions(cluster.ID, "")
+	if err != nil || len(all) != 1 {
+		t.Fatalf("unfiltered interventions: %+v %v", all, err)
+	}
+}

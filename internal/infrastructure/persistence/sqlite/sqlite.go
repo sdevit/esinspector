@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/sdevit/esinspector/internal/domain"
@@ -37,6 +38,8 @@ func Open(path string) (*Store, error) {
  CREATE TABLE IF NOT EXISTS diagnostic_runs (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,generated_at DATETIME NOT NULL,finding_count INTEGER NOT NULL,critical_count INTEGER NOT NULL,warning_count INTEGER NOT NULL,info_count INTEGER NOT NULL,report TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS idx_diagnostic_runs_cluster_generated ON diagnostic_runs(cluster_id,generated_at DESC,id DESC);
  CREATE TABLE IF NOT EXISTS diagnostic_rule_configs (cluster_id INTEGER PRIMARY KEY REFERENCES clusters(id) ON DELETE CASCADE,rules TEXT NOT NULL,updated_at DATETIME NOT NULL);
+ CREATE TABLE IF NOT EXISTS diagnostic_interventions (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,root_cause_id TEXT NOT NULL,occurred_at DATETIME NOT NULL,title TEXT NOT NULL,action TEXT NOT NULL,notes TEXT NOT NULL DEFAULT '',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
+ CREATE INDEX IF NOT EXISTS idx_diagnostic_interventions_cluster_occurred ON diagnostic_interventions(cluster_id,occurred_at DESC,id DESC);
  CREATE TABLE IF NOT EXISTS devtools_history (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,method TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',status_code INTEGER NOT NULL DEFAULT 0,duration_ms INTEGER NOT NULL DEFAULT 0,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
  CREATE INDEX IF NOT EXISTS idx_devtools_cluster_created ON devtools_history(cluster_id,created_at DESC);
  CREATE TABLE IF NOT EXISTS operation_audit (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,method TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',status_code INTEGER NOT NULL DEFAULT 0,duration_ms INTEGER NOT NULL DEFAULT 0,outcome TEXT NOT NULL,error TEXT NOT NULL DEFAULT '',confirmed INTEGER NOT NULL DEFAULT 0,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
@@ -277,3 +280,50 @@ func (s *Store) SaveDiagnosticRuleConfig(v domain.DiagnosticRuleConfig) (domain.
 }
 
 var _ repository.DiagnosticsRepository = (*Store)(nil)
+
+func (s *Store) SaveDiagnosticIntervention(v domain.DiagnosticIntervention) (domain.DiagnosticIntervention, error) {
+	v.RootCauseID, v.Title, v.Action, v.Notes = strings.TrimSpace(v.RootCauseID), strings.TrimSpace(v.Title), strings.TrimSpace(v.Action), strings.TrimSpace(v.Notes)
+	if v.OccurredAt.IsZero() {
+		return v, fmt.Errorf("intervention occurred_at is required")
+	}
+	if v.RootCauseID == "" || v.Title == "" || v.Action == "" {
+		return v, fmt.Errorf("root_cause_id, title and action are required")
+	}
+	if len(v.Title) > 256 || len(v.Action) > 4096 || len(v.Notes) > 4096 {
+		return v, fmt.Errorf("intervention title, action or notes exceed the allowed length")
+	}
+	res, err := s.DB.Exec(`INSERT INTO diagnostic_interventions(cluster_id,root_cause_id,occurred_at,title,action,notes) VALUES(?,?,?,?,?,?)`, v.ClusterID, v.RootCauseID, v.OccurredAt.UTC(), v.Title, v.Action, v.Notes)
+	if err != nil {
+		return v, err
+	}
+	v.ID, err = res.LastInsertId()
+	if err != nil {
+		return v, err
+	}
+	v.CreatedAt = time.Now().UTC()
+	return v, nil
+}
+
+func (s *Store) ListDiagnosticInterventions(clusterID int64, rootCauseID string) ([]domain.DiagnosticIntervention, error) {
+	query := `SELECT id,cluster_id,root_cause_id,occurred_at,title,action,notes,created_at FROM diagnostic_interventions WHERE cluster_id=?`
+	args := []any{clusterID}
+	if rootCauseID != "" {
+		query += ` AND root_cause_id=?`
+		args = append(args, rootCauseID)
+	}
+	query += ` ORDER BY occurred_at DESC,id DESC LIMIT 200`
+	rows, err := s.DB.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]domain.DiagnosticIntervention, 0)
+	for rows.Next() {
+		var v domain.DiagnosticIntervention
+		if err = rows.Scan(&v.ID, &v.ClusterID, &v.RootCauseID, &v.OccurredAt, &v.Title, &v.Action, &v.Notes, &v.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}

@@ -234,6 +234,34 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 		}
 		method(w)
 	case "diagnostics":
+		if len(parts) == 3 && parts[2] == "interventions" {
+			switch r.Method {
+			case http.MethodGet:
+				rows, err := s.Inspections.DiagnosticInterventions(id, r.URL.Query().Get("root_cause_id"))
+				if err != nil {
+					fail(w, 500, err)
+					return
+				}
+				write(w, 200, rows)
+				return
+			case http.MethodPost:
+				var event domain.DiagnosticIntervention
+				if err := decode(r, &event); err != nil {
+					fail(w, 400, err)
+					return
+				}
+				saved, err := s.Inspections.RecordDiagnosticIntervention(id, event)
+				if err != nil {
+					fail(w, 400, err)
+					return
+				}
+				write(w, http.StatusCreated, saved)
+				return
+			default:
+				method(w)
+				return
+			}
+		}
 		if len(parts) == 4 && parts[2] == "rules" && parts[3] == "catalog" {
 			if r.Method != http.MethodGet {
 				method(w)

@@ -130,14 +130,69 @@ type DiagnosticRecommendation struct {
 }
 
 type DiagnosticReport struct {
-	ClusterID        int64                       `json:"cluster_id"`
-	GeneratedAt      time.Time                   `json:"generated_at"`
-	Findings         []DiagnosticFinding         `json:"findings"`
-	CollectionIssues []DiagnosticCollectionIssue `json:"collection_issues,omitempty"`
-	EvidenceGraph    DiagnosticEvidenceGraph     `json:"evidence_graph"`
-	RootCauses       []DiagnosticRootCause       `json:"root_causes"`
-	Recommendations  []DiagnosticRecommendation  `json:"recommendations"`
-	Summary          DiagnosticSummary           `json:"summary"`
+	ClusterID            int64                           `json:"cluster_id"`
+	GeneratedAt          time.Time                       `json:"generated_at"`
+	Findings             []DiagnosticFinding             `json:"findings"`
+	CollectionIssues     []DiagnosticCollectionIssue     `json:"collection_issues,omitempty"`
+	EvidenceGraph        DiagnosticEvidenceGraph         `json:"evidence_graph"`
+	RootCauses           []DiagnosticRootCause           `json:"root_causes"`
+	Recommendations      []DiagnosticRecommendation      `json:"recommendations"`
+	RootCauseValidations []DiagnosticRootCauseValidation `json:"root_cause_validations"`
+	Summary              DiagnosticSummary               `json:"summary"`
+}
+
+type DiagnosticRootCauseValidation struct {
+	RootCauseID            string                         `json:"root_cause_id"`
+	Status                 string                         `json:"status"`
+	FirstSeenAt            time.Time                      `json:"first_seen_at,omitempty"`
+	LastSeenAt             time.Time                      `json:"last_seen_at,omitempty"`
+	DurationSeconds        float64                        `json:"duration_seconds"`
+	ActiveDurationSeconds  float64                        `json:"active_duration_seconds"`
+	MetricObservationCount int                            `json:"metric_observation_count"`
+	MetricWindowStart      time.Time                      `json:"metric_window_start,omitempty"`
+	MetricWindowEnd        time.Time                      `json:"metric_window_end,omitempty"`
+	MetricPersistent       bool                           `json:"metric_persistent"`
+	ObservationCount       int                            `json:"observation_count"`
+	ObservationCoverage    float64                        `json:"observation_coverage"`
+	HistoricalSupport      float64                        `json:"historical_support"`
+	HistoricalConfidence   float64                        `json:"historical_confidence"`
+	MetricChanges          []DiagnosticMetricChange       `json:"metric_changes"`
+	Interventions          []DiagnosticInterventionResult `json:"interventions"`
+	CausalAssessment       string                         `json:"causal_assessment"`
+	Limitations            []string                       `json:"limitations"`
+}
+
+type DiagnosticMetricChange struct {
+	Metric        string  `json:"metric"`
+	Before        float64 `json:"before"`
+	After         float64 `json:"after"`
+	Delta         float64 `json:"delta"`
+	DeltaPercent  float64 `json:"delta_percent"`
+	SamplesBefore int     `json:"samples_before"`
+	SamplesAfter  int     `json:"samples_after"`
+	Status        string  `json:"status"`
+}
+
+type DiagnosticIntervention struct {
+	ID          int64     `json:"id"`
+	ClusterID   int64     `json:"cluster_id"`
+	RootCauseID string    `json:"root_cause_id"`
+	OccurredAt  time.Time `json:"occurred_at"`
+	Title       string    `json:"title"`
+	Action      string    `json:"action"`
+	Notes       string    `json:"notes,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+type DiagnosticInterventionResult struct {
+	InterventionID int64                    `json:"intervention_id"`
+	Title          string                   `json:"title"`
+	Action         string                   `json:"action"`
+	OccurredAt     time.Time                `json:"occurred_at"`
+	BeforeSamples  int                      `json:"before_samples"`
+	AfterSamples   int                      `json:"after_samples"`
+	MetricChanges  []DiagnosticMetricChange `json:"metric_changes"`
+	Assessment     string                   `json:"assessment"`
 }
 
 type DiagnosticSummary struct {

@@ -26,6 +26,8 @@ type DiagnosticsRepository interface {
 	GetDiagnosticRun(int64, int64) (domain.DiagnosticRun, error)
 	GetDiagnosticRuleConfig(int64) (domain.DiagnosticRuleConfig, error)
 	SaveDiagnosticRuleConfig(domain.DiagnosticRuleConfig) (domain.DiagnosticRuleConfig, error)
+	SaveDiagnosticIntervention(domain.DiagnosticIntervention) (domain.DiagnosticIntervention, error)
+	ListDiagnosticInterventions(clusterID int64, rootCauseID string) ([]domain.DiagnosticIntervention, error)
 }
 type DevToolsRepository interface {
 	SaveDevtoolsEntry(domain.DevtoolsEntry) (domain.DevtoolsEntry, error)

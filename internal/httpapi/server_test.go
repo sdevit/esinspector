@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -136,6 +137,18 @@ func TestDiagnosticsHistoryAndRuleConfigRoutes(t *testing.T) {
 	}
 	if res := request(http.MethodPut, "/diagnostics/rules", `{"rules":{"JVM_HEAP_PRESSURE":{"enabled":true,"thresholds":{"unknown_threshold":75}}}}`); res.Code != http.StatusBadRequest {
 		t.Fatalf("unknown threshold should be rejected, got %d: %s", res.Code, res.Body.String())
+	}
+	rootRaw, _ := json.Marshal(domain.DiagnosticReport{ClusterID: cluster.ID, GeneratedAt: time.Now().UTC(), RootCauses: []domain.DiagnosticRootCause{{ID: "root-cause:node:jvm-heap-pressure", Title: "JVM heap pressure", Confidence: 0.8}}})
+	if _, err := st.SaveDiagnosticRun(domain.DiagnosticRun{ClusterID: cluster.ID, GeneratedAt: time.Now().UTC(), Report: rootRaw}); err != nil {
+		t.Fatal(err)
+	}
+	occurred := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339Nano)
+	interventionPayload := fmt.Sprintf(`{"root_cause_id":"root-cause:node:jvm-heap-pressure","occurred_at":%q,"title":"Reduce query concurrency","action":"Reduced client concurrency"}`, occurred)
+	if res := request(http.MethodPost, "/diagnostics/interventions", interventionPayload); res.Code != http.StatusCreated {
+		t.Fatalf("record intervention: %d %s", res.Code, res.Body.String())
+	}
+	if res := request(http.MethodGet, "/diagnostics/interventions?root_cause_id=root-cause%3Anode%3Ajvm-heap-pressure", ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "Reduce query concurrency") {
+		t.Fatalf("list interventions: %d %s", res.Code, res.Body.String())
 	}
 }
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Collapse, Descriptions, Empty, Input, InputNumber, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, message } from 'antd';
+import { Alert, Button, Card, Collapse, Descriptions, Divider, Empty, Input, InputNumber, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, message } from 'antd';
 import { useQueryClient } from '@tanstack/react-query';
 import { ReloadOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useDiagnostics } from '../hooks/useDiagnostics';
@@ -8,9 +8,10 @@ import { useDiagnosticsHistory } from '../hooks/useDiagnosticsHistory';
 import { useDiagnosticRules, useDiagnosticRuleCatalog } from '../hooks/useDiagnosticRules';
 import { api } from '@/services/api';
 
-const { Text, Paragraph } = Typography;
+const { Text, Paragraph, Title } = Typography;
 const severityColor: Record<DiagnosticSeverity, string> = { critical: 'red', warning: 'orange', info: 'blue' };
 const severityLabel: Record<DiagnosticSeverity, string> = { critical: 'Critical', warning: 'Warning', info: 'Info' };
+const localDateTime = () => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
 function Evidence({ finding }: { finding: DiagnosticFinding }) {
   return <div className="diagnostic-detail">
@@ -26,9 +27,24 @@ function Evidence({ finding }: { finding: DiagnosticFinding }) {
   </div>;
 }
 
-function RootCauseAnalysis({ report }: { report: DiagnosticReport }) {
+function RootCauseAnalysis({ report, clusterId, onInterventionSaved }: { report: DiagnosticReport; clusterId: number; onInterventionSaved: () => void }) {
   const rootCauses = report.root_causes ?? [];
   const recommendations = report.recommendations ?? [];
+  const validations = report.root_cause_validations ?? [];
+  const [drafts, setDrafts] = useState<Record<string, { title: string; action: string; occurredAt: string }>>({});
+  const [saving, setSaving] = useState<string>();
+  const saveIntervention = async (rootCauseId: string) => {
+    const draft = drafts[rootCauseId];
+    if (!draft?.title?.trim() || !draft?.action?.trim()) { message.warning('Enter the intervention title and action'); return; }
+    setSaving(rootCauseId);
+    try {
+      await api.recordDiagnosticIntervention(clusterId, { root_cause_id: rootCauseId, title: draft.title.trim(), action: draft.action.trim(), occurred_at: new Date(draft.occurredAt).toISOString() });
+      message.success('Intervention recorded. Refresh diagnostics after the post-intervention observation window.');
+      setDrafts(current => ({ ...current, [rootCauseId]: { title: '', action: '', occurredAt: localDateTime() } }));
+      onInterventionSaved();
+    } catch (error: any) { message.error(error.message || 'Could not record intervention'); }
+    finally { setSaving(undefined); }
+  };
   return <Card title="Root cause analysis" extra={<Text type="secondary">{rootCauses.length} candidate(s)</Text>} style={{ marginBottom: 16 }}>
     {!rootCauses.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No root-cause candidates can be established from the current evidence." /> : <Space direction="vertical" style={{ width: '100%' }} size={12}>
       {rootCauses.map(root => {
@@ -52,8 +68,27 @@ function RootCauseAnalysis({ report }: { report: DiagnosticReport }) {
             <Paragraph><Text strong>Risk: </Text>{item.risk}</Paragraph>
             <Paragraph style={{ marginBottom: 0 }}><Text strong>Verification: </Text>{item.verification}</Paragraph>
           </Card>)}
+          <Card type="inner" size="small" title="Record an intervention" style={{ marginTop: 8 }}>
+            <Alert type="info" showIcon message="Record an action that was actually performed. This only annotates the timeline; it does not execute cluster operations." style={{ marginBottom: 8 }} />
+            <Space direction="vertical" style={{ width: '100%' }}>
+              <Input placeholder="Intervention title" value={drafts[root.id]?.title ?? ''} onChange={event => setDrafts(current => ({ ...current, [root.id]: { title: event.target.value, action: current[root.id]?.action ?? '', occurredAt: current[root.id]?.occurredAt ?? localDateTime() } }))} />
+              <Input.TextArea rows={2} placeholder="Describe the actual change performed" value={drafts[root.id]?.action ?? ''} onChange={event => setDrafts(current => ({ ...current, [root.id]: { title: current[root.id]?.title ?? '', action: event.target.value, occurredAt: current[root.id]?.occurredAt ?? localDateTime() } }))} />
+              <Space wrap><Text type="secondary">Occurred at</Text><Input type="datetime-local" value={drafts[root.id]?.occurredAt ?? localDateTime()} onChange={event => setDrafts(current => ({ ...current, [root.id]: { title: current[root.id]?.title ?? '', action: current[root.id]?.action ?? '', occurredAt: event.target.value } }))} /><Button size="small" type="primary" loading={saving === root.id} onClick={() => saveIntervention(root.id)}>Record intervention</Button></Space>
+            </Space>
+          </Card>
         </Card>;
       })}
+    </Space>}
+    <Divider style={{ margin: '16px 0' }} />
+    <Title level={5}>Historical validation</Title>
+    <Alert type="info" showIcon message="Historical confidence is an evidence-coverage adjustment, not a statistical probability. Intervention comparisons are observational and do not independently prove causality." style={{ marginBottom: 8 }} />
+    {!validations.length ? <Text type="secondary">Historical validation will become meaningful after multiple diagnostic runs.</Text> : <Space direction="vertical" style={{ width: '100%' }}>
+      {validations.map(item => <Card key={item.root_cause_id} size="small" title={<Space wrap><Text strong>{rootCauses.find(root => root.id === item.root_cause_id)?.title ?? item.root_cause_id}</Text><Tag color={item.status === 'persistent' ? 'orange' : item.status === 'resolved' ? 'green' : item.status === 'recurring' ? 'purple' : item.status === 'unverified' ? 'warning' : 'default'}>{item.status}</Tag><Tag>Historical confidence {(item.historical_confidence * 100).toFixed(0)}%</Tag></Space>}>
+        <Descriptions size="small" column={{ xs: 1, sm: 2 }}><Descriptions.Item label="Observations">{item.observation_count}</Descriptions.Item><Descriptions.Item label="Duration">{Math.round(item.duration_seconds)}s (active {Math.round(item.active_duration_seconds)}s)</Descriptions.Item><Descriptions.Item label="Metric samples">{item.metric_observation_count}{item.metric_persistent ? ' · sustained' : ''}</Descriptions.Item><Descriptions.Item label="Metric window">{item.metric_window_start ? `${new Date(item.metric_window_start).toLocaleTimeString()} – ${new Date(item.metric_window_end!).toLocaleTimeString()}` : '—'}</Descriptions.Item><Descriptions.Item label="Historical support">{(item.historical_support * 100).toFixed(0)}%</Descriptions.Item><Descriptions.Item label="Data coverage">{(item.observation_coverage * 100).toFixed(0)}%</Descriptions.Item><Descriptions.Item label="First seen">{item.first_seen_at ? new Date(item.first_seen_at).toLocaleString() : '—'}</Descriptions.Item><Descriptions.Item label="Last seen">{item.last_seen_at ? new Date(item.last_seen_at).toLocaleString() : '—'}</Descriptions.Item><Descriptions.Item label="Intervention assessment">{item.causal_assessment}</Descriptions.Item></Descriptions>
+        {!!item.metric_changes?.length && <Table size="small" pagination={false} rowKey="metric" dataSource={item.metric_changes} columns={[{ title: 'Metric', dataIndex: 'metric' }, { title: 'Before', dataIndex: 'before', render: (v: number) => v.toFixed(1) }, { title: 'After', dataIndex: 'after', render: (v: number) => v.toFixed(1) }, { title: 'Change', dataIndex: 'delta_percent', render: (v: number) => `${v.toFixed(1)}%` }, { title: 'Status', dataIndex: 'status' }]} />}
+        {item.interventions?.map(event => <Card key={event.intervention_id} size="small" style={{ marginTop: 8 }} title={event.title}><Paragraph>{event.action}</Paragraph><Alert type={event.assessment === 'improvement_observed' ? 'success' : event.assessment === 'worsening_observed' ? 'warning' : 'info'} showIcon message={event.assessment} description={`${event.before_samples} pre / ${event.after_samples} post samples. This is an associated before/after change, not proof of causality.`} />{!!event.metric_changes?.length && <Table size="small" pagination={false} rowKey="metric" dataSource={event.metric_changes} columns={[{ title: 'Metric', dataIndex: 'metric' }, { title: 'Before', dataIndex: 'before', render: (v: number) => v.toFixed(2) }, { title: 'After', dataIndex: 'after', render: (v: number) => v.toFixed(2) }, { title: 'Change', dataIndex: 'delta_percent', render: (v: number) => `${v.toFixed(1)}%` }, { title: 'Status', dataIndex: 'status' }]} />}</Card>)}
+        {!!item.limitations?.length && <ul>{item.limitations.map((limitation, index) => <li key={index}><Text type="secondary">{limitation}</Text></li>)}</ul>}
+      </Card>)}
     </Space>}
   </Card>;
 }
@@ -99,7 +134,7 @@ export function DiagnosticsPanel({ clusterId }: { clusterId: number }) {
           <Card><Statistic title="Total findings" value={report.findings?.length ?? 0} /></Card>
         </div>
         {!!report.collection_issues?.length && <Alert style={{ marginBottom: 16 }} type="warning" showIcon message={`${report.collection_issues.length} telemetry collection issue(s)`} description={<Space direction="vertical" size={4}>{report.collection_issues.map((issue, i) => <Text key={`${issue.source}-${i}`}><Text code>{issue.source}</Text> — {issue.message}</Text>)}</Space>} />}
-        <RootCauseAnalysis report={report} />
+        <RootCauseAnalysis report={report} clusterId={clusterId} onInterventionSaved={() => queryClient.invalidateQueries({ queryKey: ['cluster', clusterId, 'diagnostics'] })} />
         <Card title="Diagnostic findings" extra={<Space wrap><Input allowClear prefix={<SearchOutlined />} placeholder="Search findings" value={search} onChange={event => setSearch(event.target.value)} style={{ width: 210 }} /><Select value={severity} onChange={setSeverity} style={{ width: 145 }} options={[{ label: 'All severities', value: 'all' }, ...Object.entries(severityLabel).map(([value, label]) => ({ value, label }))]} /></Space>}>
           <Table<DiagnosticFinding> rowKey={(item) => item.id || `${item.code}-${item.title}`} dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: true }} expandable={{ expandedRowRender: item => <Evidence finding={item} />, rowExpandable: () => true }} columns={[
             { title: 'Severity', dataIndex: 'severity', width: 120, render: (value: DiagnosticSeverity) => <Tag color={severityColor[value]}>{severityLabel[value] ?? value}</Tag> },

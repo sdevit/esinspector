@@ -216,6 +216,30 @@ func (s *Service) RunDiagnostics(ctx context.Context, id int64) (domain.Diagnost
 	diagnostics.LinkFindingsToEvidence(&report)
 	diagnostics.AnalyzeRootCauses(&report)
 
+	var previousRuns []domain.DiagnosticRun
+	var interventions []domain.DiagnosticIntervention
+	var historicalSamples []domain.PerformanceSample
+	if s.diagnosticRecords != nil {
+		var historyErr error
+		previousRuns, historyErr = s.diagnosticRecords.ListDiagnosticRuns(id, 50)
+		if historyErr != nil {
+			report.CollectionIssues = append(report.CollectionIssues, domain.DiagnosticCollectionIssue{Source: "diagnostic history", Message: historyErr.Error(), ObservedAt: time.Now().UTC()})
+		}
+		var interventionErr error
+		interventions, interventionErr = s.diagnosticRecords.ListDiagnosticInterventions(id, "")
+		if interventionErr != nil {
+			report.CollectionIssues = append(report.CollectionIssues, domain.DiagnosticCollectionIssue{Source: "diagnostic interventions", Message: interventionErr.Error(), ObservedAt: time.Now().UTC()})
+		}
+	}
+	if s.performanceRecords != nil {
+		var sampleErr error
+		historicalSamples, sampleErr = s.performanceRecords.ListPerformanceSamples(id, time.Now().UTC().Add(-time.Hour))
+		if sampleErr != nil {
+			report.CollectionIssues = append(report.CollectionIssues, domain.DiagnosticCollectionIssue{Source: "performance validation samples", Message: sampleErr.Error(), ObservedAt: time.Now().UTC()})
+		}
+	}
+	diagnostics.ValidateRootCauses(&report, previousRuns, historicalSamples, interventions)
+
 	if s.diagnosticRecords != nil {
 		raw, marshalErr := json.Marshal(report)
 		if marshalErr != nil {
@@ -240,6 +264,56 @@ func (s *Service) DiagnosticRun(id, runID int64) (domain.DiagnosticRun, error) {
 		return domain.DiagnosticRun{}, fmt.Errorf("diagnostic history persistence is unavailable")
 	}
 	return s.diagnosticRecords.GetDiagnosticRun(id, runID)
+}
+
+func (s *Service) DiagnosticInterventions(id int64, rootCauseID string) ([]domain.DiagnosticIntervention, error) {
+	if s.diagnosticRecords == nil {
+		return nil, fmt.Errorf("diagnostic intervention persistence is unavailable")
+	}
+	return s.diagnosticRecords.ListDiagnosticInterventions(id, rootCauseID)
+}
+
+func (s *Service) RecordDiagnosticIntervention(id int64, event domain.DiagnosticIntervention) (domain.DiagnosticIntervention, error) {
+	if s.diagnosticRecords == nil {
+		return event, fmt.Errorf("diagnostic intervention persistence is unavailable")
+	}
+	event.RootCauseID = strings.TrimSpace(event.RootCauseID)
+	event.Title = strings.TrimSpace(event.Title)
+	event.Action = strings.TrimSpace(event.Action)
+	event.Notes = strings.TrimSpace(event.Notes)
+	if event.RootCauseID == "" || event.Title == "" || event.Action == "" || event.OccurredAt.IsZero() {
+		return event, fmt.Errorf("root_cause_id, title, action and occurred_at are required")
+	}
+	if len(event.Title) > 256 || len(event.Action) > 4096 || len(event.Notes) > 4096 {
+		return event, fmt.Errorf("intervention title, action or notes exceed the allowed length")
+	}
+	if event.OccurredAt.After(time.Now().UTC().Add(time.Minute)) {
+		return event, fmt.Errorf("intervention occurred_at cannot be in the future")
+	}
+	runs, err := s.diagnosticRecords.ListDiagnosticRuns(id, 50)
+	if err != nil {
+		return event, err
+	}
+	known := false
+	for _, run := range runs {
+		var report domain.DiagnosticReport
+		if json.Unmarshal(run.Report, &report) == nil {
+			for _, root := range report.RootCauses {
+				if root.ID == event.RootCauseID {
+					known = true
+					break
+				}
+			}
+		}
+		if known {
+			break
+		}
+	}
+	if !known {
+		return event, fmt.Errorf("root cause %q was not found in recent diagnostic history", event.RootCauseID)
+	}
+	event.ClusterID = id
+	return s.diagnosticRecords.SaveDiagnosticIntervention(event)
 }
 func (s *Service) DiagnosticRuleCatalog() []diagnostics.RuleDefinition {
 	return diagnostics.RuleCatalog()
