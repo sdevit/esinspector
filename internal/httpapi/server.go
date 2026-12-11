@@ -234,6 +234,14 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 		}
 		method(w)
 	case "diagnostics":
+		if len(parts) == 4 && parts[2] == "rules" && parts[3] == "catalog" {
+			if r.Method != http.MethodGet {
+				method(w)
+				return
+			}
+			write(w, http.StatusOK, s.Inspections.DiagnosticRuleCatalog())
+			return
+		}
 		if len(parts) == 3 && parts[2] == "history" {
 			if r.Method != http.MethodGet {
 				method(w)

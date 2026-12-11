@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"strings"
 	"sync"
 	"time"
@@ -214,6 +213,10 @@ func (s *Service) DiagnosticRun(id, runID int64) (domain.DiagnosticRun, error) {
 	}
 	return s.diagnosticRecords.GetDiagnosticRun(id, runID)
 }
+func (s *Service) DiagnosticRuleCatalog() []diagnostics.RuleDefinition {
+	return diagnostics.RuleCatalog()
+}
+
 func (s *Service) DiagnosticRules(id int64) (domain.DiagnosticRuleConfig, error) {
 	if s.diagnosticRecords == nil {
 		return domain.DiagnosticRuleConfig{}, fmt.Errorf("diagnostic rule persistence is unavailable")
@@ -224,40 +227,8 @@ func (s *Service) SaveDiagnosticRules(id int64, config domain.DiagnosticRuleConf
 	if s.diagnosticRecords == nil {
 		return domain.DiagnosticRuleConfig{}, fmt.Errorf("diagnostic rule persistence is unavailable")
 	}
-	allowed := map[string]map[string]bool{
-		"CLUSTER_HEALTH_RED": {}, "CLUSTER_HEALTH_YELLOW": {}, "SHARDS_UNASSIGNED": {},
-		"JVM_HEAP_PRESSURE":      {"warning_percent": true, "critical_percent": true},
-		"THREAD_POOL_REJECTIONS": {}, "SHARD_PLACEMENT_SKEW": {}, "INDEX_WITHOUT_REPLICAS": {},
-		"PERFORMANCE_NODE_CPU_HIGH": {}, "PERFORMANCE_NODE_CPU_ELEVATED": {}, "PERFORMANCE_JVM_HEAP_HIGH": {}, "PERFORMANCE_THREAD_POOL_CONGESTION": {}, "PERFORMANCE_GC_PRESSURE": {},
-		"INSPECTION_HISTORY_CONTEXT": {},
-		"INDEX_DELETED_DOCS_HIGH":    {"minimum_deleted_docs": true, "ratio": true},
-		"INDEX_PRIMARY_SHARD_LARGE":  {"warning_bytes": true}, "INDEX_PRIMARY_SHARD_SMALL": {},
-	}
-	for code, setting := range config.Rules {
-		thresholds, ok := allowed[code]
-		if !ok {
-			return domain.DiagnosticRuleConfig{}, fmt.Errorf("unknown diagnostic rule %q", code)
-		}
-		for key, value := range setting.Thresholds {
-			if !thresholds[key] || value <= 0 || math.IsNaN(value) || math.IsInf(value, 0) || value > float64(1<<60) {
-				return domain.DiagnosticRuleConfig{}, fmt.Errorf("invalid threshold %s for rule %s", key, code)
-			}
-		}
-		if code == "JVM_HEAP_PRESSURE" {
-			warning, critical := setting.Thresholds["warning_percent"], setting.Thresholds["critical_percent"]
-			if warning == 0 {
-				warning = 80
-			}
-			if critical == 0 {
-				critical = 90
-			}
-			if warning >= 100 || critical > 100 || critical <= warning {
-				return domain.DiagnosticRuleConfig{}, fmt.Errorf("JVM critical_percent must exceed warning_percent and both must be below or equal to 100")
-			}
-		}
-		if code == "INDEX_DELETED_DOCS_HIGH" && setting.Thresholds["ratio"] > 1 {
-			return domain.DiagnosticRuleConfig{}, fmt.Errorf("ratio must not exceed 1")
-		}
+	if err := diagnostics.ValidateRuleConfig(config); err != nil {
+		return domain.DiagnosticRuleConfig{}, err
 	}
 	config.ClusterID = id
 	return s.diagnosticRecords.SaveDiagnosticRuleConfig(config)

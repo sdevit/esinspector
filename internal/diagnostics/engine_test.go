@@ -158,3 +158,47 @@ func TestConfiguredEngineDisablesRulesAndOverridesThresholds(t *testing.T) {
 		}
 	}
 }
+
+func TestRuleCatalogIsStableAndDefensive(t *testing.T) {
+	catalog := RuleCatalog()
+	if len(catalog) < 15 {
+		t.Fatalf("expected complete rule catalog, got %d rules", len(catalog))
+	}
+	seen := make(map[string]bool, len(catalog))
+	for _, rule := range catalog {
+		if rule.Code == "" || rule.Title == "" || seen[rule.Code] {
+			t.Fatalf("invalid or duplicate rule definition: %+v", rule)
+		}
+		seen[rule.Code] = true
+	}
+	catalog[0].Title = "mutated"
+	if RuleCatalog()[0].Title == "mutated" {
+		t.Fatal("catalog exposed mutable package state")
+	}
+}
+
+func TestValidateRuleConfigRejectsUnknownAndUnsafeThresholds(t *testing.T) {
+	cases := []struct {
+		name  string
+		rules map[string]domain.DiagnosticRuleSetting
+	}{
+		{name: "unknown rule", rules: map[string]domain.DiagnosticRuleSetting{"CUSTOM_RULE": {Enabled: true}}},
+		{name: "unknown threshold", rules: map[string]domain.DiagnosticRuleSetting{"JVM_HEAP_PRESSURE": {Enabled: true, Thresholds: map[string]float64{"heap_percent": 80}}}},
+		{name: "out of range", rules: map[string]domain.DiagnosticRuleSetting{"JVM_HEAP_PRESSURE": {Enabled: true, Thresholds: map[string]float64{"warning_percent": 120}}}},
+		{name: "inverted thresholds", rules: map[string]domain.DiagnosticRuleSetting{"JVM_HEAP_PRESSURE": {Enabled: true, Thresholds: map[string]float64{"warning_percent": 95, "critical_percent": 90}}}},
+		{name: "invalid ratio", rules: map[string]domain.DiagnosticRuleSetting{"INDEX_DELETED_DOCS_HIGH": {Enabled: true, Thresholds: map[string]float64{"ratio": 1.1}}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := ValidateRuleConfig(domain.DiagnosticRuleConfig{Rules: tc.rules}); err == nil {
+				t.Fatal("expected invalid rule config to be rejected")
+			}
+		})
+	}
+	if err := ValidateRuleConfig(domain.DiagnosticRuleConfig{Rules: map[string]domain.DiagnosticRuleSetting{
+		"JVM_HEAP_PRESSURE":       {Enabled: true, Thresholds: map[string]float64{"warning_percent": 75, "critical_percent": 92}},
+		"INDEX_DELETED_DOCS_HIGH": {Enabled: true, Thresholds: map[string]float64{"minimum_deleted_docs": 50000, "ratio": 0.15}},
+	}}); err != nil {
+		t.Fatalf("valid rule config rejected: %v", err)
+	}
+}
