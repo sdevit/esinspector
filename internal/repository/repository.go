@@ -1,18 +1,31 @@
 // Package repository defines persistence ports consumed by application services.
 package repository
 
-import "github.com/sdevit/esinspector/internal/store"
+import (
+	"errors"
+	"github.com/sdevit/esinspector/internal/domain"
+)
 
-// Repository is the persistence boundary for cluster configuration and operational history.
-type Repository interface {
-	ListClusters() ([]store.Cluster, error)
-	GetCluster(int64) (store.Cluster, error)
-	SaveCluster(store.Cluster) (store.Cluster, error)
+var ErrNotFound = errors.New("repository: record not found")
+
+type ClusterRepository interface {
+	ListClusters() ([]domain.Cluster, error)
+	GetCluster(int64) (domain.Cluster, error)
+	SaveCluster(domain.Cluster) (domain.Cluster, error)
 	DeleteCluster(int64) error
-	SaveInspection(store.Inspection) (store.Inspection, error)
-	ListInspections(int64) ([]store.Inspection, error)
-	SaveDevtoolsEntry(store.DevtoolsEntry) (store.DevtoolsEntry, error)
-	ListDevtoolsHistory(int64) ([]store.DevtoolsEntry, error)
-	SaveOperationAudit(store.OperationAudit) (store.OperationAudit, error)
-	ListOperationAudit(int64) ([]store.OperationAudit, error)
+}
+type InspectionRepository interface {
+	SaveInspection(domain.Inspection) (domain.Inspection, error)
+	ListInspections(int64) ([]domain.Inspection, error)
+}
+type DevToolsRepository interface {
+	SaveDevtoolsEntry(domain.DevtoolsEntry) (domain.DevtoolsEntry, error)
+	ListDevtoolsHistory(int64) ([]domain.DevtoolsEntry, error)
+	SaveOperationAudit(domain.OperationAudit) (domain.OperationAudit, error)
+	ListOperationAudit(int64) ([]domain.OperationAudit, error)
+}
+type Repository interface {
+	ClusterRepository
+	InspectionRepository
+	DevToolsRepository
 }

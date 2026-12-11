@@ -2,6 +2,9 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
+
+	"github.com/sdevit/esinspector/internal/repository"
 	"path/filepath"
 	"testing"
 )
@@ -37,5 +40,16 @@ func TestClusterAndInspectionPersistence(t *testing.T) {
 	}
 	if err = s.DeleteCluster(c.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestGetClusterReturnsRepositoryNotFound(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.GetCluster(999); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("want repository.ErrNotFound, got %v", err)
 	}
 }

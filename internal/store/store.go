@@ -3,7 +3,10 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"github.com/sdevit/esinspector/internal/domain"
+	"github.com/sdevit/esinspector/internal/repository"
 	"os"
 	"path/filepath"
 	"time"
@@ -12,50 +15,10 @@ import (
 )
 
 type Store struct{ DB *sql.DB }
-type Cluster struct {
-	ID                 int64     `json:"id"`
-	Name               string    `json:"name"`
-	Endpoint           string    `json:"endpoint"`
-	AuthType           string    `json:"auth_type"`
-	Username           string    `json:"-"`
-	Password           string    `json:"-"`
-	APIKey             string    `json:"-"`
-	InsecureSkipVerify bool      `json:"insecure_skip_verify"`
-	Version            string    `json:"version,omitempty"`
-	Distribution       string    `json:"distribution,omitempty"`
-	CreatedAt          time.Time `json:"created_at"`
-}
-type DevtoolsEntry struct {
-	ID         int64     `json:"id"`
-	ClusterID  int64     `json:"cluster_id"`
-	Method     string    `json:"method"`
-	Path       string    `json:"path"`
-	Body       string    `json:"body"`
-	StatusCode int       `json:"status_code"`
-	DurationMS int64     `json:"duration_ms"`
-	CreatedAt  time.Time `json:"created_at"`
-}
-type OperationAudit struct {
-	ID         int64     `json:"id"`
-	ClusterID  int64     `json:"cluster_id"`
-	Method     string    `json:"method"`
-	Path       string    `json:"path"`
-	Body       string    `json:"body"`
-	StatusCode int       `json:"status_code"`
-	DurationMS int64     `json:"duration_ms"`
-	Outcome    string    `json:"outcome"`
-	Error      string    `json:"error,omitempty"`
-	Confirmed  bool      `json:"confirmed"`
-	CreatedAt  time.Time `json:"created_at"`
-}
-type Inspection struct {
-	ID           int64           `json:"id"`
-	ClusterID    int64           `json:"cluster_id"`
-	Status       string          `json:"status"`
-	FindingCount int             `json:"finding_count"`
-	Findings     json.RawMessage `json:"findings"`
-	CreatedAt    time.Time       `json:"created_at"`
-}
+type Cluster = domain.Cluster
+type DevtoolsEntry = domain.DevtoolsEntry
+type OperationAudit = domain.OperationAudit
+type Inspection = domain.Inspection
 
 func Open(path string) (*Store, error) {
 	if path != ":memory:" {
@@ -110,6 +73,9 @@ func (s *Store) GetCluster(id int64) (Cluster, error) {
 	var c Cluster
 	var skip int
 	e := s.DB.QueryRow(`SELECT id,name,endpoint,auth_type,username,password,api_key,insecure_skip_verify,version,distribution,created_at FROM clusters WHERE id=?`, id).Scan(&c.ID, &c.Name, &c.Endpoint, &c.AuthType, &c.Username, &c.Password, &c.APIKey, &skip, &c.Version, &c.Distribution, &c.CreatedAt)
+	if errors.Is(e, sql.ErrNoRows) {
+		return c, repository.ErrNotFound
+	}
 	c.InsecureSkipVerify = skip != 0
 	return c, e
 }
@@ -216,3 +182,5 @@ func (s *Store) ListOperationAudit(clusterID int64) ([]OperationAudit, error) {
 	}
 	return out, rows.Err()
 }
+
+var _ repository.Repository = (*Store)(nil)

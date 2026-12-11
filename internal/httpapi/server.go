@@ -5,26 +5,23 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"sync"
 	"time"
 
 	"github.com/sdevit/esinspector/internal/application"
 	"github.com/sdevit/esinspector/internal/repository"
 	"strings"
 
-	"github.com/sdevit/esinspector/internal/store"
+	"github.com/sdevit/esinspector/internal/domain"
 )
 
 type Server struct {
-	Store          repository.Repository
-	App            *application.Service
-	Mux            *http.ServeMux
-	modeMu         sync.Mutex
-	operationModes map[int64]time.Time
+	DevTools *application.DevToolsService
+	App      *application.Service
+	Mux      *http.ServeMux
 }
 
-func New(s repository.Repository) *Server {
-	v := &Server{Store: s, App: application.New(s), Mux: http.NewServeMux(), operationModes: map[int64]time.Time{}}
+func New(clusters repository.ClusterRepository, inspections repository.InspectionRepository, devtools repository.DevToolsRepository) *Server {
+	v := &Server{App: application.New(clusters, inspections), DevTools: application.NewDevToolsService(clusters, devtools), Mux: http.NewServeMux()}
 	v.routes()
 	return v
 }
@@ -52,7 +49,7 @@ func (s *Server) clusters(w http.ResponseWriter, r *http.Request) {
 		}
 		write(w, 200, rows)
 	case http.MethodPost:
-		var c store.Cluster
+		var c domain.Cluster
 		if e := decode(r, &c); e != nil {
 			fail(w, 400, e)
 			return
@@ -75,7 +72,7 @@ func (s *Server) testCluster(w http.ResponseWriter, r *http.Request) {
 		method(w)
 		return
 	}
-	var c store.Cluster
+	var c domain.Cluster
 	if e := decode(r, &c); e != nil {
 		fail(w, 400, e)
 		return
@@ -105,6 +102,14 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, map[string]bool{"deleted": true})
 		return
 	}
+	if len(parts) >= 2 && parts[1] == "devtools" {
+		if _, lookupErr := s.App.GetCluster(id); lookupErr != nil {
+			fail(w, 404, errors.New("cluster not found"))
+			return
+		}
+		s.devtools(w, r, id, parts[2:])
+		return
+	}
 	_, e = s.App.GetCluster(id)
 	if e != nil {
 		fail(w, 404, errors.New("cluster not found"))
@@ -112,15 +117,6 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	if len(parts) >= 2 && parts[1] == "devtools" {
-		cl, clientErr := s.App.ClusterClient(id)
-		if clientErr != nil {
-			fail(w, 500, clientErr)
-			return
-		}
-		s.devtools(w, r, cl, id, parts[2:])
-		return
-	}
 	if len(parts) != 2 {
 		fail(w, 404, errors.New("not found"))
 		return

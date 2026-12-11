@@ -15,13 +15,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sdevit/esinspector/internal/store"
+	"github.com/sdevit/esinspector/internal/domain"
 )
 
 type Client struct {
 	Base    *url.URL
 	HTTP    *http.Client
-	Cluster store.Cluster
+	Cluster domain.Cluster
 }
 type Overview struct {
 	Name               string  `json:"name"`
@@ -106,7 +106,7 @@ type Node struct {
 	DiskPercent float64  `json:"disk_percent"`
 }
 
-func New(c store.Cluster) (*Client, error) {
+func New(c domain.Cluster) (*Client, error) {
 	u, e := url.Parse(strings.TrimRight(c.Endpoint, "/"))
 	if e != nil || u.Scheme == "" || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, fmt.Errorf("endpoint must be an http or https URL")

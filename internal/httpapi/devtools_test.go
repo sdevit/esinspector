@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sdevit/esinspector/internal/application"
 	"github.com/sdevit/esinspector/internal/store"
 )
 
@@ -32,11 +33,11 @@ func TestValidateDevtoolsRequestPolicy(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateDevtoolsPath(tc.in.Path)
-			if err == nil && !isMutationRequest(tc.in.Method, tc.in.Path) {
-				err = validateReadOnlyDevtoolsRequest(tc.in)
+			err := application.ValidateDevToolsPath(tc.in.Path)
+			if err == nil && !application.IsDevToolsMutation(tc.in.Method, tc.in.Path) {
+				err = application.ValidateReadOnlyDevToolsRequest(application.DevToolsRequest{Method: tc.in.Method, Path: tc.in.Path, Body: tc.in.Body})
 			}
-			if err == nil && isMutationRequest(tc.in.Method, tc.in.Path) {
+			if err == nil && application.IsDevToolsMutation(tc.in.Method, tc.in.Path) {
 				err = errors.New("operation mode required")
 			}
 			if (err == nil) != tc.ok {
@@ -67,7 +68,7 @@ func TestDevtoolsExecutesAndPersistsHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := New(st)
+	srv := New(st, st, st)
 	payload, _ := json.Marshal(devtoolsRequest{Method: "POST", Path: "/logs/_search", Body: `{"query":{"match_all":{}}}`})
 	req := httptest.NewRequest("POST", "/api/clusters/"+itoa(c.ID)+"/devtools", strings.NewReader(string(payload)))
 	rec := httptest.NewRecorder()
@@ -103,7 +104,7 @@ func TestMutatingDevtoolsRequiresModeAndPerRequestConfirmation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := New(st)
+	srv := New(st, st, st)
 	base := "/api/clusters/" + itoa(c.ID) + "/devtools"
 	call := func(path string, body string) int {
 		req := httptest.NewRequest("POST", path, strings.NewReader(body))

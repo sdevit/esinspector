@@ -24,7 +24,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer st.Close()
-	api := httpapi.New(st)
+	api := httpapi.New(st, st, st)
 	app := httpserver.New(api.Handler(), staticHandler())
 	go func() {
 		log.Printf("ESInspector %s listening on http://%s (database: %s)", version, *addr, *dbPath)

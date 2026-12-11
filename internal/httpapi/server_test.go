@@ -14,7 +14,7 @@ func TestHealthAndClusterList(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	srv := New(st)
+	srv := New(st, st, st)
 	for _, path := range []string{"/api/health", "/api/clusters"} {
 		r := httptest.NewRequest("GET", path, nil)
 		w := httptest.NewRecorder()
