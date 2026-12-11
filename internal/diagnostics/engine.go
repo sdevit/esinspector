@@ -57,6 +57,14 @@ type Rule interface {
 	Evaluate(Snapshot) []domain.DiagnosticFinding
 }
 
+// ConfigurableRule opts a rule into the shared configuration pipeline. The
+// engine knows only this contract; threshold semantics remain with the rule.
+type ConfigurableRule interface {
+	Rule
+	ConfigCode() string
+	WithConfig(domain.DiagnosticRuleSetting) (Rule, error)
+}
+
 type Engine struct {
 	rules  []Rule
 	config domain.DiagnosticRuleConfig
@@ -64,7 +72,20 @@ type Engine struct {
 
 func New(rules ...Rule) *Engine { return &Engine{rules: append([]Rule(nil), rules...)} }
 func (e *Engine) WithConfig(config domain.DiagnosticRuleConfig) *Engine {
-	clone := &Engine{rules: append([]Rule(nil), e.rules...), config: config}
+	clone := &Engine{rules: append([]Rule(nil), e.rules...), config: cloneRuleConfig(config)}
+	return clone
+}
+
+func cloneRuleConfig(config domain.DiagnosticRuleConfig) domain.DiagnosticRuleConfig {
+	clone := domain.DiagnosticRuleConfig{ClusterID: config.ClusterID, UpdatedAt: config.UpdatedAt, Rules: make(map[string]domain.DiagnosticRuleSetting, len(config.Rules))}
+	for code, setting := range config.Rules {
+		thresholds := make(map[string]float64, len(setting.Thresholds))
+		for key, value := range setting.Thresholds {
+			thresholds[key] = value
+		}
+		setting.Thresholds = thresholds
+		clone.Rules[code] = setting
+	}
 	return clone
 }
 
@@ -84,34 +105,18 @@ func (e *Engine) Evaluate(s Snapshot) domain.DiagnosticReport {
 	findings := make([]domain.DiagnosticFinding, 0)
 	for _, rule := range e.rules {
 		configured := rule
-		switch value := rule.(type) {
-		case JVMPressureRule:
-			if setting, ok := e.config.Rules["JVM_HEAP_PRESSURE"]; ok {
-				if v, exists := setting.Thresholds["warning_percent"]; exists {
-					value.Warning = v
-				}
-				if v, exists := setting.Thresholds["critical_percent"]; exists {
-					value.Critical = v
-				}
-			}
-			configured = value
-		case DeletedDocumentsRule:
-			if setting, ok := e.config.Rules["INDEX_DELETED_DOCS_HIGH"]; ok {
-				if v, exists := setting.Thresholds["minimum_deleted_docs"]; exists {
-					value.Minimum = int64(v)
-				}
-				if v, exists := setting.Thresholds["ratio"]; exists {
-					value.Ratio = v
+		if configurable, ok := rule.(ConfigurableRule); ok {
+			if setting, exists := e.config.Rules[configurable.ConfigCode()]; exists {
+				if setting.Enabled {
+					var err error
+					configured, err = configurable.WithConfig(setting)
+					if err != nil {
+						// Invalid settings are rejected at the application boundary. Keep
+						// evaluation safe if a caller constructs an Engine directly.
+						continue
+					}
 				}
 			}
-			configured = value
-		case ShardSizeRule:
-			if setting, ok := e.config.Rules["INDEX_PRIMARY_SHARD_LARGE"]; ok {
-				if v, exists := setting.Thresholds["warning_bytes"]; exists {
-					value.WarningBytes = int64(v)
-				}
-			}
-			configured = value
 		}
 		items := configured.Evaluate(s)
 		for _, item := range items {
@@ -277,6 +282,17 @@ func (UnassignedShardRule) Evaluate(s Snapshot) []domain.DiagnosticFinding {
 
 type JVMPressureRule struct{ Warning, Critical float64 }
 
+func (JVMPressureRule) ConfigCode() string { return "JVM_HEAP_PRESSURE" }
+func (r JVMPressureRule) WithConfig(setting domain.DiagnosticRuleSetting) (Rule, error) {
+	if value, ok := setting.Thresholds["warning_percent"]; ok {
+		r.Warning = value
+	}
+	if value, ok := setting.Thresholds["critical_percent"]; ok {
+		r.Critical = value
+	}
+	return r, nil
+}
+
 func (r JVMPressureRule) Evaluate(s Snapshot) []domain.DiagnosticFinding {
 	if r.Warning <= 0 {
 		r.Warning = 80
@@ -412,6 +428,17 @@ type DeletedDocumentsRule struct {
 	Ratio   float64
 }
 
+func (DeletedDocumentsRule) ConfigCode() string { return "INDEX_DELETED_DOCS_HIGH" }
+func (r DeletedDocumentsRule) WithConfig(setting domain.DiagnosticRuleSetting) (Rule, error) {
+	if value, ok := setting.Thresholds["minimum_deleted_docs"]; ok {
+		r.Minimum = int64(value)
+	}
+	if value, ok := setting.Thresholds["ratio"]; ok {
+		r.Ratio = value
+	}
+	return r, nil
+}
+
 func (r DeletedDocumentsRule) Evaluate(s Snapshot) []domain.DiagnosticFinding {
 	if r.Minimum <= 0 {
 		r.Minimum = 100000
@@ -435,6 +462,14 @@ func (r DeletedDocumentsRule) Evaluate(s Snapshot) []domain.DiagnosticFinding {
 }
 
 type ShardSizeRule struct{ WarningBytes, SmallBytes int64 }
+
+func (ShardSizeRule) ConfigCode() string { return "INDEX_PRIMARY_SHARD_LARGE" }
+func (r ShardSizeRule) WithConfig(setting domain.DiagnosticRuleSetting) (Rule, error) {
+	if value, ok := setting.Thresholds["warning_bytes"]; ok {
+		r.WarningBytes = int64(value)
+	}
+	return r, nil
+}
 
 func (r ShardSizeRule) Evaluate(s Snapshot) []domain.DiagnosticFinding {
 	out := []domain.DiagnosticFinding{}

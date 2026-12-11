@@ -1,6 +1,7 @@
 package diagnostics
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -200,5 +201,103 @@ func TestValidateRuleConfigRejectsUnknownAndUnsafeThresholds(t *testing.T) {
 		"INDEX_DELETED_DOCS_HIGH": {Enabled: true, Thresholds: map[string]float64{"minimum_deleted_docs": 50000, "ratio": 0.15}},
 	}}); err != nil {
 		t.Fatalf("valid rule config rejected: %v", err)
+	}
+}
+
+func TestRuleConfigurationIsOwnedAndAppliedByRule(t *testing.T) {
+	snapshot := Snapshot{
+		ClusterID: 1, CapturedAt: time.Now().UTC(),
+		Overview: ClusterMetrics{Status: "green", HeapPercent: 85},
+		Indices:  []IndexMetrics{{Name: "busy", Status: "open", Primaries: 1, Docs: 1_000_000, DeletedDocs: 150_000, PrimaryStoreBytes: 10 << 30}},
+	}
+	config := domain.DiagnosticRuleConfig{Rules: map[string]domain.DiagnosticRuleSetting{
+		"JVM_HEAP_PRESSURE":         {Enabled: true, Thresholds: map[string]float64{"warning_percent": 90, "critical_percent": 95}},
+		"INDEX_DELETED_DOCS_HIGH":   {Enabled: true, Thresholds: map[string]float64{"minimum_deleted_docs": 200_000, "ratio": .2}},
+		"INDEX_PRIMARY_SHARD_LARGE": {Enabled: false},
+	}}
+	engine := Default().WithConfig(config)
+	// Mutating the caller's maps after WithConfig must not race with or alter evaluation.
+	config.Rules["JVM_HEAP_PRESSURE"] = domain.DiagnosticRuleSetting{Enabled: false}
+	config.Rules["INDEX_DELETED_DOCS_HIGH"].Thresholds["minimum_deleted_docs"] = 1
+
+	report := engine.Evaluate(snapshot)
+	for _, item := range report.Findings {
+		switch item.Code {
+		case "JVM_HEAP_PRESSURE", "INDEX_DELETED_DOCS_HIGH", "INDEX_PRIMARY_SHARD_LARGE":
+			t.Errorf("caller mutation or rule-owned threshold application leaked into findings: %+v", item)
+		}
+	}
+	// Disabling the large-shard finding must not disable the separate small-shard rule.
+	small := Snapshot{CapturedAt: time.Now().UTC(), Indices: []IndexMetrics{{Name: "many-small", Status: "open", Primaries: 4, Docs: 1_000_000, PrimaryStoreBytes: 2 << 30}}}
+	for _, item := range engine.Evaluate(small).Findings {
+		if item.Code == "INDEX_PRIMARY_SHARD_SMALL" {
+			return
+		}
+	}
+	t.Fatal("disabling large-shard rule unexpectedly disabled small-shard findings")
+}
+
+func TestConfigurableRulesAreIsolatedAcrossConcurrentEvaluations(t *testing.T) {
+	engine := Default().WithConfig(domain.DiagnosticRuleConfig{Rules: map[string]domain.DiagnosticRuleSetting{
+		"JVM_HEAP_PRESSURE": {Enabled: true, Thresholds: map[string]float64{"warning_percent": 90, "critical_percent": 95}},
+	}})
+	snapshot := Snapshot{CapturedAt: time.Now().UTC(), Overview: ClusterMetrics{Status: "green", HeapPercent: 85}}
+	for i := 0; i < 16; i++ {
+		t.Run(fmt.Sprintf("worker-%d", i), func(t *testing.T) {
+			t.Parallel()
+			for n := 0; n < 50; n++ {
+				for _, item := range engine.Evaluate(snapshot).Findings {
+					if item.Code == "JVM_HEAP_PRESSURE" {
+						t.Fatal("shared rule configuration was mutated across evaluations")
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestEachConfigurableRuleOwnsItsThresholdSemantics(t *testing.T) {
+	snapshot := Snapshot{
+		CapturedAt: time.Now().UTC(),
+		Overview:   ClusterMetrics{Status: "green", HeapPercent: 85},
+		Indices: []IndexMetrics{{
+			Name: "events", Status: "open", Primaries: 1, Docs: 1_000_000,
+			DeletedDocs: 150_000, PrimaryStoreBytes: 10 << 30,
+		}},
+	}
+	config := domain.DiagnosticRuleConfig{Rules: map[string]domain.DiagnosticRuleSetting{
+		"JVM_HEAP_PRESSURE":         {Enabled: true, Thresholds: map[string]float64{"warning_percent": 80, "critical_percent": 95}},
+		"INDEX_DELETED_DOCS_HIGH":   {Enabled: true, Thresholds: map[string]float64{"minimum_deleted_docs": 100_000, "ratio": .1}},
+		"INDEX_PRIMARY_SHARD_LARGE": {Enabled: true, Thresholds: map[string]float64{"warning_bytes": 5 << 30}},
+	}}
+	got := make(map[string]bool)
+	for _, item := range Default().WithConfig(config).Evaluate(snapshot).Findings {
+		got[item.Code] = true
+	}
+	for _, code := range []string{"JVM_HEAP_PRESSURE", "INDEX_DELETED_DOCS_HIGH", "INDEX_PRIMARY_SHARD_LARGE"} {
+		if !got[code] {
+			t.Errorf("rule-owned threshold configuration did not activate %s", code)
+		}
+	}
+}
+
+func TestDefaultConfigurableRulesMatchCatalogDefinitions(t *testing.T) {
+	catalog := make(map[string]RuleDefinition, len(RuleCatalog()))
+	for _, definition := range RuleCatalog() {
+		catalog[definition.Code] = definition
+	}
+	for _, rule := range Default().rules {
+		configurable, ok := rule.(ConfigurableRule)
+		if !ok {
+			continue
+		}
+		definition, exists := catalog[configurable.ConfigCode()]
+		if !exists {
+			t.Errorf("configurable rule %T references missing catalog entry %q", rule, configurable.ConfigCode())
+			continue
+		}
+		if len(definition.Thresholds) == 0 {
+			t.Errorf("configurable rule %q has no catalog thresholds", configurable.ConfigCode())
+		}
 	}
 }
