@@ -1,6 +1,7 @@
 package diagnostics
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -87,5 +88,45 @@ func TestReportPreservesCollectionIssues(t *testing.T) {
 	report := Default().Evaluate(Snapshot{ClusterID: 3, CollectionIssues: []domain.DiagnosticCollectionIssue{{Source: "_cat/indices", Message: "forbidden", ObservedAt: observed}}})
 	if len(report.CollectionIssues) != 1 || report.CollectionIssues[0].Source != "_cat/indices" || !report.CollectionIssues[0].ObservedAt.Equal(observed) {
 		t.Fatalf("collection issue was not preserved: %+v", report.CollectionIssues)
+	}
+}
+
+func TestUnassignedShardFindingIncludesAllocationDeciderEvidence(t *testing.T) {
+	snapshot := Snapshot{
+		ClusterID:  9,
+		CapturedAt: time.Now().UTC(),
+		Overview:   ClusterMetrics{Status: "red", UnassignedShards: 1},
+		Explorer: ExplorerMetrics{Shards: []ShardMetrics{{
+			Index: "logs", Shard: "2", State: "UNASSIGNED", Primary: "p", UnassignedReason: "NODE_LEFT",
+			AllocationExplain: map[string]any{
+				"index": "logs", "shard": float64(2), "primary": true, "can_allocate": "no",
+				"node_allocation_decisions": []any{map[string]any{"node_name": "data-1", "deciders": []any{map[string]any{"decider": "disk_threshold", "decision": "NO"}}}},
+			},
+		}}},
+	}
+	var got *domain.DiagnosticFinding
+	for _, item := range Default().Evaluate(snapshot).Findings {
+		if item.Code == "SHARDS_UNASSIGNED" {
+			got = &item
+			break
+		}
+	}
+	if got == nil {
+		t.Fatal("expected unassigned shard finding")
+	}
+	if !strings.Contains(got.RootCause, "disk_threshold") {
+		t.Fatalf("blocking decider missing from root cause: %s", got.RootCause)
+	}
+	if !strings.Contains(got.Recommendation, "decider") {
+		t.Fatalf("actionable recommendation missing: %s", got.Recommendation)
+	}
+	found := false
+	for _, item := range got.Evidence {
+		if item.Source == "_cluster/allocation/explain" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("allocation explain evidence missing: %+v", got.Evidence)
 	}
 }

@@ -223,3 +223,36 @@ func TestExplorerToleratesOptionalEndpointFailures(t *testing.T) {
 		t.Fatalf("optional results should be initialized: %+v", got)
 	}
 }
+
+func TestAllocationExplainPostsShardIdentityAndDecodesDeciders(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/_cluster/allocation/explain" {
+			t.Fatalf("unexpected allocation explain request: %s %s", r.Method, r.URL.Path)
+		}
+		var request map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Fatal(err)
+		}
+		if request["index"] != "logs-2026.12" || request["shard"] != float64(3) || request["primary"] != true {
+			t.Fatalf("unexpected request body: %#v", request)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"index": "logs-2026.12", "shard": 3, "primary": true, "current_state": "unassigned",
+			"can_allocate": "no", "allocate_explanation": "cannot allocate because allocation is not permitted",
+			"unassigned_info":           map[string]any{"reason": "NODE_LEFT"},
+			"node_allocation_decisions": []any{map[string]any{"node_name": "data-1", "node_decision": "no", "deciders": []any{map[string]any{"decider": "disk_threshold", "decision": "NO", "explanation": "disk usage exceeds flood-stage watermark"}}}},
+		})
+	}))
+	defer srv.Close()
+	client, err := New(domain.Cluster{Endpoint: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := client.AllocationExplain(context.Background(), "logs-2026.12", 3, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.CanAllocate != "no" || got.CurrentState != "unassigned" || len(got.NodeDecisions) != 1 {
+		t.Fatalf("unexpected allocation explanation: %+v", got)
+	}
+}

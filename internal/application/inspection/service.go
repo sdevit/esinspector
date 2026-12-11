@@ -4,6 +4,9 @@ package inspection
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
+	"sync"
 	"time"
 
 	clusterclient "github.com/sdevit/esinspector/internal/cluster"
@@ -66,7 +69,7 @@ func (s *Service) RunDiagnostics(ctx context.Context, id int64) (domain.Diagnost
 	indicesAt := time.Now().UTC()
 	explorer, explorerErr := cl.Explorer(ctx)
 	explorerAt := time.Now().UTC()
-	collectionIssues := make([]domain.DiagnosticCollectionIssue, 0, 2)
+	collectionIssues := make([]domain.DiagnosticCollectionIssue, 0, 4)
 	if indicesErr != nil {
 		collectionIssues = append(collectionIssues, domain.DiagnosticCollectionIssue{Source: "_cat/indices", Message: indicesErr.Error(), ObservedAt: indicesAt})
 	}
@@ -86,7 +89,56 @@ func (s *Service) RunDiagnostics(ctx context.Context, id int64) (domain.Diagnost
 		diagnosticExplorer.Nodes = append(diagnosticExplorer.Nodes, diagnostics.NodeMetrics{Name: node.Name, HeapPercent: node.HeapPercent, ThreadPoolQueue: node.ThreadPoolQueue, ThreadPoolActive: node.ThreadPoolActive, ThreadPoolRejected: node.ThreadPoolRejected})
 	}
 	for _, shard := range explorer.Shards {
-		diagnosticExplorer.Shards = append(diagnosticExplorer.Shards, diagnostics.ShardMetrics{State: shard.State, Primary: shard.Primary, Node: shard.Node, UnassignedReason: shard.UnassignedReason})
+		diagnosticExplorer.Shards = append(diagnosticExplorer.Shards, diagnostics.ShardMetrics{Index: shard.Index, Shard: shard.Shard, State: shard.State, Primary: shard.Primary, Node: shard.Node, UnassignedReason: shard.UnassignedReason})
+	}
+	// Explain a bounded sample in parallel: allocation explain is a per-shard
+	// request, so avoid serial latency and unbounded fan-out on large clusters.
+	type explainResult struct {
+		index int
+		data  map[string]any
+		err   error
+		shard clusterclient.Shard
+	}
+	results := make(chan explainResult, 20)
+	semaphore := make(chan struct{}, 4)
+	var explainWG sync.WaitGroup
+	explainCount := 0
+	for i, shard := range explorer.Shards {
+		if !strings.EqualFold(shard.State, "UNASSIGNED") || explainCount >= 20 {
+			continue
+		}
+		explainCount++
+		explainWG.Add(1)
+		go func(index int, item clusterclient.Shard) {
+			defer explainWG.Done()
+			select {
+			case semaphore <- struct{}{}:
+			case <-ctx.Done():
+				results <- explainResult{index: index, err: ctx.Err(), shard: item}
+				return
+			}
+			defer func() { <-semaphore }()
+			number := 0
+			_, _ = fmt.Sscanf(item.Shard, "%d", &number)
+			explain, explainErr := cl.AllocationExplain(ctx, item.Index, number, strings.EqualFold(item.Primary, "p"))
+			if explainErr != nil {
+				results <- explainResult{index: index, err: explainErr, shard: item}
+				return
+			}
+			raw, _ := json.Marshal(explain)
+			var values map[string]any
+			_ = json.Unmarshal(raw, &values)
+			results <- explainResult{index: index, data: values, shard: item}
+		}(i, shard)
+	}
+	explainWG.Wait()
+	close(results)
+	for result := range results {
+		if result.err != nil {
+			collectionIssues = append(collectionIssues, domain.DiagnosticCollectionIssue{Source: "_cluster/allocation/explain " + result.shard.Index + "/" + result.shard.Shard, Message: result.err.Error(), ObservedAt: time.Now().UTC()})
+			continue
+		}
+		diagnosticExplorer.Shards[result.index].AllocationExplain = result.data
 	}
 	diagnosticOverview := diagnostics.ClusterMetrics{Status: o.Status, UnassignedShards: o.UnassignedShards, HeapPercent: o.HeapPercent, ThreadPoolQueue: o.ThreadPoolQueue, ThreadPoolActive: o.ThreadPoolActive, ThreadPoolRejected: o.ThreadPoolRejected}
 	return s.engine.Evaluate(diagnostics.Snapshot{ClusterID: id, CapturedAt: captured, Overview: diagnosticOverview, OverviewObservedAt: overviewAt, Indices: diagnosticIndices, IndicesObservedAt: indicesAt, Explorer: diagnosticExplorer, ExplorerObservedAt: explorerAt, InspectionHistory: history, CollectionIssues: collectionIssues}), nil

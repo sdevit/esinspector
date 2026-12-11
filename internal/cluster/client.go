@@ -94,6 +94,17 @@ type Recovery struct {
 	BytesPercent    string `json:"bytes_percent"`
 	TranslogPercent string `json:"translog_percent"`
 }
+type AllocationExplain struct {
+	Index               string           `json:"index"`
+	Shard               int              `json:"shard"`
+	Primary             bool             `json:"primary"`
+	CurrentState        string           `json:"current_state"`
+	UnassignedInfo      map[string]any   `json:"unassigned_info"`
+	NodeDecisions       []map[string]any `json:"node_allocation_decisions"`
+	CanAllocate         string           `json:"can_allocate"`
+	AllocateExplanation string           `json:"allocate_explanation"`
+}
+
 type Explorer struct {
 	Nodes           []Node         `json:"nodes"`
 	Shards          []Shard        `json:"shards"`
@@ -157,6 +168,42 @@ func (c *Client) request(ctx context.Context, path string, out any) error {
 		return fmt.Errorf("invalid cluster response: %w", e)
 	}
 	return nil
+}
+
+// AllocationExplain asks the cluster allocation deciders why a shard cannot be assigned.
+// The endpoint is read-only and uses the same credentials and response limits as telemetry requests.
+func (c *Client) AllocationExplain(ctx context.Context, index string, shard int, primary bool) (AllocationExplain, error) {
+	payload, err := json.Marshal(map[string]any{"index": index, "shard": shard, "primary": primary})
+	if err != nil {
+		return AllocationExplain{}, err
+	}
+	u := *c.Base
+	u.Path = strings.TrimRight(c.Base.Path, "/") + "/_cluster/allocation/explain"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(payload))
+	if err != nil {
+		return AllocationExplain{}, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	switch c.Cluster.AuthType {
+	case "basic":
+		req.SetBasicAuth(c.Cluster.Username, c.Cluster.Password)
+	case "api_key":
+		req.Header.Set("Authorization", "ApiKey "+c.Cluster.APIKey)
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return AllocationExplain{}, fmt.Errorf("allocation explain request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		return AllocationExplain{}, fmt.Errorf("allocation explain returned %s: %s", resp.Status, strings.TrimSpace(string(b)))
+	}
+	var result AllocationExplain
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&result); err != nil {
+		return AllocationExplain{}, fmt.Errorf("invalid allocation explain response: %w", err)
+	}
+	return result, nil
 }
 
 // Execute runs a guided DevTools request against this cluster. The caller is

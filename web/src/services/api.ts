@@ -1,3 +1,4 @@
+import type { DiagnosticReport } from '@/features/diagnostics/types';
 export type Cluster = { id: number; name: string; endpoint: string; auth_type: string; version?: string; distribution?: string; status?: string };
 export type Overview = { name: string; version: string; distribution: string; status: string; nodes: number; data_nodes: number; indices: number; shards: number; active_shards: number; relocating_shards: number; initializing_shards: number; unassigned_shards: number; heap_percent: number; disk_percent: number; docs: number; store_bytes: number };
 export type DevtoolsEntry = { id:number; cluster_id:number; method:string; path:string; body:string; status_code:number; duration_ms:number; created_at:string };
@@ -20,6 +21,7 @@ export const api = {
   nodes: (id: number) => call<any[]>(`/api/clusters/${id}/nodes`),
   explorer: (id: number) => call<any>(`/api/clusters/${id}/explorer`),
   indexDetail: (id: number, name: string) => call<any>(`/api/clusters/${id}/index-detail?name=${encodeURIComponent(name)}`),
+  diagnostics: (id: number) => call<DiagnosticReport>(`/api/clusters/${id}/diagnostics`),
   inspect: (id: number) => call<any>(`/api/clusters/${id}/inspections`, { method: 'POST' }),
   history: (id: number) => call<any[]>(`/api/clusters/${id}/inspections`),
   devtools: (id:number, data:{method:string;path:string;body:string;confirmed?:boolean}) => call<DevtoolsResult>(`/api/clusters/${id}/devtools`,{method:'POST',body:JSON.stringify(data)}),

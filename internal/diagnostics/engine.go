@@ -45,7 +45,8 @@ type NodeMetrics struct {
 	ThreadPoolQueue, ThreadPoolActive, ThreadPoolRejected int64
 }
 type ShardMetrics struct {
-	State, Primary, Node, UnassignedReason string
+	Index, Shard, State, Primary, Node, UnassignedReason string
+	AllocationExplain                                    map[string]any
 }
 type ExplorerMetrics struct {
 	Nodes  []NodeMetrics
@@ -164,7 +165,8 @@ func (UnassignedShardRule) Evaluate(s Snapshot) []domain.DiagnosticFinding {
 		return nil
 	}
 	primaries, replicas := 0, 0
-	reasons := map[string]int{}
+	reasons, deciders := map[string]int{}, map[string]int{}
+	explainEvidence := make([]domain.DiagnosticEvidence, 0)
 	for _, shard := range s.Explorer.Shards {
 		if !strings.EqualFold(shard.State, "UNASSIGNED") {
 			continue
@@ -177,17 +179,57 @@ func (UnassignedShardRule) Evaluate(s Snapshot) []domain.DiagnosticFinding {
 		if shard.UnassignedReason != "" {
 			reasons[shard.UnassignedReason]++
 		}
+		if shard.AllocationExplain == nil {
+			continue
+		}
+		if nodes, ok := shard.AllocationExplain["node_allocation_decisions"].([]any); ok {
+			for _, item := range nodes {
+				node, ok := item.(map[string]any)
+				if !ok {
+					continue
+				}
+				decisions, ok := node["deciders"].([]any)
+				if !ok {
+					continue
+				}
+				for _, item := range decisions {
+					d, ok := item.(map[string]any)
+					if !ok {
+						continue
+					}
+					name, _ := d["decider"].(string)
+					decision, _ := d["decision"].(string)
+					if name != "" && decision == "NO" {
+						deciders[name]++
+					}
+				}
+			}
+		}
+		explainEvidence = append(explainEvidence, evidence("_cluster/allocation/explain", s.ExplorerObservedAt, shard.AllocationExplain))
 	}
 	severity := domain.DiagnosticWarning
 	if primaries > 0 || strings.EqualFold(s.Overview.Status, "red") {
 		severity = domain.DiagnosticCritical
 	}
-	return []domain.DiagnosticFinding{finding("SHARDS_UNASSIGNED", "availability", severity, "Unassigned shards detected",
-		fmt.Sprintf("%d shards are unassigned (%d primary, %d replica) based on the available shard listing.", s.Overview.UnassignedShards, primaries, replicas),
-		"Allocation may be blocked by node loss, disk watermarks, allocation filters, awareness constraints or insufficient capacity.",
-		"Use _cluster/allocation/explain for representative shards, then address the reported decider rather than changing allocation settings blindly.", "high",
+	cause := "Allocation may be blocked by node loss, disk watermarks, allocation filters, awareness constraints or insufficient capacity."
+	recommendation := "Review the allocation explain evidence for representative shards, then address the blocking decider rather than changing allocation settings blindly."
+	if len(deciders) > 0 {
+		cause = fmt.Sprintf("Allocation Explain identified blocking decisions: %v.", deciders)
+		recommendation = "Resolve the blocking allocation decider(s) shown in the evidence. Re-run Diagnostics to verify that the shard becomes assignable."
+	} else {
+		for _, shard := range s.Explorer.Shards {
+			if shard.AllocationExplain != nil && strings.EqualFold(shard.State, "UNASSIGNED") && strings.EqualFold(fmt.Sprint(shard.AllocationExplain["can_allocate"]), "no") {
+				cause = "Allocation Explain confirms that the shard cannot currently be allocated, but no node-level blocking decider was returned. Review unassigned_info and the full node decisions in the evidence."
+				break
+			}
+		}
+	}
+	evidenceItems := []domain.DiagnosticEvidence{
 		evidence("_cluster/health", observedAt(s.OverviewObservedAt, s.CapturedAt), map[string]any{"unassigned_shards": s.Overview.UnassignedShards}),
-		evidence("_cat/shards", observedAt(s.ExplorerObservedAt, s.CapturedAt), map[string]any{"unassigned_primaries": primaries, "unassigned_replicas": replicas, "reasons": reasons}))}
+		evidence("_cat/shards", observedAt(s.ExplorerObservedAt, s.CapturedAt), map[string]any{"unassigned_primaries": primaries, "unassigned_replicas": replicas, "reasons": reasons, "blocking_deciders": deciders}),
+	}
+	evidenceItems = append(evidenceItems, explainEvidence...)
+	return []domain.DiagnosticFinding{finding("SHARDS_UNASSIGNED", "availability", severity, "Unassigned shards detected", fmt.Sprintf("%d shards are unassigned (%d primary, %d replica) based on the available shard listing.", s.Overview.UnassignedShards, primaries, replicas), cause, recommendation, "high", evidenceItems...)}
 }
 
 type JVMPressureRule struct{ Warning, Critical float64 }

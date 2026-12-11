@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/sdevit/esinspector/internal/domain"
@@ -27,11 +28,17 @@ func TestRunDiagnosticsCombinesLiveSignalsAndInspectionHistory(t *testing.T) {
 	mux.HandleFunc("/_nodes/stats/jvm,fs,process,thread_pool", func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode(nodeStats) })
 	mux.HandleFunc("/_nodes/stats/jvm,os,fs,thread_pool", func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode(nodeStats) })
 	mux.HandleFunc("/_cat/indices", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode([]map[string]any{{"index": "events", "health": "red", "status": "open", "pri": "1", "rep": "0", "docs.count": "200000", "docs.deleted": "150000", "store.size": "1024", "pri.store.size": "1024"}})
+		http.Error(w, "indices privilege missing", http.StatusForbidden)
 	})
 	mux.HandleFunc("/*/_mapping", func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode(map[string]any{}) })
 	mux.HandleFunc("/_cat/shards", func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "monitor privilege missing", http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode([]map[string]any{{"index": "events", "shard": "0", "prirep": "p", "state": "UNASSIGNED", "unassigned.reason": "NODE_LEFT"}})
+	})
+	mux.HandleFunc("/_cluster/allocation/explain", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Errorf("allocation explain must use POST, got %s", r.Method)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"index": "events", "shard": 0, "primary": true, "current_state": "unassigned", "can_allocate": "no", "node_allocation_decisions": []any{map[string]any{"node_name": "node-1", "deciders": []any{map[string]any{"decider": "disk_threshold", "decision": "NO", "explanation": "disk usage exceeds watermark"}}}}})
 	})
 	mux.HandleFunc("/_cat/recovery", func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode([]map[string]any{}) })
 	mux.HandleFunc("/_cluster/settings", func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode(map[string]any{}) })
@@ -59,16 +66,30 @@ func TestRunDiagnosticsCombinesLiveSignalsAndInspectionHistory(t *testing.T) {
 	if report.ClusterID != c.ID || report.Summary.Critical < 2 || report.Summary.Warning < 1 {
 		t.Fatalf("unexpected diagnostic report: %+v", report)
 	}
-	if len(report.CollectionIssues) != 1 || report.CollectionIssues[0].Source != "cluster explorer" {
+	if len(report.CollectionIssues) != 1 || report.CollectionIssues[0].Source != "_cat/indices" {
 		t.Fatalf("expected partial collection warning without failing diagnostics: %+v", report.CollectionIssues)
 	}
 	codes := map[string]bool{}
 	for _, f := range report.Findings {
 		codes[f.Code] = true
 	}
-	for _, code := range []string{"CLUSTER_HEALTH_RED", "SHARDS_UNASSIGNED", "JVM_HEAP_PRESSURE", "THREAD_POOL_REJECTIONS", "INDEX_WITHOUT_REPLICAS", "INSPECTION_HISTORY_CONTEXT"} {
+	for _, code := range []string{"CLUSTER_HEALTH_RED", "SHARDS_UNASSIGNED", "JVM_HEAP_PRESSURE", "THREAD_POOL_REJECTIONS", "INSPECTION_HISTORY_CONTEXT"} {
 		if !codes[code] {
 			t.Errorf("missing diagnostic %s", code)
 		}
 	}
+	for _, finding := range report.Findings {
+		if finding.Code == "SHARDS_UNASSIGNED" {
+			if !strings.Contains(finding.RootCause, "disk_threshold") {
+				t.Fatalf("allocation decider was not correlated: %s", finding.RootCause)
+			}
+			for _, item := range finding.Evidence {
+				if item.Source == "_cluster/allocation/explain" {
+					return
+				}
+			}
+			t.Fatal("allocation explain evidence missing from finding")
+		}
+	}
+	t.Fatal("unassigned shard finding missing")
 }

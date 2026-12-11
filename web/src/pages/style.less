@@ -14,3 +14,13 @@
 
 .explorer-page { display: flex; flex-direction: column; gap: 16px; }
 .explorer-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+.diagnostics-page { display: flex; flex-direction: column; gap: 16px; }
+.diagnostics-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.diagnostics-summary { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; }
+.diagnostics-summary .ant-card-body { padding: 15px 18px; }
+.diagnostics-summary .ant-statistic-title { font-size: 11px; color: #7c8797; }
+.diagnostics-summary .ant-statistic-content { font-size: 25px; font-weight: 650; }
+.diagnostic-detail { display: flex; flex-direction: column; gap: 12px; padding: 4px 8px; }
+.diagnostic-evidence { margin: 0; padding: 12px; max-height: 360px; overflow: auto; border-radius: 6px; background: #111827; color: #dbeafe; font: 11px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace; white-space: pre-wrap; word-break: break-word; }
+@media(max-width:800px) { .diagnostics-summary { grid-template-columns: repeat(2,minmax(0,1fr)); } .diagnostics-toolbar { align-items: flex-start; flex-direction: column; } }
