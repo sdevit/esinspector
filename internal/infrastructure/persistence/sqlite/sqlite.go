@@ -34,6 +34,9 @@ func Open(path string) (*Store, error) {
 	schema := `CREATE TABLE IF NOT EXISTS clusters (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,endpoint TEXT NOT NULL,auth_type TEXT NOT NULL DEFAULT 'none',username TEXT NOT NULL DEFAULT '',password TEXT NOT NULL DEFAULT '',api_key TEXT NOT NULL DEFAULT '',insecure_skip_verify INTEGER NOT NULL DEFAULT 0,version TEXT NOT NULL DEFAULT '',distribution TEXT NOT NULL DEFAULT '',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS inspections (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,status TEXT NOT NULL,finding_count INTEGER NOT NULL DEFAULT 0,findings TEXT NOT NULL DEFAULT '[]',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
  CREATE INDEX IF NOT EXISTS idx_inspections_cluster_created ON inspections(cluster_id,created_at DESC);
+ CREATE TABLE IF NOT EXISTS diagnostic_runs (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,generated_at DATETIME NOT NULL,finding_count INTEGER NOT NULL,critical_count INTEGER NOT NULL,warning_count INTEGER NOT NULL,info_count INTEGER NOT NULL,report TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS idx_diagnostic_runs_cluster_generated ON diagnostic_runs(cluster_id,generated_at DESC,id DESC);
+ CREATE TABLE IF NOT EXISTS diagnostic_rule_configs (cluster_id INTEGER PRIMARY KEY REFERENCES clusters(id) ON DELETE CASCADE,rules TEXT NOT NULL,updated_at DATETIME NOT NULL);
  CREATE TABLE IF NOT EXISTS devtools_history (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,method TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',status_code INTEGER NOT NULL DEFAULT 0,duration_ms INTEGER NOT NULL DEFAULT 0,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
  CREATE INDEX IF NOT EXISTS idx_devtools_cluster_created ON devtools_history(cluster_id,created_at DESC);
  CREATE TABLE IF NOT EXISTS operation_audit (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,method TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',status_code INTEGER NOT NULL DEFAULT 0,duration_ms INTEGER NOT NULL DEFAULT 0,outcome TEXT NOT NULL,error TEXT NOT NULL DEFAULT '',confirmed INTEGER NOT NULL DEFAULT 0,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
@@ -184,3 +187,93 @@ func (s *Store) ListOperationAudit(clusterID int64) ([]OperationAudit, error) {
 }
 
 var _ repository.Repository = (*Store)(nil)
+
+func (s *Store) SaveDiagnosticRun(run domain.DiagnosticRun) (domain.DiagnosticRun, error) {
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return run, err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`INSERT INTO diagnostic_runs(cluster_id,generated_at,finding_count,critical_count,warning_count,info_count,report) VALUES(?,?,?,?,?,?,?)`, run.ClusterID, run.GeneratedAt, run.FindingCount, run.Summary.Critical, run.Summary.Warning, run.Summary.Info, string(run.Report))
+	if err != nil {
+		return run, err
+	}
+	run.ID, err = res.LastInsertId()
+	if err != nil {
+		return run, err
+	}
+	// Keep a bounded per-cluster history so repeated scheduled/manual runs cannot
+	// grow the local database without limit.
+	if _, err = tx.Exec(`DELETE FROM diagnostic_runs WHERE cluster_id=? AND id NOT IN (SELECT id FROM diagnostic_runs WHERE cluster_id=? ORDER BY generated_at DESC,id DESC LIMIT 500)`, run.ClusterID, run.ClusterID); err != nil {
+		return run, err
+	}
+	if err = tx.Commit(); err != nil {
+		return run, err
+	}
+	return run, nil
+}
+
+func (s *Store) ListDiagnosticRuns(clusterID int64, limit int) ([]domain.DiagnosticRun, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	rows, err := s.DB.Query(`SELECT id,cluster_id,generated_at,finding_count,critical_count,warning_count,info_count,report FROM diagnostic_runs WHERE cluster_id=? ORDER BY generated_at DESC,id DESC LIMIT ?`, clusterID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]domain.DiagnosticRun, 0)
+	for rows.Next() {
+		var v domain.DiagnosticRun
+		var raw string
+		if err = rows.Scan(&v.ID, &v.ClusterID, &v.GeneratedAt, &v.FindingCount, &v.Summary.Critical, &v.Summary.Warning, &v.Summary.Info, &raw); err != nil {
+			return nil, err
+		}
+		v.Report = json.RawMessage(raw)
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+func (s *Store) GetDiagnosticRun(clusterID, runID int64) (domain.DiagnosticRun, error) {
+	var v domain.DiagnosticRun
+	var raw string
+	err := s.DB.QueryRow(`SELECT id,cluster_id,generated_at,finding_count,critical_count,warning_count,info_count,report FROM diagnostic_runs WHERE cluster_id=? AND id=?`, clusterID, runID).Scan(&v.ID, &v.ClusterID, &v.GeneratedAt, &v.FindingCount, &v.Summary.Critical, &v.Summary.Warning, &v.Summary.Info, &raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return v, repository.ErrNotFound
+	}
+	if err != nil {
+		return v, err
+	}
+	v.Report = json.RawMessage(raw)
+	return v, nil
+}
+func (s *Store) GetDiagnosticRuleConfig(clusterID int64) (domain.DiagnosticRuleConfig, error) {
+	var v domain.DiagnosticRuleConfig
+	var raw string
+	err := s.DB.QueryRow(`SELECT rules,updated_at FROM diagnostic_rule_configs WHERE cluster_id=?`, clusterID).Scan(&raw, &v.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.DiagnosticRuleConfig{ClusterID: clusterID, Rules: map[string]domain.DiagnosticRuleSetting{}}, nil
+	}
+	if err != nil {
+		return v, err
+	}
+	v.ClusterID = clusterID
+	if err = json.Unmarshal([]byte(raw), &v.Rules); err != nil {
+		return v, err
+	}
+	return v, nil
+}
+func (s *Store) SaveDiagnosticRuleConfig(v domain.DiagnosticRuleConfig) (domain.DiagnosticRuleConfig, error) {
+	if v.Rules == nil {
+		v.Rules = map[string]domain.DiagnosticRuleSetting{}
+	}
+	v.UpdatedAt = time.Now().UTC()
+	raw, err := json.Marshal(v.Rules)
+	if err != nil {
+		return v, err
+	}
+	_, err = s.DB.Exec(`INSERT INTO diagnostic_rule_configs(cluster_id,rules,updated_at) VALUES(?,?,?) ON CONFLICT(cluster_id) DO UPDATE SET rules=excluded.rules,updated_at=excluded.updated_at`, v.ClusterID, string(raw), v.UpdatedAt)
+	return v, err
+}
+
+var _ repository.DiagnosticsRepository = (*Store)(nil)

@@ -130,3 +130,31 @@ func TestUnassignedShardFindingIncludesAllocationDeciderEvidence(t *testing.T) {
 		t.Fatalf("allocation explain evidence missing: %+v", got.Evidence)
 	}
 }
+
+func TestConfiguredEngineDisablesRulesAndOverridesThresholds(t *testing.T) {
+	snapshot := Snapshot{ClusterID: 1, CapturedAt: time.Now().UTC(), Overview: ClusterMetrics{Status: "green", HeapPercent: 85}}
+	defaultReport := Default().Evaluate(snapshot)
+	found := false
+	for _, item := range defaultReport.Findings {
+		if item.Code == "JVM_HEAP_PRESSURE" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("expected default JVM warning at 85 percent")
+	}
+	config := domain.DiagnosticRuleConfig{Rules: map[string]domain.DiagnosticRuleSetting{"JVM_HEAP_PRESSURE": {Enabled: true, Thresholds: map[string]float64{"warning_percent": 90, "critical_percent": 95}}}}
+	configured := Default().WithConfig(config).Evaluate(snapshot)
+	for _, item := range configured.Findings {
+		if item.Code == "JVM_HEAP_PRESSURE" {
+			t.Fatalf("threshold override was ignored: %+v", item)
+		}
+	}
+	config.Rules["JVM_HEAP_PRESSURE"] = domain.DiagnosticRuleSetting{Enabled: false}
+	disabled := Default().WithConfig(config).Evaluate(snapshot)
+	for _, item := range disabled.Findings {
+		if item.Code == "JVM_HEAP_PRESSURE" {
+			t.Fatalf("disabled rule emitted a finding: %+v", item)
+		}
+	}
+}

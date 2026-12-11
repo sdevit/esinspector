@@ -71,3 +71,62 @@ func TestDiagnosticsRoute(t *testing.T) {
 		t.Fatalf("unexpected diagnostics response: %s", res.Body.String())
 	}
 }
+
+func TestDiagnosticsHistoryAndRuleConfigRoutes(t *testing.T) {
+	upstreamMux := http.NewServeMux()
+	upstreamMux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"cluster_name":"test","version":{"number":"8.15.0"}}`))
+	})
+	upstreamMux.HandleFunc("/_cluster/health", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"status":"green","number_of_nodes":1,"number_of_data_nodes":1,"active_shards":1,"unassigned_shards":0}`))
+	})
+	upstreamMux.HandleFunc("/_cluster/stats", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"indices":{"count":0,"docs":{"count":0},"store":{"size_in_bytes":0}}}`))
+	})
+	nodeStats := `{"nodes":{"node-1":{"name":"node-1","roles":["data"],"jvm":{"mem":{"heap_used_percent":30}},"os":{"cpu":{"percent":5}},"fs":{"total":{"total_in_bytes":1000,"available_in_bytes":800}},"thread_pool":{"write":{"queue":0,"active":1,"rejected":0}}}}}`
+	upstreamMux.HandleFunc("/_nodes/stats/jvm,fs,process,thread_pool", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(nodeStats)) })
+	upstreamMux.HandleFunc("/_nodes/stats/jvm,os,fs,thread_pool", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(nodeStats)) })
+	upstreamMux.HandleFunc("/_cat/indices", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`[]`)) })
+	upstreamMux.HandleFunc("/*/_mapping", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) })
+	upstreamMux.HandleFunc("/_cat/shards", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`[]`)) })
+	upstreamMux.HandleFunc("/_cat/recovery", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`[]`)) })
+	upstreamMux.HandleFunc("/_cluster/settings", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) })
+	upstream := httptest.NewServer(upstreamMux)
+	defer upstream.Close()
+	st, err := sqlite.Open(filepath.Join(t.TempDir(), "diagnostics-history.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	cluster, err := st.SaveCluster(domain.Cluster{Name: "test", Endpoint: upstream.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := New(st, st, st)
+	request := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, fmt.Sprintf("/api/clusters/%d%s", cluster.ID, path), strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		res := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(res, req)
+		return res
+	}
+	if res := request(http.MethodGet, "/diagnostics", ""); res.Code != 200 {
+		t.Fatalf("run diagnostics: %d %s", res.Code, res.Body.String())
+	}
+	if res := request(http.MethodGet, "/diagnostics/history", ""); res.Code != 200 || !strings.Contains(res.Body.String(), `"finding_count"`) {
+		t.Fatalf("history: %d %s", res.Code, res.Body.String())
+	}
+	if res := request(http.MethodGet, "/diagnostics/history/1", ""); res.Code != 200 || !strings.Contains(res.Body.String(), `"report"`) {
+		t.Fatalf("history detail: %d %s", res.Code, res.Body.String())
+	}
+	payload := `{"rules":{"JVM_HEAP_PRESSURE":{"enabled":false,"thresholds":{"warning_percent":75,"critical_percent":88}}}}`
+	if res := request(http.MethodPut, "/diagnostics/rules", payload); res.Code != 200 {
+		t.Fatalf("save rules: %d %s", res.Code, res.Body.String())
+	}
+	if res := request(http.MethodGet, "/diagnostics/rules", ""); res.Code != 200 || !strings.Contains(res.Body.String(), `"critical_percent":88`) {
+		t.Fatalf("get rules: %d %s", res.Code, res.Body.String())
+	}
+	if res := request(http.MethodPut, "/diagnostics/rules", `{"rules":{"JVM_HEAP_PRESSURE":{"enabled":true,"thresholds":{"warning_percent":95}}}}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("invalid JVM threshold should be rejected, got %d: %s", res.Code, res.Body.String())
+	}
+}

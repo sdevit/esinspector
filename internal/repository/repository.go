@@ -18,6 +18,13 @@ type InspectionRepository interface {
 	SaveInspection(domain.Inspection) (domain.Inspection, error)
 	ListInspections(int64) ([]domain.Inspection, error)
 }
+type DiagnosticsRepository interface {
+	SaveDiagnosticRun(domain.DiagnosticRun) (domain.DiagnosticRun, error)
+	ListDiagnosticRuns(int64, int) ([]domain.DiagnosticRun, error)
+	GetDiagnosticRun(int64, int64) (domain.DiagnosticRun, error)
+	GetDiagnosticRuleConfig(int64) (domain.DiagnosticRuleConfig, error)
+	SaveDiagnosticRuleConfig(domain.DiagnosticRuleConfig) (domain.DiagnosticRuleConfig, error)
+}
 type DevToolsRepository interface {
 	SaveDevtoolsEntry(domain.DevtoolsEntry) (domain.DevtoolsEntry, error)
 	ListDevtoolsHistory(int64) ([]domain.DevtoolsEntry, error)
@@ -27,5 +34,6 @@ type DevToolsRepository interface {
 type Repository interface {
 	ClusterRepository
 	InspectionRepository
+	DiagnosticsRepository
 	DevToolsRepository
 }

@@ -57,9 +57,16 @@ type Rule interface {
 	Evaluate(Snapshot) []domain.DiagnosticFinding
 }
 
-type Engine struct{ rules []Rule }
+type Engine struct {
+	rules  []Rule
+	config domain.DiagnosticRuleConfig
+}
 
 func New(rules ...Rule) *Engine { return &Engine{rules: append([]Rule(nil), rules...)} }
+func (e *Engine) WithConfig(config domain.DiagnosticRuleConfig) *Engine {
+	clone := &Engine{rules: append([]Rule(nil), e.rules...), config: config}
+	return clone
+}
 
 func Default() *Engine {
 	return New(
@@ -76,7 +83,43 @@ func (e *Engine) Evaluate(s Snapshot) domain.DiagnosticReport {
 	}
 	findings := make([]domain.DiagnosticFinding, 0)
 	for _, rule := range e.rules {
-		findings = append(findings, rule.Evaluate(s)...)
+		configured := rule
+		switch value := rule.(type) {
+		case JVMPressureRule:
+			if setting, ok := e.config.Rules["JVM_HEAP_PRESSURE"]; ok {
+				if v, exists := setting.Thresholds["warning_percent"]; exists {
+					value.Warning = v
+				}
+				if v, exists := setting.Thresholds["critical_percent"]; exists {
+					value.Critical = v
+				}
+			}
+			configured = value
+		case DeletedDocumentsRule:
+			if setting, ok := e.config.Rules["INDEX_DELETED_DOCS_HIGH"]; ok {
+				if v, exists := setting.Thresholds["minimum_deleted_docs"]; exists {
+					value.Minimum = int64(v)
+				}
+				if v, exists := setting.Thresholds["ratio"]; exists {
+					value.Ratio = v
+				}
+			}
+			configured = value
+		case ShardSizeRule:
+			if setting, ok := e.config.Rules["INDEX_PRIMARY_SHARD_LARGE"]; ok {
+				if v, exists := setting.Thresholds["warning_bytes"]; exists {
+					value.WarningBytes = int64(v)
+				}
+			}
+			configured = value
+		}
+		items := configured.Evaluate(s)
+		for _, item := range items {
+			if setting, ok := e.config.Rules[item.Code]; ok && !setting.Enabled {
+				continue
+			}
+			findings = append(findings, item)
+		}
 	}
 	sort.SliceStable(findings, func(i, j int) bool {
 		if findings[i].Severity != findings[j].Severity {

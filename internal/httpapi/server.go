@@ -24,7 +24,8 @@ type Server struct {
 }
 
 func New(clusters repository.ClusterRepository, inspections repository.InspectionRepository, devtools repository.DevToolsRepository) *Server {
-	v := &Server{Clusters: clusterapp.New(clusters), Inspections: inspectionapp.New(clusters, inspections), DevTools: devtoolsapp.New(clusters, devtools), Mux: http.NewServeMux()}
+	diagnosticRecords, _ := inspections.(repository.DiagnosticsRepository)
+	v := &Server{Clusters: clusterapp.New(clusters), Inspections: inspectionapp.New(clusters, inspections, diagnosticRecords), DevTools: devtoolsapp.New(clusters, devtools), Mux: http.NewServeMux()}
 	v.routes()
 	return v
 }
@@ -120,7 +121,7 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	if len(parts) != 2 {
+	if len(parts) != 2 && parts[1] != "diagnostics" {
 		fail(w, 404, errors.New("not found"))
 		return
 	}
@@ -182,7 +183,66 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 		}
 		write(w, 200, v)
 	case "diagnostics":
-		if r.Method != http.MethodGet {
+		if len(parts) == 3 && parts[2] == "history" {
+			if r.Method != http.MethodGet {
+				method(w)
+				return
+			}
+			limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+			rows, err := s.Inspections.DiagnosticHistory(id, limit)
+			if err != nil {
+				fail(w, 500, err)
+				return
+			}
+			write(w, 200, rows)
+			return
+		}
+		if len(parts) == 4 && parts[2] == "history" {
+			if r.Method != http.MethodGet {
+				method(w)
+				return
+			}
+			runID, err := strconv.ParseInt(parts[3], 10, 64)
+			if err != nil || runID <= 0 {
+				fail(w, 400, errors.New("invalid diagnostic run id"))
+				return
+			}
+			run, err := s.Inspections.DiagnosticRun(id, runID)
+			if err != nil {
+				fail(w, 404, err)
+				return
+			}
+			write(w, 200, run)
+			return
+		}
+		if len(parts) == 3 && parts[2] == "rules" {
+			if r.Method == http.MethodGet {
+				config, err := s.Inspections.DiagnosticRules(id)
+				if err != nil {
+					fail(w, 500, err)
+					return
+				}
+				write(w, 200, config)
+				return
+			}
+			if r.Method == http.MethodPut {
+				var config domain.DiagnosticRuleConfig
+				if err := decode(r, &config); err != nil {
+					fail(w, 400, err)
+					return
+				}
+				saved, err := s.Inspections.SaveDiagnosticRules(id, config)
+				if err != nil {
+					fail(w, 400, err)
+					return
+				}
+				write(w, 200, saved)
+				return
+			}
+			method(w)
+			return
+		}
+		if len(parts) != 2 || r.Method != http.MethodGet {
 			method(w)
 			return
 		}

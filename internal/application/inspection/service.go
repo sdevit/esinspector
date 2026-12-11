@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -17,13 +18,14 @@ import (
 )
 
 type Service struct {
-	clusters repository.ClusterRepository
-	records  repository.InspectionRepository
-	engine   *diagnostics.Engine
+	clusters          repository.ClusterRepository
+	records           repository.InspectionRepository
+	engine            *diagnostics.Engine
+	diagnosticRecords repository.DiagnosticsRepository
 }
 
-func New(clusters repository.ClusterRepository, records repository.InspectionRepository) *Service {
-	return &Service{clusters: clusters, records: records, engine: diagnostics.Default()}
+func New(clusters repository.ClusterRepository, records repository.InspectionRepository, diagnosticRecords repository.DiagnosticsRepository) *Service {
+	return &Service{clusters: clusters, records: records, engine: diagnostics.Default(), diagnosticRecords: diagnosticRecords}
 }
 func (s *Service) List(id int64) ([]domain.Inspection, error) { return s.records.ListInspections(id) }
 func (s *Service) client(id int64) (*clusterclient.Client, error) {
@@ -55,6 +57,9 @@ func (s *Service) Run(ctx context.Context, id int64) (map[string]any, error) {
 	return map[string]any{"id": saved.ID, "status": "completed", "finding_count": len(findings), "findings": findings}, nil
 }
 func (s *Service) RunDiagnostics(ctx context.Context, id int64) (domain.DiagnosticReport, error) {
+	if s.diagnosticRecords == nil {
+		return domain.DiagnosticReport{}, fmt.Errorf("diagnostic history persistence is unavailable")
+	}
 	cl, err := s.client(id)
 	if err != nil {
 		return domain.DiagnosticReport{}, err
@@ -140,6 +145,85 @@ func (s *Service) RunDiagnostics(ctx context.Context, id int64) (domain.Diagnost
 		}
 		diagnosticExplorer.Shards[result.index].AllocationExplain = result.data
 	}
+	config := domain.DiagnosticRuleConfig{ClusterID: id, Rules: map[string]domain.DiagnosticRuleSetting{}}
+	if s.diagnosticRecords != nil {
+		stored, configErr := s.diagnosticRecords.GetDiagnosticRuleConfig(id)
+		if configErr != nil {
+			return domain.DiagnosticReport{}, configErr
+		}
+		config = stored
+	}
 	diagnosticOverview := diagnostics.ClusterMetrics{Status: o.Status, UnassignedShards: o.UnassignedShards, HeapPercent: o.HeapPercent, ThreadPoolQueue: o.ThreadPoolQueue, ThreadPoolActive: o.ThreadPoolActive, ThreadPoolRejected: o.ThreadPoolRejected}
-	return s.engine.Evaluate(diagnostics.Snapshot{ClusterID: id, CapturedAt: captured, Overview: diagnosticOverview, OverviewObservedAt: overviewAt, Indices: diagnosticIndices, IndicesObservedAt: indicesAt, Explorer: diagnosticExplorer, ExplorerObservedAt: explorerAt, InspectionHistory: history, CollectionIssues: collectionIssues}), nil
+	report := s.engine.WithConfig(config).Evaluate(diagnostics.Snapshot{ClusterID: id, CapturedAt: captured, Overview: diagnosticOverview, OverviewObservedAt: overviewAt, Indices: diagnosticIndices, IndicesObservedAt: indicesAt, Explorer: diagnosticExplorer, ExplorerObservedAt: explorerAt, InspectionHistory: history, CollectionIssues: collectionIssues})
+	if s.diagnosticRecords != nil {
+		raw, marshalErr := json.Marshal(report)
+		if marshalErr != nil {
+			return domain.DiagnosticReport{}, marshalErr
+		}
+		_, saveErr := s.diagnosticRecords.SaveDiagnosticRun(domain.DiagnosticRun{ClusterID: id, GeneratedAt: report.GeneratedAt, FindingCount: len(report.Findings), Summary: report.Summary, Report: raw})
+		if saveErr != nil {
+			return domain.DiagnosticReport{}, saveErr
+		}
+	}
+	return report, nil
+}
+
+func (s *Service) DiagnosticHistory(id int64, limit int) ([]domain.DiagnosticRun, error) {
+	if s.diagnosticRecords == nil {
+		return nil, fmt.Errorf("diagnostic history persistence is unavailable")
+	}
+	return s.diagnosticRecords.ListDiagnosticRuns(id, limit)
+}
+func (s *Service) DiagnosticRun(id, runID int64) (domain.DiagnosticRun, error) {
+	if s.diagnosticRecords == nil {
+		return domain.DiagnosticRun{}, fmt.Errorf("diagnostic history persistence is unavailable")
+	}
+	return s.diagnosticRecords.GetDiagnosticRun(id, runID)
+}
+func (s *Service) DiagnosticRules(id int64) (domain.DiagnosticRuleConfig, error) {
+	if s.diagnosticRecords == nil {
+		return domain.DiagnosticRuleConfig{}, fmt.Errorf("diagnostic rule persistence is unavailable")
+	}
+	return s.diagnosticRecords.GetDiagnosticRuleConfig(id)
+}
+func (s *Service) SaveDiagnosticRules(id int64, config domain.DiagnosticRuleConfig) (domain.DiagnosticRuleConfig, error) {
+	if s.diagnosticRecords == nil {
+		return domain.DiagnosticRuleConfig{}, fmt.Errorf("diagnostic rule persistence is unavailable")
+	}
+	allowed := map[string]map[string]bool{
+		"CLUSTER_HEALTH_RED": {}, "CLUSTER_HEALTH_YELLOW": {}, "SHARDS_UNASSIGNED": {},
+		"JVM_HEAP_PRESSURE":      {"warning_percent": true, "critical_percent": true},
+		"THREAD_POOL_REJECTIONS": {}, "SHARD_PLACEMENT_SKEW": {}, "INDEX_WITHOUT_REPLICAS": {},
+		"INSPECTION_HISTORY_CONTEXT": {},
+		"INDEX_DELETED_DOCS_HIGH":    {"minimum_deleted_docs": true, "ratio": true},
+		"INDEX_PRIMARY_SHARD_LARGE":  {"warning_bytes": true}, "INDEX_PRIMARY_SHARD_SMALL": {},
+	}
+	for code, setting := range config.Rules {
+		thresholds, ok := allowed[code]
+		if !ok {
+			return domain.DiagnosticRuleConfig{}, fmt.Errorf("unknown diagnostic rule %q", code)
+		}
+		for key, value := range setting.Thresholds {
+			if !thresholds[key] || value <= 0 || math.IsNaN(value) || math.IsInf(value, 0) || value > float64(1<<60) {
+				return domain.DiagnosticRuleConfig{}, fmt.Errorf("invalid threshold %s for rule %s", key, code)
+			}
+		}
+		if code == "JVM_HEAP_PRESSURE" {
+			warning, critical := setting.Thresholds["warning_percent"], setting.Thresholds["critical_percent"]
+			if warning == 0 {
+				warning = 80
+			}
+			if critical == 0 {
+				critical = 90
+			}
+			if warning >= 100 || critical > 100 || critical <= warning {
+				return domain.DiagnosticRuleConfig{}, fmt.Errorf("JVM critical_percent must exceed warning_percent and both must be below or equal to 100")
+			}
+		}
+		if code == "INDEX_DELETED_DOCS_HIGH" && setting.Thresholds["ratio"] > 1 {
+			return domain.DiagnosticRuleConfig{}, fmt.Errorf("ratio must not exceed 1")
+		}
+	}
+	config.ClusterID = id
+	return s.diagnosticRecords.SaveDiagnosticRuleConfig(config)
 }

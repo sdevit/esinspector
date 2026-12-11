@@ -59,7 +59,7 @@ func TestRunDiagnosticsCombinesLiveSignalsAndInspectionHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	report, err := New(store, store).RunDiagnostics(context.Background(), c.ID)
+	report, err := New(store, store, store).RunDiagnostics(context.Background(), c.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

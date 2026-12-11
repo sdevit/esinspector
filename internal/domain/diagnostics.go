@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 type DiagnosticSeverity string
 
@@ -47,4 +50,23 @@ type DiagnosticSummary struct {
 	Critical int `json:"critical"`
 	Warning  int `json:"warning"`
 	Info     int `json:"info"`
+}
+
+// DiagnosticRuleConfig is persisted per cluster. Threshold keys are rule-specific.
+type DiagnosticRuleConfig struct {
+	ClusterID int64                            `json:"cluster_id"`
+	Rules     map[string]DiagnosticRuleSetting `json:"rules"`
+	UpdatedAt time.Time                        `json:"updated_at"`
+}
+type DiagnosticRuleSetting struct {
+	Enabled    bool               `json:"enabled"`
+	Thresholds map[string]float64 `json:"thresholds,omitempty"`
+}
+type DiagnosticRun struct {
+	ID           int64             `json:"id"`
+	ClusterID    int64             `json:"cluster_id"`
+	GeneratedAt  time.Time         `json:"generated_at"`
+	FindingCount int               `json:"finding_count"`
+	Summary      DiagnosticSummary `json:"summary"`
+	Report       json.RawMessage   `json:"report"`
 }
