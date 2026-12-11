@@ -14,9 +14,54 @@ const (
 )
 
 type DiagnosticEvidence struct {
+	ID         string         `json:"id,omitempty"`
 	Source     string         `json:"source"`
+	EntityID   string         `json:"entity_id,omitempty"`
 	ObservedAt time.Time      `json:"observed_at"`
+	Status     string         `json:"status,omitempty"`
+	Strength   string         `json:"strength,omitempty"`
+	Freshness  string         `json:"freshness,omitempty"`
 	Values     map[string]any `json:"values"`
+}
+
+type DiagnosticEntity struct {
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Name     string `json:"name"`
+	ParentID string `json:"parent_id,omitempty"`
+}
+
+type DiagnosticEntityEdge struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	Type string `json:"type"`
+}
+
+type DiagnosticCorrelation struct {
+	ID          string    `json:"id"`
+	Kind        string    `json:"kind"`
+	EntityIDs   []string  `json:"entity_ids"`
+	EvidenceIDs []string  `json:"evidence_ids"`
+	WindowStart time.Time `json:"window_start,omitempty"`
+	WindowEnd   time.Time `json:"window_end,omitempty"`
+	Strength    string    `json:"strength"`
+	Causal      bool      `json:"causal"`
+	Explanation string    `json:"explanation"`
+}
+
+type DiagnosticDataQuality struct {
+	Source  string    `json:"source"`
+	Status  string    `json:"status"`
+	Message string    `json:"message,omitempty"`
+	At      time.Time `json:"at,omitempty"`
+}
+
+type DiagnosticEvidenceGraph struct {
+	Entities     []DiagnosticEntity      `json:"entities"`
+	Edges        []DiagnosticEntityEdge  `json:"edges"`
+	Evidence     []DiagnosticEvidence    `json:"evidence"`
+	Correlations []DiagnosticCorrelation `json:"correlations"`
+	DataQuality  []DiagnosticDataQuality `json:"data_quality"`
 }
 
 type DiagnosticFinding struct {
@@ -30,6 +75,7 @@ type DiagnosticFinding struct {
 	Recommendation string               `json:"recommendation"`
 	Confidence     string               `json:"confidence"`
 	Evidence       []DiagnosticEvidence `json:"evidence"`
+	EvidenceRefs   []string             `json:"evidence_refs,omitempty"`
 }
 
 type DiagnosticCollectionIssue struct {
@@ -43,6 +89,7 @@ type DiagnosticReport struct {
 	GeneratedAt      time.Time                   `json:"generated_at"`
 	Findings         []DiagnosticFinding         `json:"findings"`
 	CollectionIssues []DiagnosticCollectionIssue `json:"collection_issues,omitempty"`
+	EvidenceGraph    DiagnosticEvidenceGraph     `json:"evidence_graph"`
 	Summary          DiagnosticSummary           `json:"summary"`
 }
 

@@ -2,6 +2,7 @@ package diagnostics
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -299,5 +300,171 @@ func TestDefaultConfigurableRulesMatchCatalogDefinitions(t *testing.T) {
 		if len(definition.Thresholds) == 0 {
 			t.Errorf("configurable rule %q has no catalog thresholds", configurable.ConfigCode())
 		}
+	}
+}
+
+func TestEvidenceGraphBuildsClusterIndexShardNodeRelationships(t *testing.T) {
+	now := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
+	graph := BuildEvidenceGraph(Snapshot{
+		ClusterID: 12, CapturedAt: now, OverviewObservedAt: now,
+		IndicesObservedAt: now, ExplorerObservedAt: now,
+		Indices: []IndexMetrics{{Name: "orders", Status: "open", Primaries: 1}},
+		Explorer: ExplorerMetrics{
+			Nodes:  []NodeMetrics{{Name: "data-a", HeapPercent: 86}},
+			Shards: []ShardMetrics{{Index: "orders", Shard: "0", Primary: "p", State: "STARTED", Node: "data-a"}},
+		},
+	}, DefaultCorrelationOptions())
+	entities := map[string]domain.DiagnosticEntity{}
+	for _, entity := range graph.Entities {
+		entities[entity.ID] = entity
+	}
+	for _, id := range []string{"cluster:12", "index:orders", "node:data-a", "shard:orders:0:p"} {
+		if _, ok := entities[id]; !ok {
+			t.Errorf("missing graph entity %q", id)
+		}
+	}
+	edges := map[string]bool{}
+	for _, edge := range graph.Edges {
+		edges[edge.From+"->"+edge.To+":"+edge.Type] = true
+	}
+	for _, edge := range []string{"cluster:12->index:orders:contains", "cluster:12->node:data-a:contains", "index:orders->shard:orders:0:p:has_shard", "shard:orders:0:p->node:data-a:allocated_to"} {
+		if !edges[edge] {
+			t.Errorf("missing graph relationship %q", edge)
+		}
+	}
+}
+
+func TestEvidenceCorrelationRequiresSameNodeAndFreshTemporalOverlap(t *testing.T) {
+	now := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
+	snapshot := Snapshot{
+		ClusterID: 2, CapturedAt: now, ExplorerObservedAt: now.Add(-30 * time.Second),
+		Explorer: ExplorerMetrics{Nodes: []NodeMetrics{{Name: "data-a", HeapPercent: 88}, {Name: "data-b", HeapPercent: 95}}},
+		Performance: []PerformanceMetrics{
+			{NodeID: "a", NodeName: "data-a", ObservedAt: now.Add(-20 * time.Second), CPUPercent: 91, HeapPercent: 88},
+			{NodeID: "b", NodeName: "data-b", ObservedAt: now.Add(-10 * time.Minute), CPUPercent: 95, HeapPercent: 95},
+		},
+	}
+	graph := BuildEvidenceGraph(snapshot, DefaultCorrelationOptions())
+	if len(graph.Correlations) != 1 {
+		t.Fatalf("expected only one fresh same-node correlation, got %+v", graph.Correlations)
+	}
+	correlation := graph.Correlations[0]
+	if correlation.Kind != "coincident_node_pressure" || correlation.Causal || correlation.Strength != EvidenceTemporal || len(correlation.EvidenceIDs) != 2 || correlation.EntityIDs[0] != "node:data-a" {
+		t.Fatalf("unexpected correlation semantics: %+v", correlation)
+	}
+}
+
+func TestFailedAndMissingCollectionEvidenceCannotSupportCorrelation(t *testing.T) {
+	now := time.Now().UTC()
+	graph := BuildEvidenceGraph(Snapshot{
+		ClusterID: 3, CapturedAt: now,
+		Explorer:   ExplorerMetrics{Nodes: []NodeMetrics{{Name: "data-a", HeapPercent: 90}}},
+		Collection: []CollectionState{{Source: "performance_samples", Status: EvidenceFailed, Message: "storage unavailable", ObservedAt: now}},
+	}, DefaultCorrelationOptions())
+	if len(graph.Correlations) != 0 {
+		t.Fatalf("collection failure must not produce correlations: %+v", graph.Correlations)
+	}
+	foundFailure := false
+	for _, quality := range graph.DataQuality {
+		if quality.Source == "performance_samples" && quality.Status == EvidenceFailed {
+			foundFailure = true
+		}
+	}
+	if !foundFailure {
+		t.Fatalf("failed collection state missing from graph: %+v", graph.DataQuality)
+	}
+	for _, item := range graph.Evidence {
+		if item.Source == "performance_samples" && item.Status != EvidenceFailed {
+			t.Fatalf("failure evidence incorrectly marked usable: %+v", item)
+		}
+	}
+}
+
+func TestEvidenceFreshnessIsExplicitAndStaleEvidenceIsNotCorrelated(t *testing.T) {
+	now := time.Now().UTC()
+	graph := BuildEvidenceGraph(Snapshot{
+		ClusterID: 4, CapturedAt: now, ExplorerObservedAt: now.Add(-time.Hour),
+		Explorer:    ExplorerMetrics{Nodes: []NodeMetrics{{Name: "data-a", HeapPercent: 90}}},
+		Performance: []PerformanceMetrics{{NodeName: "data-a", ObservedAt: now.Add(-time.Hour), CPUPercent: 95, HeapPercent: 90}},
+	}, DefaultCorrelationOptions())
+	if len(graph.Correlations) != 0 {
+		t.Fatalf("stale evidence must not correlate: %+v", graph.Correlations)
+	}
+	for _, item := range graph.Evidence {
+		if item.Source == "_nodes/stats" && (item.Freshness != EvidenceStale || item.Status != EvidenceStale) {
+			t.Fatalf("expected stale node evidence, got %+v", item)
+		}
+	}
+}
+
+func TestNodeCPUAndShardConcentrationProduceIndirectNonCausalCorrelation(t *testing.T) {
+	now := time.Now().UTC()
+	shards := make([]ShardMetrics, 0, 22)
+	for i := 0; i < 20; i++ {
+		shards = append(shards, ShardMetrics{Index: "orders", Shard: fmt.Sprint(i), Primary: "p", State: "STARTED", Node: "data-a"})
+	}
+	for i := 0; i < 2; i++ {
+		shards = append(shards, ShardMetrics{Index: "orders", Shard: fmt.Sprintf("replica-%d", i), Primary: "r", State: "STARTED", Node: "data-b"})
+	}
+	graph := BuildEvidenceGraph(Snapshot{
+		ClusterID: 8, CapturedAt: now, ExplorerObservedAt: now.Add(-20 * time.Second),
+		Explorer:    ExplorerMetrics{Nodes: []NodeMetrics{{Name: "data-a", HeapPercent: 60}, {Name: "data-b", HeapPercent: 50}}, Shards: shards},
+		Performance: []PerformanceMetrics{{NodeName: "data-a", ObservedAt: now.Add(-10 * time.Second), CPUPercent: 88}},
+	}, DefaultCorrelationOptions())
+	for _, item := range graph.Correlations {
+		if item.Kind == "node_pressure_with_shard_concentration" {
+			if item.Causal || item.Strength != EvidenceIndirect || len(item.EvidenceIDs) != 2 {
+				t.Fatalf("unexpected structural correlation: %+v", item)
+			}
+			return
+		}
+	}
+	t.Fatalf("expected CPU and shard concentration correlation, got %+v", graph.Correlations)
+}
+
+func TestLinkFindingsToEvidenceUsesEntityAndSourceReferences(t *testing.T) {
+	now := time.Now().UTC()
+	report := domain.DiagnosticReport{
+		Findings: []domain.DiagnosticFinding{{Code: "NODE_CPU", Evidence: []domain.DiagnosticEvidence{{Source: "performance_samples", ObservedAt: now, Values: map[string]any{"node_name": "data-a"}}}}},
+		EvidenceGraph: domain.DiagnosticEvidenceGraph{Evidence: []domain.DiagnosticEvidence{
+			{ID: "evidence:matched", Source: "performance_samples", EntityID: "node:data-a", ObservedAt: now},
+			{ID: "evidence:other-node", Source: "performance_samples", EntityID: "node:data-b", ObservedAt: now},
+			{ID: "evidence:other-source", Source: "_nodes/stats", EntityID: "node:data-a", ObservedAt: now},
+		}},
+	}
+	LinkFindingsToEvidence(&report)
+	refs := report.Findings[0].EvidenceRefs
+	if len(refs) != 1 || refs[0] != "evidence:matched" {
+		t.Fatalf("finding linked unrelated evidence: %+v", refs)
+	}
+}
+
+func TestEvidenceGraphIncludesHistoricalInspectionAsContext(t *testing.T) {
+	created := time.Date(2026, 12, 10, 23, 0, 0, 0, time.UTC)
+	graph := BuildEvidenceGraph(Snapshot{ClusterID: 5, CapturedAt: created.Add(time.Hour), InspectionHistory: []domain.Inspection{{ID: 19, Status: "completed", FindingCount: 3, CreatedAt: created}}}, DefaultCorrelationOptions())
+	found := false
+	for _, item := range graph.Evidence {
+		if item.Source == "inspection_history" && item.EntityID == "inspection:19" && item.Values["finding_count"] == 3 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("historical inspection context missing from evidence graph: %+v", graph)
+	}
+}
+
+func TestEvidenceGraphIdentifiersAndOrderingAreDeterministic(t *testing.T) {
+	now := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
+	snapshot := Snapshot{ClusterID: 10, CapturedAt: now, ExplorerObservedAt: now,
+		Explorer: ExplorerMetrics{Nodes: []NodeMetrics{{Name: "data-b", HeapPercent: 85}, {Name: "data-a", HeapPercent: 90}}, Shards: []ShardMetrics{
+			{Index: "orders", Shard: "0", Primary: "p", State: "STARTED", Node: "data-b"},
+			{Index: "orders", Shard: "1", Primary: "p", State: "STARTED", Node: "data-a"},
+		}},
+		Performance: []PerformanceMetrics{{NodeName: "data-a", ObservedAt: now, CPUPercent: 90}},
+	}
+	first := BuildEvidenceGraph(snapshot, DefaultCorrelationOptions())
+	second := BuildEvidenceGraph(snapshot, DefaultCorrelationOptions())
+	if !reflect.DeepEqual(first, second) {
+		t.Fatalf("evidence graph changed between identical evaluations: first=%+v second=%+v", first, second)
 	}
 }

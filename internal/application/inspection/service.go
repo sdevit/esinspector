@@ -159,7 +159,19 @@ func (s *Service) RunDiagnostics(ctx context.Context, id int64) (domain.Diagnost
 		config = stored
 	}
 	diagnosticOverview := diagnostics.ClusterMetrics{Status: o.Status, UnassignedShards: o.UnassignedShards, HeapPercent: o.HeapPercent, ThreadPoolQueue: o.ThreadPoolQueue, ThreadPoolActive: o.ThreadPoolActive, ThreadPoolRejected: o.ThreadPoolRejected}
-	report := s.engine.WithConfig(config).Evaluate(diagnostics.Snapshot{ClusterID: id, CapturedAt: captured, Overview: diagnosticOverview, OverviewObservedAt: overviewAt, Indices: diagnosticIndices, IndicesObservedAt: indicesAt, Explorer: diagnosticExplorer, ExplorerObservedAt: explorerAt, InspectionHistory: history, CollectionIssues: collectionIssues})
+	diagnosticSnapshot := diagnostics.Snapshot{ClusterID: id, CapturedAt: captured, Overview: diagnosticOverview, OverviewObservedAt: overviewAt, Indices: diagnosticIndices, IndicesObservedAt: indicesAt, Explorer: diagnosticExplorer, ExplorerObservedAt: explorerAt, InspectionHistory: history, CollectionIssues: collectionIssues}
+	diagnosticSnapshot.Collection = append(diagnosticSnapshot.Collection, diagnostics.CollectionState{Source: "_cluster/health", Status: diagnostics.EvidenceObserved, ObservedAt: overviewAt})
+	if indicesErr != nil {
+		diagnosticSnapshot.Collection = append(diagnosticSnapshot.Collection, diagnostics.CollectionState{Source: "_cat/indices", Status: diagnostics.EvidenceFailed, Message: indicesErr.Error(), ObservedAt: indicesAt})
+	} else {
+		diagnosticSnapshot.Collection = append(diagnosticSnapshot.Collection, diagnostics.CollectionState{Source: "_cat/indices", Status: diagnostics.EvidenceObserved, ObservedAt: indicesAt})
+	}
+	if explorerErr != nil {
+		diagnosticSnapshot.Collection = append(diagnosticSnapshot.Collection, diagnostics.CollectionState{Source: "cluster explorer", Status: diagnostics.EvidenceFailed, Message: explorerErr.Error(), ObservedAt: explorerAt})
+	} else {
+		diagnosticSnapshot.Collection = append(diagnosticSnapshot.Collection, diagnostics.CollectionState{Source: "cluster explorer", Status: diagnostics.EvidenceObserved, ObservedAt: explorerAt})
+	}
+	report := s.engine.WithConfig(config).Evaluate(diagnosticSnapshot)
 	// Correlate recent persisted performance telemetry into the same diagnostic
 	// report. No samples means no performance claim; current cumulative counters
 	// are never misrepresented as rates.
@@ -167,7 +179,18 @@ func (s *Service) RunDiagnostics(ctx context.Context, id int64) (domain.Diagnost
 		performanceReport, performanceErr := performanceapp.New(s.clusters, s.performanceRecords).Query(id, "5m")
 		if performanceErr != nil {
 			report.CollectionIssues = append(report.CollectionIssues, domain.DiagnosticCollectionIssue{Source: "performance history", Message: performanceErr.Error(), ObservedAt: time.Now().UTC()})
+			diagnosticSnapshot.Collection = append(diagnosticSnapshot.Collection, diagnostics.CollectionState{Source: "performance_samples", Status: diagnostics.EvidenceFailed, Message: performanceErr.Error(), ObservedAt: time.Now().UTC()})
 		} else {
+			if len(performanceReport.Trends) == 0 {
+				diagnosticSnapshot.Collection = append(diagnosticSnapshot.Collection, diagnostics.CollectionState{Source: "performance_samples", Status: diagnostics.EvidenceMissing, Message: "no performance samples in the selected time window", ObservedAt: performanceReport.GeneratedAt})
+			} else {
+				diagnosticSnapshot.Collection = append(diagnosticSnapshot.Collection, diagnostics.CollectionState{Source: "performance_samples", Status: diagnostics.EvidenceObserved, ObservedAt: performanceReport.GeneratedAt})
+			}
+			for _, trend := range performanceReport.Trends {
+				for _, sample := range trend.Samples {
+					diagnosticSnapshot.Performance = append(diagnosticSnapshot.Performance, diagnostics.PerformanceMetrics{NodeID: sample.NodeID, NodeName: sample.NodeName, ObservedAt: sample.ObservedAt, CPUPercent: sample.CPUPercent, HeapPercent: sample.HeapUsedPercent, Queue: sumMetricMap(sample.ThreadPoolQueue)})
+				}
+			}
 			for _, item := range performanceReport.Findings {
 				if setting, ok := config.Rules[item.Code]; ok && !setting.Enabled {
 					continue
@@ -186,7 +209,11 @@ func (s *Service) RunDiagnostics(ctx context.Context, id int64) (domain.Diagnost
 				}
 			}
 		}
+	} else {
+		diagnosticSnapshot.Collection = append(diagnosticSnapshot.Collection, diagnostics.CollectionState{Source: "performance_samples", Status: diagnostics.EvidenceMissing, Message: "performance sample storage is not configured", ObservedAt: time.Now().UTC()})
 	}
+	report.EvidenceGraph = diagnostics.BuildEvidenceGraph(diagnosticSnapshot, diagnostics.DefaultCorrelationOptions())
+	diagnostics.LinkFindingsToEvidence(&report)
 
 	if s.diagnosticRecords != nil {
 		raw, marshalErr := json.Marshal(report)
@@ -232,4 +259,12 @@ func (s *Service) SaveDiagnosticRules(id int64, config domain.DiagnosticRuleConf
 	}
 	config.ClusterID = id
 	return s.diagnosticRecords.SaveDiagnosticRuleConfig(config)
+}
+
+func sumMetricMap(values map[string]int64) int64 {
+	var total int64
+	for _, value := range values {
+		total += value
+	}
+	return total
 }

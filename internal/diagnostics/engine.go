@@ -22,6 +22,8 @@ type Snapshot struct {
 	ExplorerObservedAt time.Time
 	InspectionHistory  []domain.Inspection
 	CollectionIssues   []domain.DiagnosticCollectionIssue
+	Collection         []CollectionState
+	Performance        []PerformanceMetrics
 }
 
 // These input models are deliberately independent of the Elasticsearch transport DTOs.
@@ -135,7 +137,8 @@ func (e *Engine) Evaluate(s Snapshot) domain.DiagnosticReport {
 		}
 		return findings[i].Code < findings[j].Code
 	})
-	report := domain.DiagnosticReport{ClusterID: s.ClusterID, GeneratedAt: time.Now().UTC(), Findings: findings, CollectionIssues: append([]domain.DiagnosticCollectionIssue(nil), s.CollectionIssues...)}
+	report := domain.DiagnosticReport{ClusterID: s.ClusterID, GeneratedAt: time.Now().UTC(), Findings: findings, CollectionIssues: append([]domain.DiagnosticCollectionIssue(nil), s.CollectionIssues...), EvidenceGraph: BuildEvidenceGraph(s, DefaultCorrelationOptions())}
+	LinkFindingsToEvidence(&report)
 	for _, f := range findings {
 		switch f.Severity {
 		case domain.DiagnosticCritical:
