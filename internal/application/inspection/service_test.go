@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sdevit/esinspector/internal/domain"
+	_ "github.com/sdevit/esinspector/internal/engines/compat"
 	"github.com/sdevit/esinspector/internal/infrastructure/persistence/sqlite"
 )
 

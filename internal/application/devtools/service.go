@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/sdevit/esinspector/internal/domain"
-	cluster "github.com/sdevit/esinspector/internal/engines/compat"
+	platformengine "github.com/sdevit/esinspector/internal/platform/engine"
 	"github.com/sdevit/esinspector/internal/repository"
 )
 
@@ -97,8 +97,11 @@ func (s *Service) Execute(ctx context.Context, id int64, in DevToolsRequest) (De
 		}
 		return DevToolsResult{}, err
 	}
-	client, err := cluster.New(c)
+	client, err := platformengine.NewEngineAdapter(c)
 	if err != nil {
+		return DevToolsResult{}, err
+	}
+	if err := platformengine.RequireCapability(client.Capabilities(), "devtools"); err != nil {
 		return DevToolsResult{}, err
 	}
 	status, body, duration, execErr := client.Execute(ctx, in.Method, in.Path, in.Body)

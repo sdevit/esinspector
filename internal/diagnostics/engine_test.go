@@ -476,6 +476,11 @@ func TestDiagnosticMessagesExposeStableCodesAndParameters(t *testing.T) {
 	for _, item := range report.Findings {
 		findings[item.Code] = item
 	}
+	for _, item := range report.Findings {
+		if err := ValidateMessageParams(item.MessageCode, item.MessageParams); err != nil {
+			t.Errorf("finding %s violates manifest params: %v (%#v)", item.Code, err, item.MessageParams)
+		}
+	}
 	for _, code := range []string{"CLUSTER_HEALTH_RED", "SHARDS_UNASSIGNED", "JVM_HEAP_PRESSURE"} {
 		item, ok := findings[code]
 		if !ok {
@@ -486,6 +491,9 @@ func TestDiagnosticMessagesExposeStableCodesAndParameters(t *testing.T) {
 		}
 		if item.MessageParams == nil {
 			t.Errorf("%s has no structured message params", code)
+		}
+		if err := ValidateMessageParams(code, item.MessageParams); err != nil {
+			t.Errorf("%s params violate manifest: %v (%#v)", code, err, item.MessageParams)
 		}
 	}
 	if got := findings["SHARDS_UNASSIGNED"].MessageParams["count"]; got != 3 {
@@ -652,5 +660,48 @@ func TestOneFindingCanHaveMultipleEvidenceBackedRootCauses(t *testing.T) {
 	}
 	if len(kinds) != 2 || !sharedFinding {
 		t.Fatalf("expected multiple independently classified causes linked to the same finding: %+v", report.RootCauses)
+	}
+}
+
+func TestDiagnosticRuleManifestDefinesVersionedTypedMessageParams(t *testing.T) {
+	catalog := RuleCatalog()
+	for _, rule := range catalog {
+		if rule.SchemaVersion != 1 {
+			t.Fatalf("rule %s schema_version = %d", rule.Code, rule.SchemaVersion)
+		}
+		params := make(map[string]any, len(rule.Params))
+		for _, param := range rule.Params {
+			switch param.Type {
+			case "string":
+				params[param.Name] = "node-a"
+			case "integer":
+				params[param.Name] = int64(3)
+			case "number":
+				params[param.Name] = float64(3.5)
+			case "boolean":
+				params[param.Name] = true
+			default:
+				t.Fatalf("unsupported type %q", param.Type)
+			}
+		}
+		if err := ValidateMessageParams(rule.Code, params); err != nil {
+			t.Errorf("valid params for %s: %v", rule.Code, err)
+		}
+		for _, param := range rule.Params {
+			if param.Required {
+				missing := make(map[string]any, len(params))
+				for k, v := range params {
+					missing[k] = v
+				}
+				delete(missing, param.Name)
+				if err := ValidateMessageParams(rule.Code, missing); err == nil {
+					t.Errorf("missing required %s for %s was accepted", param.Name, rule.Code)
+				}
+				break
+			}
+		}
+	}
+	if err := ValidateMessageParams("SHARDS_UNASSIGNED", map[string]any{"count": "three", "primaries": int64(1), "replicas": int64(2)}); err == nil {
+		t.Fatal("wrong parameter type was accepted")
 	}
 }

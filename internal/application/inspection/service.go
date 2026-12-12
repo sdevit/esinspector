@@ -13,8 +13,8 @@ import (
 	performanceapp "github.com/sdevit/esinspector/internal/application/performance"
 	"github.com/sdevit/esinspector/internal/diagnostics"
 	"github.com/sdevit/esinspector/internal/domain"
-	clusterclient "github.com/sdevit/esinspector/internal/engines/compat"
 	legacyinspection "github.com/sdevit/esinspector/internal/inspection"
+	platformengine "github.com/sdevit/esinspector/internal/platform/engine"
 	"github.com/sdevit/esinspector/internal/repository"
 )
 
@@ -34,20 +34,26 @@ func New(clusters repository.ClusterRepository, records repository.InspectionRep
 	return service
 }
 func (s *Service) List(id int64) ([]domain.Inspection, error) { return s.records.ListInspections(id) }
-func (s *Service) client(id int64) (*clusterclient.Client, error) {
+func (s *Service) client(id int64) (platformengine.EngineAdapter, error) {
 	c, err := s.clusters.GetCluster(id)
 	if err != nil {
 		return nil, err
 	}
-	return clusterclient.New(c)
+	return platformengine.NewEngineAdapter(c)
 }
 func (s *Service) Run(ctx context.Context, id int64) (map[string]any, error) {
 	cl, err := s.client(id)
 	if err != nil {
 		return nil, err
 	}
+	if err := platformengine.RequireCapability(cl.Capabilities(), "cluster_health"); err != nil {
+		return nil, err
+	}
 	o, err := cl.Overview(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := platformengine.RequireCapability(cl.Capabilities(), "index_inventory"); err != nil {
 		return nil, err
 	}
 	indices, err := cl.Indices(ctx)
@@ -71,14 +77,29 @@ func (s *Service) RunDiagnostics(ctx context.Context, id int64) (domain.Diagnost
 		return domain.DiagnosticReport{}, err
 	}
 	captured := time.Now().UTC()
+	if err := platformengine.RequireCapability(cl.Capabilities(), "cluster_health"); err != nil {
+		return domain.DiagnosticReport{}, err
+	}
 	o, err := cl.Overview(ctx)
 	if err != nil {
 		return domain.DiagnosticReport{}, err
 	}
 	overviewAt := time.Now().UTC()
-	indices, indicesErr := cl.Indices(ctx)
+	var indices []platformengine.Index
+	var indicesErr error
+	if capabilityErr := platformengine.RequireCapability(cl.Capabilities(), "index_inventory"); capabilityErr != nil {
+		indicesErr = capabilityErr
+	} else {
+		indices, indicesErr = cl.Indices(ctx)
+	}
 	indicesAt := time.Now().UTC()
-	explorer, explorerErr := cl.Explorer(ctx)
+	var explorer platformengine.Explorer
+	var explorerErr error
+	if capabilityErr := platformengine.RequireCapability(cl.Capabilities(), "shard_inventory"); capabilityErr != nil {
+		explorerErr = capabilityErr
+	} else {
+		explorer, explorerErr = cl.Explorer(ctx)
+	}
 	explorerAt := time.Now().UTC()
 	collectionIssues := make([]domain.DiagnosticCollectionIssue, 0, 4)
 	if indicesErr != nil {
@@ -108,39 +129,43 @@ func (s *Service) RunDiagnostics(ctx context.Context, id int64) (domain.Diagnost
 		index int
 		data  map[string]any
 		err   error
-		shard clusterclient.Shard
+		shard platformengine.Shard
 	}
 	results := make(chan explainResult, 20)
 	semaphore := make(chan struct{}, 4)
 	var explainWG sync.WaitGroup
 	explainCount := 0
-	for i, shard := range explorer.Shards {
-		if !strings.EqualFold(shard.State, "UNASSIGNED") || explainCount >= 20 {
-			continue
+	if capabilityErr := platformengine.RequireCapability(cl.Capabilities(), "allocation_explain"); capabilityErr != nil {
+		collectionIssues = append(collectionIssues, domain.DiagnosticCollectionIssue{Source: "_cluster/allocation/explain", Message: capabilityErr.Error(), ObservedAt: time.Now().UTC()})
+	} else {
+		for i, shard := range explorer.Shards {
+			if !strings.EqualFold(shard.State, "UNASSIGNED") || explainCount >= 20 {
+				continue
+			}
+			explainCount++
+			explainWG.Add(1)
+			go func(index int, item platformengine.Shard) {
+				defer explainWG.Done()
+				select {
+				case semaphore <- struct{}{}:
+				case <-ctx.Done():
+					results <- explainResult{index: index, err: ctx.Err(), shard: item}
+					return
+				}
+				defer func() { <-semaphore }()
+				number := 0
+				_, _ = fmt.Sscanf(item.Shard, "%d", &number)
+				explain, explainErr := cl.AllocationExplain(ctx, item.Index, number, strings.EqualFold(item.Primary, "p"))
+				if explainErr != nil {
+					results <- explainResult{index: index, err: explainErr, shard: item}
+					return
+				}
+				raw, _ := json.Marshal(explain)
+				var values map[string]any
+				_ = json.Unmarshal(raw, &values)
+				results <- explainResult{index: index, data: values, shard: item}
+			}(i, shard)
 		}
-		explainCount++
-		explainWG.Add(1)
-		go func(index int, item clusterclient.Shard) {
-			defer explainWG.Done()
-			select {
-			case semaphore <- struct{}{}:
-			case <-ctx.Done():
-				results <- explainResult{index: index, err: ctx.Err(), shard: item}
-				return
-			}
-			defer func() { <-semaphore }()
-			number := 0
-			_, _ = fmt.Sscanf(item.Shard, "%d", &number)
-			explain, explainErr := cl.AllocationExplain(ctx, item.Index, number, strings.EqualFold(item.Primary, "p"))
-			if explainErr != nil {
-				results <- explainResult{index: index, err: explainErr, shard: item}
-				return
-			}
-			raw, _ := json.Marshal(explain)
-			var values map[string]any
-			_ = json.Unmarshal(raw, &values)
-			results <- explainResult{index: index, data: values, shard: item}
-		}(i, shard)
 	}
 	explainWG.Wait()
 	close(results)

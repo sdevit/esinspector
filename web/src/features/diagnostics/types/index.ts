@@ -11,7 +11,8 @@ export type DiagnosticRuleSetting = { enabled: boolean; thresholds?: Record<stri
 export type DiagnosticRuleConfig = { cluster_id: number; rules: Record<string, DiagnosticRuleSetting>; updated_at?: string };
 
 export type DiagnosticThresholdDefinition = { key: string; label: string; default: number; minimum: number; maximum: number; step: number; unit?: string };
-export type DiagnosticRuleDefinition = { code: string; category: string; title: string; description: string; thresholds: DiagnosticThresholdDefinition[] };
+export type DiagnosticMessageParamDefinition = { name: string; type: 'string' | 'integer' | 'number' | 'boolean'; required: boolean };
+export type DiagnosticRuleDefinition = { code: string; schema_version: number; category: string; title: string; description: string; params: DiagnosticMessageParamDefinition[]; thresholds: DiagnosticThresholdDefinition[] };
 
 export type DiagnosticMetricChange = { metric: string; before: number; after: number; delta: number; delta_percent: number; samples_before: number; samples_after: number; status: string };
 export type DiagnosticITSMetric = { metric: string; pre_slope_per_minute: number; post_slope_per_minute: number; level_change: number; control_level_change: number; difference_in_differences: number; pre_samples: number; post_samples: number; control_pre_samples: number; control_post_samples: number; status: string };

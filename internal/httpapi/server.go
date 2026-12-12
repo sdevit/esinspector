@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/sdevit/esinspector/internal/domain"
+	_ "github.com/sdevit/esinspector/internal/engines/compat"
 )
 
 type Server struct {

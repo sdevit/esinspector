@@ -48,7 +48,7 @@ make build
 
 The default executable is `inspector`; the default listener is `127.0.0.1:8080` and the existing default database remains `~/.esinspector/data.db` (database file permissions are restricted to the current user). Cluster credentials are stored in SQLite and are **not encrypted at rest**; protect the database and its backups. Binding to localhost is intentional: the UI has no login, so do not expose it to an untrusted network. To listen on another interface, set `INSPECTOR_LISTEN` (legacy `ESINSPECTOR_LISTEN` remains supported) or pass `-listen` and protect access at the network layer.
 
-See [Platform and Search Engine Adapters](docs/architecture/platform-and-engines.md) for engine identification, compatibility boundaries and the planned adapter ports.
+See [Platform and Search Engine Adapters](docs/architecture/platform-and-engines.md) for engine identification, compatibility boundaries and the planned adapter ports. See the [Search Engine Compatibility Matrix](docs/architecture/engine-compatibility-matrix.md) for the live contract test and current verification status.
 
 ## Stack
 

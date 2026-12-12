@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/sdevit/esinspector/internal/domain"
-	clusterclient "github.com/sdevit/esinspector/internal/engines/compat"
+	platformengine "github.com/sdevit/esinspector/internal/platform/engine"
 	"github.com/sdevit/esinspector/internal/repository"
 )
 
@@ -26,8 +26,11 @@ func (s *Service) CollectCluster(ctx context.Context, cluster domain.Cluster) er
 	if s.samples == nil {
 		return fmt.Errorf("performance sample storage is unavailable")
 	}
-	client, err := clusterclient.New(cluster)
+	client, err := platformengine.NewEngineAdapter(cluster)
 	if err != nil {
+		return err
+	}
+	if err := platformengine.RequireCapability(client.Capabilities(), "performance_samples"); err != nil {
 		return err
 	}
 	observed := time.Now().UTC()

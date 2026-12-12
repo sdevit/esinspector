@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"github.com/sdevit/esinspector/internal/domain"
-	clusterclient "github.com/sdevit/esinspector/internal/engines/compat"
+	platformengine "github.com/sdevit/esinspector/internal/platform/engine"
 	"github.com/sdevit/esinspector/internal/repository"
 )
 
 type explorerCacheEntry struct {
-	value     clusterclient.Explorer
+	value     platformengine.Explorer
 	expiresAt time.Time
 }
 
@@ -44,7 +44,7 @@ func (s *Service) Delete(id int64) error {
 	return nil
 }
 func (s *Service) Test(c domain.Cluster) (map[string]any, error) {
-	cl, err := clusterclient.New(c)
+	cl, err := platformengine.NewEngineAdapter(c)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +56,7 @@ func (s *Service) Create(c domain.Cluster) (domain.Cluster, error) {
 	if strings.TrimSpace(c.Name) == "" {
 		return c, errors.New("name is required")
 	}
-	if _, err := clusterclient.New(c); err != nil {
+	if _, err := platformengine.NewEngineAdapter(c); err != nil {
 		return c, err
 	}
 	meta, err := s.Test(c)
@@ -68,31 +68,40 @@ func (s *Service) Create(c domain.Cluster) (domain.Cluster, error) {
 	c.Engine, _ = meta["engine"].(string)
 	return s.clusters.SaveCluster(c)
 }
-func (s *Service) Client(id int64) (*clusterclient.Client, error) {
+func (s *Service) Client(id int64) (platformengine.EngineAdapter, error) {
 	c, err := s.clusters.GetCluster(id)
 	if err != nil {
 		return nil, err
 	}
-	return clusterclient.New(c)
+	return platformengine.NewEngineAdapter(c)
 }
-func (s *Service) Overview(ctx context.Context, id int64) (clusterclient.Overview, error) {
+func (s *Service) Overview(ctx context.Context, id int64) (platformengine.Overview, error) {
 	cl, err := s.Client(id)
 	if err != nil {
-		return clusterclient.Overview{}, err
+		return platformengine.Overview{}, err
+	}
+	if err := platformengine.RequireCapability(cl.Capabilities(), "cluster_health"); err != nil {
+		return platformengine.Overview{}, err
 	}
 	return cl.Overview(ctx)
 }
-func (s *Service) Indices(ctx context.Context, id int64) ([]clusterclient.Index, error) {
+func (s *Service) Indices(ctx context.Context, id int64) ([]platformengine.Index, error) {
 	cl, err := s.Client(id)
 	if err != nil {
 		return nil, err
 	}
+	if err := platformengine.RequireCapability(cl.Capabilities(), "index_inventory"); err != nil {
+		return nil, err
+	}
 	return cl.Indices(ctx)
 }
-func (s *Service) IndexDetail(ctx context.Context, id int64, name string) (clusterclient.IndexDetail, error) {
+func (s *Service) IndexDetail(ctx context.Context, id int64, name string) (platformengine.IndexDetail, error) {
 	cl, err := s.Client(id)
 	if err != nil {
-		return clusterclient.IndexDetail{}, err
+		return platformengine.IndexDetail{}, err
+	}
+	if err := platformengine.RequireCapability(cl.Capabilities(), "index_details"); err != nil {
+		return platformengine.IndexDetail{}, err
 	}
 	return cl.IndexDetail(ctx, name)
 }
@@ -103,14 +112,14 @@ type NodeShardCount struct {
 }
 
 type ExplorerSummary struct {
-	Nodes              []clusterclient.Node     `json:"nodes"`
-	Recoveries         []clusterclient.Recovery `json:"recoveries"`
-	ClusterSettings    map[string]any           `json:"cluster_settings"`
-	ShardCount         int                      `json:"shard_count"`
-	UnassignedShards   int                      `json:"unassigned_shards"`
-	RelocatingShards   int                      `json:"relocating_shards"`
-	InitializingShards int                      `json:"initializing_shards"`
-	ShardDistribution  []NodeShardCount         `json:"shard_distribution"`
+	Nodes              []platformengine.Node     `json:"nodes"`
+	Recoveries         []platformengine.Recovery `json:"recoveries"`
+	ClusterSettings    map[string]any            `json:"cluster_settings"`
+	ShardCount         int                       `json:"shard_count"`
+	UnassignedShards   int                       `json:"unassigned_shards"`
+	RelocatingShards   int                       `json:"relocating_shards"`
+	InitializingShards int                       `json:"initializing_shards"`
+	ShardDistribution  []NodeShardCount          `json:"shard_distribution"`
 }
 
 type ExplorerShardQuery struct {
@@ -123,13 +132,13 @@ type ExplorerShardQuery struct {
 }
 
 type ExplorerShardPage struct {
-	Items    []clusterclient.Shard `json:"items"`
-	Total    int                   `json:"total"`
-	Page     int                   `json:"page"`
-	PageSize int                   `json:"page_size"`
+	Items    []platformengine.Shard `json:"items"`
+	Total    int                    `json:"total"`
+	Page     int                    `json:"page"`
+	PageSize int                    `json:"page_size"`
 }
 
-func (s *Service) explorerSnapshot(ctx context.Context, id int64, refresh bool) (clusterclient.Explorer, error) {
+func (s *Service) explorerSnapshot(ctx context.Context, id int64, refresh bool) (platformengine.Explorer, error) {
 	now := time.Now()
 	s.explorerMu.Lock()
 	if !refresh {
@@ -157,11 +166,14 @@ func (s *Service) explorerSnapshot(ctx context.Context, id int64, refresh bool) 
 	}
 	client, err := s.Client(id)
 	if err != nil {
-		return clusterclient.Explorer{}, err
+		return platformengine.Explorer{}, err
+	}
+	if err := platformengine.RequireCapability(client.Capabilities(), "shard_inventory"); err != nil {
+		return platformengine.Explorer{}, err
 	}
 	value, err := client.Explorer(ctx)
 	if err != nil {
-		return clusterclient.Explorer{}, err
+		return platformengine.Explorer{}, err
 	}
 	s.explorerMu.Lock()
 	s.explorerCache[id] = explorerCacheEntry{value: value, expiresAt: time.Now().Add(explorerSnapshotTTL)}
@@ -169,7 +181,7 @@ func (s *Service) explorerSnapshot(ctx context.Context, id int64, refresh bool) 
 	return value, nil
 }
 
-func (s *Service) Explorer(ctx context.Context, id int64) (clusterclient.Explorer, error) {
+func (s *Service) Explorer(ctx context.Context, id int64) (platformengine.Explorer, error) {
 	return s.explorerSnapshot(ctx, id, false)
 }
 
@@ -214,7 +226,7 @@ func (s *Service) ExplorerShards(ctx context.Context, id int64, query ExplorerSh
 	return paginateExplorerShards(snapshot.Shards, query), nil
 }
 
-func paginateExplorerShards(shards []clusterclient.Shard, query ExplorerShardQuery) ExplorerShardPage {
+func paginateExplorerShards(shards []platformengine.Shard, query ExplorerShardQuery) ExplorerShardPage {
 	page := query.Page
 	if page < 1 {
 		page = 1
@@ -228,7 +240,7 @@ func paginateExplorerShards(shards []clusterclient.Shard, query ExplorerShardQue
 	}
 	state := strings.ToUpper(strings.TrimSpace(query.State))
 	needle := strings.ToLower(strings.TrimSpace(query.Query))
-	filtered := make([]clusterclient.Shard, 0, len(shards))
+	filtered := make([]platformengine.Shard, 0, len(shards))
 	for _, shard := range shards {
 		if state != "" && state != "ALL" && strings.ToUpper(shard.State) != state {
 			continue
@@ -247,7 +259,7 @@ func paginateExplorerShards(shards []clusterclient.Shard, query ExplorerShardQue
 		sortKey = "index"
 	}
 	descending := strings.EqualFold(query.Order, "desc")
-	value := func(shard clusterclient.Shard) string {
+	value := func(shard platformengine.Shard) string {
 		switch sortKey {
 		case "shard":
 			return shard.Shard
@@ -295,12 +307,15 @@ func paginateExplorerShards(shards []clusterclient.Shard, query ExplorerShardQue
 	if end > total {
 		end = total
 	}
-	items := append([]clusterclient.Shard(nil), filtered[start:end]...)
+	items := append([]platformengine.Shard(nil), filtered[start:end]...)
 	return ExplorerShardPage{Items: items, Total: total, Page: page, PageSize: pageSize}
 }
-func (s *Service) Nodes(ctx context.Context, id int64) ([]clusterclient.Node, error) {
+func (s *Service) Nodes(ctx context.Context, id int64) ([]platformengine.Node, error) {
 	cl, err := s.Client(id)
 	if err != nil {
+		return nil, err
+	}
+	if err := platformengine.RequireCapability(cl.Capabilities(), "node_metrics"); err != nil {
 		return nil, err
 	}
 	return cl.Nodes(ctx)

@@ -1,6 +1,8 @@
 package diagnostics
 
 import (
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -20,40 +22,56 @@ type ThresholdDefinition struct {
 	Unit    string  `json:"unit,omitempty"`
 }
 
-type RuleDefinition struct {
-	Code        string                `json:"code"`
-	Category    string                `json:"category"`
-	Title       string                `json:"title"`
-	Description string                `json:"description"`
-	Thresholds  []ThresholdDefinition `json:"thresholds"`
+type MessageParamDefinition struct {
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+	Required bool   `json:"required"`
 }
 
-var ruleDefinitions = []RuleDefinition{
-	{Code: "CLUSTER_HEALTH_RED", Category: "availability", Title: "Cluster RED health", Description: "Detect unavailable primary shards and RED cluster health."},
-	{Code: "CLUSTER_HEALTH_YELLOW", Category: "availability", Title: "Cluster YELLOW health", Description: "Detect replica allocation problems and YELLOW cluster health."},
-	{Code: "SHARDS_UNASSIGNED", Category: "availability", Title: "Unassigned shards", Description: "Detect unassigned primary and replica shards."},
-	{Code: "JVM_HEAP_PRESSURE", Category: "performance", Title: "JVM heap pressure", Description: "Warn and alert on highest node heap usage.", Thresholds: []ThresholdDefinition{
-		{Key: "warning_percent", Label: "Warning %", Default: 80, Minimum: 1, Maximum: 99, Step: 1, Unit: "%"},
-		{Key: "critical_percent", Label: "Critical %", Default: 90, Minimum: 1, Maximum: 100, Step: 1, Unit: "%"},
-	}},
-	{Code: "THREAD_POOL_REJECTIONS", Category: "performance", Title: "Thread-pool rejections", Description: "Detect cumulative thread-pool task rejections."},
-	{Code: "SHARD_PLACEMENT_SKEW", Category: "shards", Title: "Shard placement skew", Description: "Detect uneven shard distribution across data nodes."},
-	{Code: "INDEX_WITHOUT_REPLICAS", Category: "index", Title: "Indices without replicas", Description: "Detect open indices with no replica copies."},
-	{Code: "INSPECTION_HISTORY_CONTEXT", Category: "diagnostics", Title: "Inspection history context", Description: "Include previous inspection context in diagnostic findings."},
-	{Code: "INDEX_DELETED_DOCS_HIGH", Category: "index", Title: "Deleted documents", Description: "Detect large deleted-document counts and ratios.", Thresholds: []ThresholdDefinition{
-		{Key: "minimum_deleted_docs", Label: "Minimum deleted docs", Default: 100000, Minimum: 1, Maximum: 1e12, Step: 1000},
-		{Key: "ratio", Label: "Ratio (0–1)", Default: 0.2, Minimum: 0.001, Maximum: 1, Step: 0.01},
-	}},
-	{Code: "INDEX_PRIMARY_SHARD_LARGE", Category: "index", Title: "Large primary shards", Description: "Flag indices whose average primary shard exceeds this size.", Thresholds: []ThresholdDefinition{
-		{Key: "warning_bytes", Label: "Warning threshold (bytes)", Default: 50 << 30, Minimum: 1, Maximum: 1 << 50, Step: 1 << 30, Unit: "bytes"},
-	}},
-	{Code: "INDEX_PRIMARY_SHARD_SMALL", Category: "index", Title: "Small primary shards", Description: "Detect indices with many documents spread across small shards."},
-	{Code: "PERFORMANCE_NODE_CPU_HIGH", Category: "performance", Title: "Node CPU critical", Description: "Detect nodes with sustained high CPU utilization."},
-	{Code: "PERFORMANCE_NODE_CPU_ELEVATED", Category: "performance", Title: "Node CPU elevated", Description: "Detect nodes with elevated CPU utilization."},
-	{Code: "PERFORMANCE_JVM_HEAP_HIGH", Category: "performance", Title: "Performance JVM heap pressure", Description: "Detect high heap usage using sampled telemetry."},
-	{Code: "PERFORMANCE_THREAD_POOL_CONGESTION", Category: "performance", Title: "Thread-pool congestion", Description: "Detect queued work and rejected-task rate from sample deltas."},
-	{Code: "PERFORMANCE_GC_PRESSURE", Category: "performance", Title: "GC pressure", Description: "Detect elevated GC time over the recent sample window."},
+type RuleDefinition struct {
+	Code          string                   `json:"code"`
+	SchemaVersion int                      `json:"schema_version"`
+	Category      string                   `json:"category"`
+	Title         string                   `json:"title"`
+	Description   string                   `json:"description"`
+	Params        []MessageParamDefinition `json:"params"`
+	Thresholds    []ThresholdDefinition    `json:"thresholds"`
 }
+
+type ruleManifest struct {
+	SchemaVersion int              `json:"schema_version"`
+	Rules         []RuleDefinition `json:"rules"`
+}
+
+//go:embed rules.json
+var ruleManifestJSON []byte
+
+func loadRuleManifest() ruleManifest {
+	var manifest ruleManifest
+	if err := json.Unmarshal(ruleManifestJSON, &manifest); err != nil {
+		panic("invalid embedded diagnostic rule manifest: " + err.Error())
+	}
+	if manifest.SchemaVersion != 1 {
+		panic(fmt.Sprintf("unsupported diagnostic rule manifest schema version %d", manifest.SchemaVersion))
+	}
+	seenRules := make(map[string]bool, len(manifest.Rules))
+	for _, rule := range manifest.Rules {
+		if rule.Code == "" || rule.SchemaVersion != manifest.SchemaVersion || seenRules[rule.Code] {
+			panic(fmt.Sprintf("invalid or duplicate diagnostic rule %q", rule.Code))
+		}
+		seenRules[rule.Code] = true
+		seenParams := make(map[string]bool, len(rule.Params))
+		for _, param := range rule.Params {
+			if param.Name == "" || seenParams[param.Name] || (param.Type != "string" && param.Type != "integer" && param.Type != "number" && param.Type != "boolean") {
+				panic(fmt.Sprintf("invalid parameter schema for diagnostic rule %s", rule.Code))
+			}
+			seenParams[param.Name] = true
+		}
+	}
+	return manifest
+}
+
+var ruleDefinitions = loadRuleManifest().Rules
 
 // RuleCatalog returns stable, UI-ready metadata without exposing mutable
 // package state. Definitions are sorted by category and code for consistency.
@@ -62,6 +80,7 @@ func RuleCatalog() []RuleDefinition {
 	for i, definition := range ruleDefinitions {
 		out[i] = definition
 		out[i].Thresholds = append([]ThresholdDefinition(nil), definition.Thresholds...)
+		out[i].Params = append([]MessageParamDefinition(nil), definition.Params...)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Category != out[j].Category {
@@ -111,4 +130,78 @@ func ValidateRuleConfig(config domain.DiagnosticRuleConfig) error {
 		}
 	}
 	return nil
+}
+
+// ValidateMessageParams enforces the parameter contract shared with the UI catalogs.
+func ValidateMessageParams(code string, values map[string]any) error {
+	for _, rule := range ruleDefinitions {
+		if rule.Code != code {
+			continue
+		}
+		allowed := make(map[string]MessageParamDefinition, len(rule.Params))
+		for _, param := range rule.Params {
+			allowed[param.Name] = param
+		}
+		for name := range values {
+			if _, ok := allowed[name]; !ok {
+				return fmt.Errorf("unknown parameter %s for diagnostic rule %s", name, code)
+			}
+		}
+		for _, param := range rule.Params {
+			value, ok := values[param.Name]
+			if !ok {
+				if param.Required {
+					return fmt.Errorf("missing required parameter %s for diagnostic rule %s", param.Name, code)
+				}
+				continue
+			}
+			switch param.Type {
+			case "string":
+				if _, ok := value.(string); !ok {
+					return fmt.Errorf("parameter %s for %s must be a string", param.Name, code)
+				}
+			case "integer":
+				switch n := value.(type) {
+				case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+					_ = n
+				case float64:
+					if math.Trunc(n) != n {
+						return fmt.Errorf("parameter %s for %s must be an integer", param.Name, code)
+					}
+				default:
+					return fmt.Errorf("parameter %s for %s must be an integer", param.Name, code)
+				}
+			case "number":
+				switch value.(type) {
+				case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64:
+				default:
+					return fmt.Errorf("parameter %s for %s must be numeric", param.Name, code)
+				}
+			case "boolean":
+				if _, ok := value.(bool); !ok {
+					return fmt.Errorf("parameter %s for %s must be boolean", param.Name, code)
+				}
+			default:
+				return fmt.Errorf("unsupported parameter type %q in rule %s", param.Type, code)
+			}
+		}
+		return nil
+	}
+	return fmt.Errorf("unknown diagnostic rule %q", code)
+}
+
+func declaredMessageParams(code string, values map[string]any) map[string]any {
+	for _, rule := range ruleDefinitions {
+		if rule.Code != code {
+			continue
+		}
+		out := make(map[string]any, len(rule.Params))
+		for _, param := range rule.Params {
+			if value, ok := values[param.Name]; ok {
+				out[param.Name] = value
+			}
+		}
+		return out
+	}
+	return map[string]any{}
 }

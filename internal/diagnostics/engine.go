@@ -208,6 +208,7 @@ func finding(code, category string, severity domain.DiagnosticSeverity, title, s
 		}
 
 	}
+	params = declaredMessageParams(code, params)
 	return domain.DiagnosticFinding{ID: id, Code: code, MessageCode: code, MessageParams: params, Category: category, Severity: severity, Title: title, Summary: summary, RootCause: cause, Recommendation: recommendation, Confidence: confidence, Evidence: evidence}
 }
 

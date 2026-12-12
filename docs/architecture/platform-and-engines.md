@@ -34,3 +34,13 @@ This override matters for Easysearch: its Elasticsearch API compatibility mode c
 The application currently consumes this adapter directly in several use cases. The next architectural step is to define narrow ports for cluster overview, index inventory, shard inventory, node telemetry, allocation explanation and DevTools execution, then provide adapter implementations behind those ports. Product-specific capabilities should be advertised explicitly; unsupported operations should return a typed unsupported-capability result rather than silently failing or fabricating data.
 
 No live Elasticsearch/OpenSearch/Easysearch integration matrix is claimed by the unit tests. Before declaring a distribution/version supported, run the same contract suite against real instances and record endpoint coverage, permissions, response differences and unsupported features.
+
+## Versioned adapter contract and capabilities
+
+`internal/platform/engine` owns the `Adapter` interface, normalized transport models, `Capabilities` and the adapter registry. Application services now obtain adapters through `engine.NewAdapter` and consume platform models rather than importing the compatibility client's concrete DTOs. `internal/engines/compat` registers the shared compatibility implementation for known distributions and for legacy clusters whose product identity was not persisted.
+
+Capabilities describe the operations an adapter supports (health, node metrics, index/shard inventory, allocation explain, recovery, settings, performance samples and DevTools). They are explicit metadata; a registered adapter must not advertise a capability unless its implementation can perform it. The current compatibility adapter advertises the common API baseline for all three distributions. This registration is not a live compatibility certification.
+
+## Diagnostic rule manifest
+
+`internal/diagnostics/rules.json` is the single source of truth for diagnostic rule codes, rule schema versions, message parameter names/types/required flags and configurable thresholds. Go embeds and serves this manifest as the diagnostic rule catalog. The frontend catalog checker reads the same file directly and validates locale coverage and summary placeholders; the API test verifies schema version metadata. Adding a rule therefore requires a manifest entry and translations, rather than editing parallel hard-coded lists.

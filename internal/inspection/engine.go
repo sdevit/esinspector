@@ -4,7 +4,7 @@ package inspection
 import (
 	"fmt"
 
-	cluster "github.com/sdevit/esinspector/internal/engines/compat"
+	platformengine "github.com/sdevit/esinspector/internal/platform/engine"
 )
 
 type Finding struct {
@@ -18,8 +18,8 @@ type Finding struct {
 	Evidence       any            `json:"evidence,omitempty"`
 }
 type Snapshot struct {
-	Overview cluster.Overview
-	Indices  []cluster.Index
+	Overview platformengine.Overview
+	Indices  []platformengine.Index
 }
 type Rule interface{ Evaluate(Snapshot) []Finding }
 type Engine struct{ rules []Rule }

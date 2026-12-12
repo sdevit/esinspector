@@ -123,7 +123,7 @@ func TestDiagnosticsHistoryAndRuleConfigRoutes(t *testing.T) {
 	if res := request(http.MethodGet, "/diagnostics/history/1", ""); res.Code != 200 || !strings.Contains(res.Body.String(), `"report"`) {
 		t.Fatalf("history detail: %d %s", res.Code, res.Body.String())
 	}
-	if res := request(http.MethodGet, "/diagnostics/rules/catalog", ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"warning_percent"`) || !strings.Contains(res.Body.String(), `"INDEX_DELETED_DOCS_HIGH"`) {
+	if res := request(http.MethodGet, "/diagnostics/rules/catalog", ""); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"warning_percent"`) || !strings.Contains(res.Body.String(), `"INDEX_DELETED_DOCS_HIGH"`) || !strings.Contains(res.Body.String(), `"schema_version":1`) {
 		t.Fatalf("rule catalog: %d %s", res.Code, res.Body.String())
 	}
 	payload := `{"rules":{"JVM_HEAP_PRESSURE":{"enabled":false,"thresholds":{"warning_percent":75,"critical_percent":88}}}}`
