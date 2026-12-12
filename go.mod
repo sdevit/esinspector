@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/VictoriaMetrics/VictoriaMetrics v1.158.0
-	github.com/gofiber/fiber/v2 v2.52.9
+	github.com/gofiber/fiber/v2 v2.52.16
 	modernc.org/sqlite v1.64.0
 )
 
