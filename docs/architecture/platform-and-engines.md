@@ -1,0 +1,36 @@
+# Platform and Search Engine Adapters
+
+## Goals
+
+Inspector is a multi-distribution search-cluster operations platform. Business modules should consume normalized cluster observations and capabilities instead of assuming that every target is Elasticsearch.
+
+The architecture is split into three responsibilities:
+
+- `internal/platform`: process configuration, outbound HTTP transport/proxy policy, HTTP server lifecycle, and engine identity/capability metadata. These packages must not contain Elasticsearch-specific business rules.
+- `internal/engines`: product adapters. `compat` currently implements the shared Elasticsearch-compatible REST surface used by Elasticsearch, OpenSearch, and Easysearch. Product-specific adapters can be added when an API or response diverges.
+- `internal/application`, `internal/diagnostics`, and `internal/inspection`: use cases and analysis. Diagnostic snapshots remain transport-independent; future application ports should prevent use cases from depending directly on an adapter's concrete DTOs.
+
+## Current platform packages
+
+| Package | Responsibility |
+| --- | --- |
+| `platform/config` | Product-neutral environment configuration with legacy `ESINSPECTOR_*` fallback |
+| `platform/httpclient` | Shared HTTP transport creation, proxy configuration and connection pools |
+| `platform/httpserver` | Fiber runtime, middleware and frontend/API routing |
+| `platform/engine` | Distribution identity, version and explicit engine override |
+
+The default executable is `inspector` (`BINARY ?= inspector`). Existing `ESINSPECTOR_*` environment variables remain accepted to avoid breaking deployments. The default data directory remains `~/.esinspector` so an upgrade does not silently create a second empty database.
+
+## Engine identification
+
+The connection test reads the root endpoint's version metadata. It recognizes explicit `version.distribution` values for Elasticsearch, OpenSearch and Easysearch, and OpenSearch's product marker. Users can explicitly select the engine when automatic detection is ambiguous.
+
+This override matters for Easysearch: its Elasticsearch API compatibility mode can return an Elasticsearch-compatible version identity (for example, 7.10.2) instead of the native Easysearch distribution marker. In that mode select **Easysearch** in the connection form. See the [Easysearch compatibility configuration](https://docs.infinilabs.com/easysearch/v2.5.0/docs/faq/) and [installation guide](https://docs.infinilabs.com/easysearch/v2.5.0/docs/deployment/install-guide/).
+
+## Compatibility boundary and limitations
+
+`internal/engines/compat` owns the shared REST client and transport DTOs. Current collection uses common endpoints such as `/_cluster/health`, `/_cluster/stats`, `/_nodes/stats`, and `_cat` APIs. This is a compatibility baseline, not a claim that every endpoint, permission, field or version behaves identically across all distributions.
+
+The application currently consumes this adapter directly in several use cases. The next architectural step is to define narrow ports for cluster overview, index inventory, shard inventory, node telemetry, allocation explanation and DevTools execution, then provide adapter implementations behind those ports. Product-specific capabilities should be advertised explicitly; unsupported operations should return a typed unsupported-capability result rather than silently failing or fabricating data.
+
+No live Elasticsearch/OpenSearch/Easysearch integration matrix is claimed by the unit tests. Before declaring a distribution/version supported, run the same contract suite against real instances and record endpoint coverage, permissions, response differences and unsupported features.

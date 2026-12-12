@@ -80,5 +80,11 @@
   "Workspace navigation": "工作区导航",
   "workspace": "工作区",
   "unassigned": "未分配",
-  "{{count}} unassigned": "{{count}} 个未分配"
+  "{{count}} unassigned": "{{count}} 个未分配",
+  "Search engine": "搜索引擎",
+  "Auto detect": "自动识别",
+  "Connect to an Elasticsearch, OpenSearch, or Easysearch cluster. Credentials are stored locally in your SQLite database.": "连接 Elasticsearch、OpenSearch 或 Easysearch 集群。凭据保存在本地 SQLite 数据库中。",
+  "Elasticsearch": "Elasticsearch",
+  "OpenSearch": "OpenSearch",
+  "Easysearch": "Easysearch"
 }

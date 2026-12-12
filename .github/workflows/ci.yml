@@ -77,4 +77,4 @@ jobs:
       - name: Vet backend
         run: go vet ./internal/...
       - name: Build single binary
-        run: go build -trimpath -ldflags '-s -w' -o esinspector .
+        run: go build -trimpath -ldflags '-s -w' -o inspector .

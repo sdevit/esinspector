@@ -16,6 +16,7 @@ type Cluster struct {
 	InsecureSkipVerify bool      `json:"insecure_skip_verify"`
 	Version            string    `json:"version,omitempty"`
 	Distribution       string    `json:"distribution,omitempty"`
+	Engine             string    `json:"engine,omitempty"`
 	CreatedAt          time.Time `json:"created_at"`
 }
 type DevtoolsEntry struct {

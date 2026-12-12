@@ -11,9 +11,9 @@ import (
 	"time"
 
 	performanceapp "github.com/sdevit/esinspector/internal/application/performance"
-	clusterclient "github.com/sdevit/esinspector/internal/cluster"
 	"github.com/sdevit/esinspector/internal/diagnostics"
 	"github.com/sdevit/esinspector/internal/domain"
+	clusterclient "github.com/sdevit/esinspector/internal/engines/compat"
 	legacyinspection "github.com/sdevit/esinspector/internal/inspection"
 	"github.com/sdevit/esinspector/internal/repository"
 )

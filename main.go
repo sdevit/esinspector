@@ -10,20 +10,21 @@ import (
 	"syscall"
 	"time"
 
-	clusterclient "github.com/sdevit/esinspector/internal/cluster"
 	"github.com/sdevit/esinspector/internal/httpapi"
 	"github.com/sdevit/esinspector/internal/infrastructure/metrics/embedded"
 	"github.com/sdevit/esinspector/internal/infrastructure/persistence/sqlite"
+	"github.com/sdevit/esinspector/internal/platform/config"
+	platformhttp "github.com/sdevit/esinspector/internal/platform/httpclient"
 	"github.com/sdevit/esinspector/internal/platform/httpserver"
 )
 
 var version = "dev"
 
 func main() {
-	addr := flag.String("listen", env("ESINSPECTOR_LISTEN", "127.0.0.1:8080"), "HTTP listen address (default is localhost for safety)")
-	dbPath := flag.String("db", env("ESINSPECTOR_DB", defaultDB()), "SQLite database path")
-	metricsPath := flag.String("metrics-dir", env("ESINSPECTOR_METRICS_DIR", ""), "embedded performance metrics directory (default: alongside SQLite database)")
-	metricsRetention := flag.String("metrics-retention", env("ESINSPECTOR_METRICS_RETENTION", "60m"), "performance history retention (5m to 60m)")
+	addr := flag.String("listen", config.Env("INSPECTOR_LISTEN", "ESINSPECTOR_LISTEN", "127.0.0.1:8080"), "HTTP listen address (default is localhost for safety)")
+	dbPath := flag.String("db", config.Env("INSPECTOR_DB", "ESINSPECTOR_DB", defaultDB()), "SQLite database path")
+	metricsPath := flag.String("metrics-dir", config.Env("INSPECTOR_METRICS_DIR", "ESINSPECTOR_METRICS_DIR", ""), "embedded performance metrics directory (default: alongside SQLite database)")
+	metricsRetention := flag.String("metrics-retention", config.Env("INSPECTOR_METRICS_RETENTION", "ESINSPECTOR_METRICS_RETENTION", "60m"), "performance history retention (5m to 60m)")
 	flag.Parse()
 	st, err := sqlite.Open(*dbPath)
 	if err != nil {
@@ -34,7 +35,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("load application settings: %v", err)
 	}
-	if err := clusterclient.SetGlobalProxy(proxyURL); err != nil {
+	if err := platformhttp.SetGlobalProxy(proxyURL); err != nil {
 		log.Fatalf("load global proxy: %v", err)
 	}
 	if *metricsPath == "" {
@@ -64,7 +65,7 @@ func main() {
 	app := httpserver.New(api.Handler(), staticHandler())
 	listenErr := make(chan error, 1)
 	go func() {
-		log.Printf("ESInspector %s listening on http://%s (database: %s, performance metrics: %s, retention: %s)", version, *addr, *dbPath, *metricsPath, metricsStore.PerformanceRetention())
+		log.Printf("Inspector %s listening on http://%s (database: %s, performance metrics: %s, retention: %s)", version, *addr, *dbPath, *metricsPath, metricsStore.PerformanceRetention())
 		listenErr <- app.Listen(*addr)
 	}()
 	ch := make(chan os.Signal, 1)
@@ -82,12 +83,6 @@ func main() {
 	if err := app.Shutdown(); err != nil {
 		log.Printf("HTTP server shutdown: %v", err)
 	}
-}
-func env(k, d string) string {
-	if v := os.Getenv(k); v != "" {
-		return v
-	}
-	return d
 }
 func defaultDB() string {
 	home, e := os.UserHomeDir()

@@ -1,6 +1,6 @@
 # ESInspector
 
-ESInspector is a local-first inspection and operations console for Elasticsearch, OpenSearch and Easysearch.
+Inspector is a local-first inspection and operations console for Elasticsearch, OpenSearch and Easysearch.
 
 ## Features
 
@@ -43,10 +43,12 @@ Requirements: Go 1.27.5, Node.js 22, Corepack and pnpm 10.32.1 (pinned in `web/p
 make web
 make test
 make build
-./esinspector
+./inspector
 ```
 
-The default listener is `127.0.0.1:8080` and the default database is `~/.esinspector/data.db` (database file permissions are restricted to the current user). Cluster credentials are stored in SQLite and are **not encrypted at rest**; protect the database and its backups. Binding to localhost is intentional: the UI has no login, so do not expose it to an untrusted network. To listen on another interface, set `ESINSPECTOR_LISTEN` or pass `-listen` and protect access at the network layer.
+The default executable is `inspector`; the default listener is `127.0.0.1:8080` and the existing default database remains `~/.esinspector/data.db` (database file permissions are restricted to the current user). Cluster credentials are stored in SQLite and are **not encrypted at rest**; protect the database and its backups. Binding to localhost is intentional: the UI has no login, so do not expose it to an untrusted network. To listen on another interface, set `INSPECTOR_LISTEN` (legacy `ESINSPECTOR_LISTEN` remains supported) or pass `-listen` and protect access at the network layer.
+
+See [Platform and Search Engine Adapters](docs/architecture/platform-and-engines.md) for engine identification, compatibility boundaries and the planned adapter ports.
 
 ## Stack
 
@@ -67,14 +69,18 @@ The repository is organized as a Go backend and an independently buildable front
 │   │   ├── cluster/             # Cluster lifecycle and explorer use cases
 │   │   ├── inspection/          # Inspection history and diagnostics orchestration
 │   │   └── devtools/            # Guided DevTools and operation-mode use cases
-│   ├── cluster/                 # Elasticsearch-compatible transport client and DTOs
 │   ├── diagnostics/             # Independent diagnostic rules and evidence correlation engine
 │   ├── domain/                  # Persistence- and transport-independent domain models
 │   ├── httpapi/                 # HTTP routes, request/response contracts
 │   ├── infrastructure/
 │   │   └── persistence/sqlite/  # SQLite adapter and schema initialization
 │   ├── inspection/              # Legacy baseline inspection rules
-│   ├── platform/httpserver/     # Fiber application and middleware
+│   ├── engines/compat/          # Shared Elasticsearch-compatible REST adapter
+│   ├── platform/
+│   │   ├── config/              # Product-neutral process configuration
+│   │   ├── engine/              # Search distribution identity and metadata
+│   │   ├── httpclient/          # Shared outbound transport and proxy policy
+│   │   └── httpserver/          # Fiber application and middleware
 │   └── repository/              # Persistence ports consumed by application services
 ├── web/
 │   ├── src/
@@ -90,4 +96,4 @@ The repository is organized as a Go backend and an independently buildable front
 
 The frontend is built from `web/` (`make web`, `make dev`, `make test-web`). Its generated `web/.public` directory is embedded by Go, preserving the single-binary deployment model. Frontend server state is managed by TanStack Query (query caching, refetching and invalidation); persisted browser preferences and the in-memory GC analysis session use small `useSyncExternalStore` stores; transient form, editor and panel state stays local to each feature. UI copy is translated through paired `zh-CN`/`en-US` catalogs; feature catalogs are loaded with their lazy feature chunks to protect the initial JavaScript budget. Diagnostic, inspection and performance findings expose stable `message_code` plus structured `message_params`; the frontend resolves locale-specific templates by semantic code and retains legacy English text fields for API/history compatibility. The HTTP runtime is Fiber v2 with recovery, request ID, access logging and compression middleware. Existing API handlers are adapted at the transport boundary during the migration, keeping API semantics stable while allowing route handlers and domain services to be migrated incrementally.
 
-Backend dependencies point inward: domain models and repository ports do not depend on SQLite or HTTP. Application use cases are split by business capability; `infrastructure/persistence/sqlite` is the concrete repository adapter, `cluster` owns Elasticsearch-compatible API access, and `diagnostics` evaluates immutable snapshots without knowing how telemetry was collected. `GET /api/clusters/{id}/diagnostics` assembles timestamped observations and prior inspection evidence into a diagnostic report. Feature UI code belongs under `web/src/features/<feature>` rather than growing the application page into a monolith.
+Backend dependencies point inward: domain models and repository ports do not depend on SQLite or HTTP. Application use cases are split by business capability; `infrastructure/persistence/sqlite` is the concrete repository adapter, `engines/compat` owns shared Elasticsearch-compatible API access; `platform` owns cross-cutting runtime services and identifies Elasticsearch, OpenSearch and Easysearch without coupling diagnostic rules to a vendor, and `diagnostics` evaluates immutable snapshots without knowing how telemetry was collected. `GET /api/clusters/{id}/diagnostics` assembles timestamped observations and prior inspection evidence into a diagnostic report. Feature UI code belongs under `web/src/features/<feature>` rather than growing the application page into a monolith.

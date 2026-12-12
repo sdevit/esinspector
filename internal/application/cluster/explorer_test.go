@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	clusterclient "github.com/sdevit/esinspector/internal/cluster"
 	"github.com/sdevit/esinspector/internal/domain"
+	clusterclient "github.com/sdevit/esinspector/internal/engines/compat"
 )
 
 type explorerTestRepository struct{ cluster domain.Cluster }

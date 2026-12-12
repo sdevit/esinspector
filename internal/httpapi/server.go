@@ -11,7 +11,7 @@ import (
 	devtoolsapp "github.com/sdevit/esinspector/internal/application/devtools"
 	inspectionapp "github.com/sdevit/esinspector/internal/application/inspection"
 	performanceapp "github.com/sdevit/esinspector/internal/application/performance"
-	clusterclient "github.com/sdevit/esinspector/internal/cluster"
+	platformhttp "github.com/sdevit/esinspector/internal/platform/httpclient"
 	"github.com/sdevit/esinspector/internal/repository"
 	"strings"
 
@@ -480,7 +480,7 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, err)
 			return
 		}
-		if err := clusterclient.SetGlobalProxy(input.ProxyURL); err != nil {
+		if err := platformhttp.SetGlobalProxy(input.ProxyURL); err != nil {
 			fail(w, 400, err)
 			return
 		}

@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	clusterclient "github.com/sdevit/esinspector/internal/cluster"
 	"github.com/sdevit/esinspector/internal/domain"
 	"github.com/sdevit/esinspector/internal/infrastructure/metrics/embedded"
 	"github.com/sdevit/esinspector/internal/infrastructure/persistence/sqlite"
+	platformhttp "github.com/sdevit/esinspector/internal/platform/httpclient"
 )
 
 func TestHealthAndClusterList(t *testing.T) {
@@ -273,7 +273,7 @@ func TestGlobalSettingsProxyPersistenceAndValidation(t *testing.T) {
 	if invalid.Code != http.StatusBadRequest {
 		t.Fatalf("invalid proxy accepted: %d %s", invalid.Code, invalid.Body.String())
 	}
-	if err := clusterclient.SetGlobalProxy(""); err != nil {
+	if err := platformhttp.SetGlobalProxy(""); err != nil {
 		t.Fatal(err)
 	}
 }

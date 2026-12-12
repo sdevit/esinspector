@@ -1,4 +1,4 @@
-package cluster
+package compat
 
 import (
 	"context"
@@ -254,5 +254,55 @@ func TestAllocationExplainPostsShardIdentityAndDecodesDeciders(t *testing.T) {
 	}
 	if got.CanAllocate != "no" || got.CurrentState != "unassigned" || len(got.NodeDecisions) != 1 {
 		t.Fatalf("unexpected allocation explanation: %+v", got)
+	}
+}
+
+func TestTestIdentifiesSupportedSearchDistributions(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		version    map[string]any
+		tagline    string
+		wantEngine string
+		wantName   string
+	}{
+		{"elasticsearch", map[string]any{"number": "8.15.0", "distribution": "elasticsearch"}, "You Know, for Search", "elasticsearch", "Elasticsearch"},
+		{"opensearch", map[string]any{"number": "2.17.0", "distribution": "opensearch"}, "The OpenSearch Project", "opensearch", "OpenSearch"},
+		{"easysearch", map[string]any{"number": "1.0.0", "distribution": "easysearch"}, "You Know, for Search", "easysearch", "Easysearch"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_ = json.NewEncoder(w).Encode(map[string]any{"cluster_name": "test", "version": tt.version, "tagline": tt.tagline})
+			}))
+			defer srv.Close()
+			client, err := New(domain.Cluster{Endpoint: srv.URL})
+			if err != nil {
+				t.Fatal(err)
+			}
+			meta, err := client.Test(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if meta["engine"] != tt.wantEngine || meta["distribution"] != tt.wantName {
+				t.Fatalf("unexpected product metadata: %#v", meta)
+			}
+		})
+	}
+}
+
+func TestTestHonorsExplicitEasysearchCompatibilityOverride(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"cluster_name": "easy", "version": map[string]any{"number": "7.10.2", "build_flavor": "default"}, "tagline": "You Know, for Search"})
+	}))
+	defer srv.Close()
+	client, err := New(domain.Cluster{Endpoint: srv.URL, Engine: "easysearch"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta, err := client.Test(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if meta["engine"] != "easysearch" || meta["distribution"] != "Easysearch" {
+		t.Fatalf("explicit engine override was not respected: %#v", meta)
 	}
 }

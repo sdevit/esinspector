@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sdevit/esinspector/internal/cluster"
 	"github.com/sdevit/esinspector/internal/domain"
+	cluster "github.com/sdevit/esinspector/internal/engines/compat"
 	"github.com/sdevit/esinspector/internal/repository"
 )
 

@@ -132,7 +132,7 @@ export default function Home() {
         <div className="topbar-actions">
           {currentCluster ? <div className="cluster-context">
             <span className="cluster-context-dot" />
-            <div className="cluster-context-copy"><b>{currentCluster.name}</b><span>{currentCluster.distribution || 'Elasticsearch'}{currentCluster.version ? ` · ${currentCluster.version}` : ''}</span></div>
+            <div className="cluster-context-copy"><b>{currentCluster.name}</b><span>{currentCluster.distribution || 'Search engine'}{currentCluster.version ? ` · ${currentCluster.version}` : ''}</span></div>
           </div> : <UiBadge variant="secondary" className="connection-state">{t('NO CLUSTER')}</UiBadge>}
           <ShadcnButton variant="outline" className="topbar-refresh" onClick={() => {refreshClusters(); if(clusterId) {queryClient.invalidateQueries({queryKey:['cluster',clusterId]});}}}><RefreshCw size={15}/>{t('Refresh')}</ShadcnButton>
           <ShadcnButton onClick={() => {setAuthType('none');setWizardOpen(true);}}><Plus size={15}/>{t('Add cluster')}</ShadcnButton>
@@ -184,10 +184,11 @@ export default function Home() {
     <Dialog.Root open={wizardOpen} onOpenChange={open => { if (!testing) setWizardOpen(open); }}>
       <Dialog.Portal><Dialog.Backdrop className="dialog-overlay"/><Dialog.Popup className="cluster-dialog">
         <Dialog.Title className="cluster-dialog-title">{t('Connect a cluster')}</Dialog.Title>
-        <Dialog.Description className="wizard-intro">{t('Connect to an Elasticsearch-compatible cluster. Credentials are stored locally in your SQLite database.')}</Dialog.Description>
+        <Dialog.Description className="wizard-intro">{t('Connect to an Elasticsearch, OpenSearch, or Easysearch cluster. Credentials are stored locally in your SQLite database.')}</Dialog.Description>
         <form onSubmit={submitWizard} className="cluster-connect-form">
           <label>{t('Connection name')}<ShadcnInput name="name" placeholder={t('Production cluster')} required /></label>
-          <label>{t('Endpoint URL')}<ShadcnInput name="endpoint" type="url" placeholder="https://es.example.com:9200" required /></label>
+          <label>{t('Search engine')}<select name="engine" defaultValue="auto"><option value="auto">{t('Auto detect')}</option><option value="elasticsearch">{t('Elasticsearch')}</option><option value="opensearch">{t('OpenSearch')}</option><option value="easysearch">{t('Easysearch')}</option></select></label>
+          <label>{t('Endpoint URL')}<ShadcnInput name="endpoint" type="url" placeholder="https://search.example.com:9200" required /></label>
           <label>{t('Authentication')}<select name="auth_type" value={authType} onChange={event => setAuthType(event.target.value)}><option value="none">{t('No Authorization')}</option><option value="basic">{t('Basic Auth')}</option><option value="api_key">{t('API Key')}</option></select></label>
           {authType === 'basic' && <><label>{t('Username')}<ShadcnInput name="username" autoComplete="off" required /></label><label>{t('Password')}<ShadcnInput name="password" type="password" autoComplete="new-password" required /></label></>}
           {authType === 'api_key' && <label>{t('API Key')}<ShadcnInput name="api_key" type="password" autoComplete="new-password" required /></label>}

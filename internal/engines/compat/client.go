@@ -1,9 +1,8 @@
-package cluster
+package compat
 
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -16,6 +15,8 @@ import (
 	"time"
 
 	"github.com/sdevit/esinspector/internal/domain"
+	platformengine "github.com/sdevit/esinspector/internal/platform/engine"
+	platformhttp "github.com/sdevit/esinspector/internal/platform/httpclient"
 )
 
 type Client struct {
@@ -27,6 +28,7 @@ type Overview struct {
 	Name               string  `json:"name"`
 	Version            string  `json:"version"`
 	Distribution       string  `json:"distribution"`
+	Engine             string  `json:"engine"`
 	Status             string  `json:"status"`
 	Nodes              int     `json:"nodes"`
 	DataNodes          int     `json:"data_nodes"`
@@ -128,12 +130,7 @@ func New(c domain.Cluster) (*Client, error) {
 	if e != nil || u.Scheme == "" || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, fmt.Errorf("endpoint must be an http or https URL")
 	}
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	configureProxy(tr)
-	if c.InsecureSkipVerify {
-		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	}
-	return &Client{Base: u, HTTP: &http.Client{Transport: tr, Timeout: 15 * time.Second}, Cluster: c}, nil
+	return &Client{Base: u, HTTP: platformhttp.New(c.InsecureSkipVerify, 15*time.Second), Cluster: c}, nil
 }
 func (c *Client) request(ctx context.Context, path string, out any) error {
 	u := *c.Base
@@ -256,23 +253,14 @@ func (c *Client) Test(ctx context.Context) (map[string]any, error) {
 	if e := c.request(ctx, "/", &root); e != nil {
 		return nil, e
 	}
-	version, _ := root["version"].(map[string]any)
-	v, _ := version["number"].(string)
-	dist := "Elasticsearch"
-	if b, _ := version["build_flavor"].(string); b == "oss" {
-		dist = "Elasticsearch OSS"
+	descriptor, err := platformengine.Resolve(root, c.Cluster.Engine)
+	if err != nil {
+		return nil, err
 	}
-	if d, _ := version["distribution"].(string); d != "" {
-		dist = strings.ToUpper(d[:1]) + d[1:]
-	}
-	if tagline, _ := root["tagline"].(string); strings.Contains(strings.ToLower(tagline), "opensearch") {
-		dist = "OpenSearch"
-	}
-	if v == "" {
-		v = "unknown"
-	}
+	v := descriptor.Version
+	dist := descriptor.ProductName
 	name, _ := root["cluster_name"].(string)
-	return map[string]any{"version": v, "distribution": dist, "cluster_name": name, "status": "connected"}, nil
+	return map[string]any{"version": v, "distribution": dist, "engine": string(descriptor.Distribution), "cluster_name": name, "status": "connected"}, nil
 }
 func (c *Client) Overview(ctx context.Context) (Overview, error) {
 	var h map[string]any
@@ -292,15 +280,13 @@ func (c *Client) Overview(ctx context.Context) (Overview, error) {
 		return Overview{}, e
 	}
 	o := Overview{Name: str(root, "cluster_name"), Status: str(h, "status"), Nodes: num(h, "number_of_nodes"), DataNodes: num(h, "number_of_data_nodes"), Shards: num(h, "active_shards") + num(h, "relocating_shards") + num(h, "initializing_shards") + num(h, "unassigned_shards"), ActiveShards: num(h, "active_shards"), RelocatingShards: num(h, "relocating_shards"), InitializingShards: num(h, "initializing_shards"), UnassignedShards: num(h, "unassigned_shards")}
-	ver, _ := root["version"].(map[string]any)
-	o.Version = str(ver, "number")
-	o.Distribution = "Elasticsearch"
-	if d := str(ver, "distribution"); d != "" {
-		o.Distribution = strings.ToUpper(d[:1]) + d[1:]
+	descriptor, err := platformengine.Resolve(root, c.Cluster.Engine)
+	if err != nil {
+		return Overview{}, err
 	}
-	if tag := strings.ToLower(str(root, "tagline")); strings.Contains(tag, "opensearch") {
-		o.Distribution = "OpenSearch"
-	}
+	o.Version = descriptor.Version
+	o.Distribution = descriptor.ProductName
+	o.Engine = string(descriptor.Distribution)
 	indices, _ := stats["indices"].(map[string]any)
 	o.Indices = num(indices, "count")
 	docs, _ := indices["docs"].(map[string]any)

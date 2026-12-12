@@ -1,7 +1,7 @@
 import type { PerformanceResponse } from '@/features/performance/types';
 import type { DiagnosticReport, DiagnosticRun, DiagnosticRuleConfig, DiagnosticRuleDefinition, DiagnosticIntervention, DiagnosticRootCauseReview, DiagnosticKnowledgeEntry } from '@/features/diagnostics/types';
-export type Cluster = { id: number; name: string; endpoint: string; auth_type: string; version?: string; distribution?: string; status?: string };
-export type Overview = { name: string; version: string; distribution: string; status: string; nodes: number; data_nodes: number; indices: number; shards: number; active_shards: number; relocating_shards: number; initializing_shards: number; unassigned_shards: number; heap_percent: number; disk_percent: number; docs: number; store_bytes: number };
+export type Cluster = { id: number; name: string; endpoint: string; auth_type: string; engine?: string; version?: string; distribution?: string; status?: string };
+export type Overview = { name: string; version: string; distribution: string; engine: string; status: string; nodes: number; data_nodes: number; indices: number; shards: number; active_shards: number; relocating_shards: number; initializing_shards: number; unassigned_shards: number; heap_percent: number; disk_percent: number; docs: number; store_bytes: number };
 export type DevtoolsEntry = { id:number; cluster_id:number; method:string; path:string; body:string; status_code:number; duration_ms:number; created_at:string };
 export type OperationAudit = {id:number;cluster_id:number;method:string;path:string;body:string;status_code:number;duration_ms:number;outcome:string;error?:string;confirmed:boolean;created_at:string};
 export type DevtoolsResult = { status:number; duration_ms:number; body:string };
@@ -22,7 +22,7 @@ export const api = {
   clusters: () => call<Cluster[]>('/api/clusters'),
   createCluster: (data: Record<string, unknown>) => call<Cluster>('/api/clusters', { method: 'POST', body: JSON.stringify(data) }),
   deleteCluster: (id: number) => call(`/api/clusters/${id}`, { method: 'DELETE' }),
-  testCluster: (data: Record<string, unknown>) => call<{ version: string; distribution: string; cluster_name: string; status: string }>('/api/clusters/test', { method: 'POST', body: JSON.stringify(data) }),
+  testCluster: (data: Record<string, unknown>) => call<{ version: string; distribution: string; engine: string; cluster_name: string; status: string }>('/api/clusters/test', { method: 'POST', body: JSON.stringify(data) }),
   overview: (id: number) => call<Overview>(`/api/clusters/${id}/overview`),
   indices: (id: number, params?: Record<string, unknown>) => call<IndexInfo[]>(`/api/clusters/${id}/indices`),
   nodes: (id: number) => call<any[]>(`/api/clusters/${id}/nodes`),

@@ -27,7 +27,7 @@ func TestFiberRoutesAdaptExistingHandlers(t *testing.T) {
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("unexpected frontend status: %d", response.StatusCode)
 	}
-	if app.Config().AppName != "ESInspector" {
+	if app.Config().AppName != "Inspector" {
 		t.Fatalf("unexpected app name: %s", app.Config().AppName)
 	}
 }

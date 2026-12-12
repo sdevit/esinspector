@@ -4,7 +4,7 @@ package inspection
 import (
 	"fmt"
 
-	"github.com/sdevit/esinspector/internal/cluster"
+	cluster "github.com/sdevit/esinspector/internal/engines/compat"
 )
 
 type Finding struct {

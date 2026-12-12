@@ -33,7 +33,7 @@ func Open(path string) (*Store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	schema := `CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS clusters (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,endpoint TEXT NOT NULL,auth_type TEXT NOT NULL DEFAULT 'none',username TEXT NOT NULL DEFAULT '',password TEXT NOT NULL DEFAULT '',api_key TEXT NOT NULL DEFAULT '',insecure_skip_verify INTEGER NOT NULL DEFAULT 0,version TEXT NOT NULL DEFAULT '',distribution TEXT NOT NULL DEFAULT '',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
+ CREATE TABLE IF NOT EXISTS clusters (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,endpoint TEXT NOT NULL,auth_type TEXT NOT NULL DEFAULT 'none',username TEXT NOT NULL DEFAULT '',password TEXT NOT NULL DEFAULT '',api_key TEXT NOT NULL DEFAULT '',insecure_skip_verify INTEGER NOT NULL DEFAULT 0,version TEXT NOT NULL DEFAULT '',distribution TEXT NOT NULL DEFAULT '',engine TEXT NOT NULL DEFAULT '',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS inspections (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,status TEXT NOT NULL,finding_count INTEGER NOT NULL DEFAULT 0,findings TEXT NOT NULL DEFAULT '[]',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
  CREATE INDEX IF NOT EXISTS idx_inspections_cluster_created ON inspections(cluster_id,created_at DESC);
  CREATE TABLE IF NOT EXISTS diagnostic_runs (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,generated_at DATETIME NOT NULL,finding_count INTEGER NOT NULL,critical_count INTEGER NOT NULL,warning_count INTEGER NOT NULL,info_count INTEGER NOT NULL,report TEXT NOT NULL);
@@ -51,13 +51,13 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	// Existing installations predate comparison cohorts and confounder metadata.
-	// Add the columns idempotently so upgrades preserve recorded interventions.
-	for _, migration := range []struct{ name, statement string }{
-		{"control_node_ids", `ALTER TABLE diagnostic_interventions ADD COLUMN control_node_ids TEXT NOT NULL DEFAULT '[]'`},
-		{"confounders", `ALTER TABLE diagnostic_interventions ADD COLUMN confounders TEXT NOT NULL DEFAULT '{}'`},
+	// Idempotent schema upgrades preserve existing cluster and diagnostic data.
+	for _, migration := range []struct{ table, name, statement string }{
+		{"clusters", "engine", `ALTER TABLE clusters ADD COLUMN engine TEXT NOT NULL DEFAULT ''`},
+		{"diagnostic_interventions", "control_node_ids", `ALTER TABLE diagnostic_interventions ADD COLUMN control_node_ids TEXT NOT NULL DEFAULT '[]'`},
+		{"diagnostic_interventions", "confounders", `ALTER TABLE diagnostic_interventions ADD COLUMN confounders TEXT NOT NULL DEFAULT '{}'`},
 	} {
-		rows, queryErr := db.Query(`PRAGMA table_info(diagnostic_interventions)`)
+		rows, queryErr := db.Query(`PRAGMA table_info(` + migration.table + `)`)
 		if queryErr != nil {
 			db.Close()
 			return nil, queryErr
@@ -99,7 +99,7 @@ func Open(path string) (*Store, error) {
 }
 func (s *Store) Close() error { return s.DB.Close() }
 func (s *Store) ListClusters() ([]Cluster, error) {
-	rows, e := s.DB.Query(`SELECT id,name,endpoint,auth_type,username,password,api_key,insecure_skip_verify,version,distribution,created_at FROM clusters ORDER BY id`)
+	rows, e := s.DB.Query(`SELECT id,name,endpoint,auth_type,username,password,api_key,insecure_skip_verify,version,distribution,engine,created_at FROM clusters ORDER BY id`)
 	if e != nil {
 		return nil, e
 	}
@@ -108,10 +108,11 @@ func (s *Store) ListClusters() ([]Cluster, error) {
 	for rows.Next() {
 		var c Cluster
 		var skip int
-		if e = rows.Scan(&c.ID, &c.Name, &c.Endpoint, &c.AuthType, &c.Username, &c.Password, &c.APIKey, &skip, &c.Version, &c.Distribution, &c.CreatedAt); e != nil {
+		if e = rows.Scan(&c.ID, &c.Name, &c.Endpoint, &c.AuthType, &c.Username, &c.Password, &c.APIKey, &skip, &c.Version, &c.Distribution, &c.Engine, &c.CreatedAt); e != nil {
 			return nil, e
 		}
 		c.InsecureSkipVerify = skip != 0
+		c.Engine = normalizedEngine(c.Engine, c.Distribution)
 		out = append(out, c)
 	}
 	return out, rows.Err()
@@ -119,18 +120,36 @@ func (s *Store) ListClusters() ([]Cluster, error) {
 func (s *Store) GetCluster(id int64) (Cluster, error) {
 	var c Cluster
 	var skip int
-	e := s.DB.QueryRow(`SELECT id,name,endpoint,auth_type,username,password,api_key,insecure_skip_verify,version,distribution,created_at FROM clusters WHERE id=?`, id).Scan(&c.ID, &c.Name, &c.Endpoint, &c.AuthType, &c.Username, &c.Password, &c.APIKey, &skip, &c.Version, &c.Distribution, &c.CreatedAt)
+	e := s.DB.QueryRow(`SELECT id,name,endpoint,auth_type,username,password,api_key,insecure_skip_verify,version,distribution,engine,created_at FROM clusters WHERE id=?`, id).Scan(&c.ID, &c.Name, &c.Endpoint, &c.AuthType, &c.Username, &c.Password, &c.APIKey, &skip, &c.Version, &c.Distribution, &c.Engine, &c.CreatedAt)
 	if errors.Is(e, sql.ErrNoRows) {
 		return c, repository.ErrNotFound
 	}
 	c.InsecureSkipVerify = skip != 0
+	c.Engine = normalizedEngine(c.Engine, c.Distribution)
 	return c, e
 }
+
+func normalizedEngine(engine, distribution string) string {
+	if engine != "" {
+		return engine
+	}
+	switch strings.ToLower(distribution) {
+	case "elasticsearch", "elasticsearch oss":
+		return "elasticsearch"
+	case "opensearch":
+		return "opensearch"
+	case "easysearch":
+		return "easysearch"
+	default:
+		return ""
+	}
+}
+
 func (s *Store) SaveCluster(c Cluster) (Cluster, error) {
 	if c.AuthType == "" {
 		c.AuthType = "none"
 	}
-	res, e := s.DB.Exec(`INSERT INTO clusters(name,endpoint,auth_type,username,password,api_key,insecure_skip_verify,version,distribution) VALUES(?,?,?,?,?,?,?,?,?)`, c.Name, c.Endpoint, c.AuthType, c.Username, c.Password, c.APIKey, boolInt(c.InsecureSkipVerify), c.Version, c.Distribution)
+	res, e := s.DB.Exec(`INSERT INTO clusters(name,endpoint,auth_type,username,password,api_key,insecure_skip_verify,version,distribution,engine) VALUES(?,?,?,?,?,?,?,?,?,?)`, c.Name, c.Endpoint, c.AuthType, c.Username, c.Password, c.APIKey, boolInt(c.InsecureSkipVerify), c.Version, c.Distribution, c.Engine)
 	if e != nil {
 		return c, e
 	}

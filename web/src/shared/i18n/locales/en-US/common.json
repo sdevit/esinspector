@@ -80,5 +80,11 @@
   "Workspace navigation": "Workspace navigation",
   "workspace": "workspace",
   "unassigned": "unassigned",
-  "{{count}} unassigned": "{{count}} unassigned"
+  "{{count}} unassigned": "{{count}} unassigned",
+  "Search engine": "Search engine",
+  "Auto detect": "Auto detect",
+  "Connect to an Elasticsearch, OpenSearch, or Easysearch cluster. Credentials are stored locally in your SQLite database.": "Connect to an Elasticsearch, OpenSearch, or Easysearch cluster. Credentials are stored locally in your SQLite database.",
+  "Elasticsearch": "Elasticsearch",
+  "OpenSearch": "OpenSearch",
+  "Easysearch": "Easysearch"
 }

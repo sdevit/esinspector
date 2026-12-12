@@ -16,7 +16,7 @@ import (
 // adapted from net/http so the transport migration does not change API semantics.
 func New(api http.Handler, frontend http.Handler) *fiber.App {
 	app := fiber.New(fiber.Config{
-		AppName:               "ESInspector",
+		AppName:               "Inspector",
 		ReadTimeout:           30 * time.Second,
 		WriteTimeout:          30 * time.Second,
 		IdleTimeout:           60 * time.Second,

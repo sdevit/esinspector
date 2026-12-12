@@ -1,7 +1,7 @@
 package inspection
 
 import (
-	"github.com/sdevit/esinspector/internal/cluster"
+	cluster "github.com/sdevit/esinspector/internal/engines/compat"
 	"testing"
 )
 

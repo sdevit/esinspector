@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	clusterclient "github.com/sdevit/esinspector/internal/cluster"
 	"github.com/sdevit/esinspector/internal/domain"
+	clusterclient "github.com/sdevit/esinspector/internal/engines/compat"
 	"github.com/sdevit/esinspector/internal/repository"
 )
 
@@ -65,6 +65,7 @@ func (s *Service) Create(c domain.Cluster) (domain.Cluster, error) {
 	}
 	c.Version, _ = meta["version"].(string)
 	c.Distribution, _ = meta["distribution"].(string)
+	c.Engine, _ = meta["engine"].(string)
 	return s.clusters.SaveCluster(c)
 }
 func (s *Service) Client(id int64) (*clusterclient.Client, error) {

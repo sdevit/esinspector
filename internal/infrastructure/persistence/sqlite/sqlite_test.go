@@ -26,7 +26,7 @@ func TestClusterAndInspectionPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Name != "local" {
+	if got.Name != "local" || got.Engine != "" {
 		t.Fatalf("unexpected cluster: %+v", got)
 	}
 	raw := json.RawMessage(`[{"code":"OK"}]`)
@@ -43,6 +43,52 @@ func TestClusterAndInspectionPersistence(t *testing.T) {
 	}
 	if err = s.DeleteCluster(c.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestClusterEnginePersists(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "engine.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	created, err := store.SaveCluster(Cluster{Name: "easy", Endpoint: "http://127.0.0.1:9200", Distribution: "Easysearch", Engine: "easysearch"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := store.GetCluster(created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Engine != "easysearch" || loaded.Distribution != "Easysearch" {
+		t.Fatalf("engine metadata did not round-trip: %+v", loaded)
+	}
+}
+
+func TestOpenMigratesLegacyClusterTable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE clusters (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,endpoint TEXT NOT NULL,auth_type TEXT NOT NULL DEFAULT 'none',username TEXT NOT NULL DEFAULT '',password TEXT NOT NULL DEFAULT '',api_key TEXT NOT NULL DEFAULT '',insecure_skip_verify INTEGER NOT NULL DEFAULT 0,version TEXT NOT NULL DEFAULT '',distribution TEXT NOT NULL DEFAULT '',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP); INSERT INTO clusters(name,endpoint,distribution) VALUES('legacy','http://127.0.0.1:9200','OpenSearch')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	loaded, err := store.GetCluster(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Engine != "opensearch" {
+		t.Fatalf("legacy engine was not inferred: %+v", loaded)
 	}
 }
 

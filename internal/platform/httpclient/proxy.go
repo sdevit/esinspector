@@ -1,4 +1,4 @@
-package cluster
+package httpclient
 
 import (
 	"fmt"
@@ -10,7 +10,7 @@ import (
 
 var globalProxy atomic.Pointer[url.URL]
 
-// SetGlobalProxy configures the outbound proxy used by all cluster clients.
+// SetGlobalProxy configures the outbound proxy shared by all engine adapters.
 // Empty URL disables the application-level proxy and restores environment defaults.
 func SetGlobalProxy(raw string) error {
 	raw = strings.TrimSpace(raw)
@@ -29,11 +29,11 @@ func SetGlobalProxy(raw string) error {
 	return nil
 }
 
-func configureProxy(tr *http.Transport) {
-	if u := globalProxy.Load(); u != nil {
-		proxyURL := *u
-		tr.Proxy = http.ProxyURL(&proxyURL)
-	} else {
-		tr.Proxy = http.ProxyFromEnvironment
+func configureProxy(transport *http.Transport) {
+	if proxy := globalProxy.Load(); proxy != nil {
+		copy := *proxy
+		transport.Proxy = http.ProxyURL(&copy)
+		return
 	}
+	transport.Proxy = http.ProxyFromEnvironment
 }
