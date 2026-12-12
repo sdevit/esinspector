@@ -26,9 +26,7 @@
     }
   },
   "include": [
-    ".umirc.ts",
     "src",
-    "typings.d.ts",
-    "src/.umi-production/typings.d.ts"
+    "vite.config.ts"
   ]
 }

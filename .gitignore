@@ -14,3 +14,6 @@ coverage/
 web/src/.umi/
 web/src/.umi-*
 web/src/.umi-production/
+
+# TypeScript incremental build cache
+*.tsbuildinfo
