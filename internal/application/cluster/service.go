@@ -242,6 +242,18 @@ func (s *Service) ExplorerShards(ctx context.Context, id int64, query ExplorerSh
 	return paginateExplorerShards(snapshot.Shards, query), nil
 }
 
+var explorerShardSortableFields = map[string]struct{}{
+	"index": {}, "shard": {}, "primary": {}, "state": {}, "node": {}, "ip": {}, "docs": {}, "store": {}, "unassigned_reason": {},
+}
+
+func normalizeExplorerShardSort(value string) string {
+	sortKey := strings.ToLower(strings.TrimSpace(value))
+	if _, ok := explorerShardSortableFields[sortKey]; !ok {
+		return "index"
+	}
+	return sortKey
+}
+
 func paginateExplorerShards(shards []platformengine.Shard, query ExplorerShardQuery) ExplorerShardPage {
 	page := query.Page
 	if page < 1 {
@@ -269,11 +281,7 @@ func paginateExplorerShards(shards []platformengine.Shard, query ExplorerShardQu
 		}
 		filtered = append(filtered, shard)
 	}
-	sortKey := strings.ToLower(strings.TrimSpace(query.Sort))
-	allowed := map[string]bool{"index": true, "shard": true, "primary": true, "state": true, "node": true, "ip": true, "docs": true, "store": true, "unassigned_reason": true}
-	if !allowed[sortKey] {
-		sortKey = "index"
-	}
+	sortKey := normalizeExplorerShardSort(query.Sort)
 	descending := strings.EqualFold(query.Order, "desc")
 	value := func(shard platformengine.Shard) string {
 		switch sortKey {

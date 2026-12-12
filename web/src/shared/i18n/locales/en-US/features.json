@@ -959,5 +959,7 @@
   "Selected GC events exported": "Selected GC events exported",
   "Event copied": "Event copied",
   "Clipboard access unavailable": "Clipboard access unavailable",
-  "Selected inspection records exported": "Selected inspection records exported"
+  "Selected inspection records exported": "Selected inspection records exported",
+  "All": "All",
+  "Loading…": "Loading…"
 }

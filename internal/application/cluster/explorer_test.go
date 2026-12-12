@@ -105,3 +105,16 @@ func TestPaginateExplorerShardsClampsPageSizeAndSortsSafely(t *testing.T) {
 		t.Fatalf("out-of-range page should be empty without overflowing: %+v", last)
 	}
 }
+
+func TestNormalizeExplorerShardSortUsesAllowlist(t *testing.T) {
+	for _, field := range []string{"index", "shard", "primary", "state", "node", "ip", "docs", "store", "unassigned_reason"} {
+		if got := normalizeExplorerShardSort(field); got != field {
+			t.Fatalf("allowed field %q normalized to %q", field, got)
+		}
+	}
+	for _, field := range []string{"", "unknown", "index desc; drop table", "_script"} {
+		if got := normalizeExplorerShardSort(field); got != "index" {
+			t.Fatalf("unsafe field %q was not rejected: %q", field, got)
+		}
+	}
+}

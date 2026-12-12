@@ -37,7 +37,7 @@ export const api = {
   nodes: (id: number) => call<any[]>(`/api/clusters/${id}/nodes`),
   explorer: (id: number) => call<any>(`/api/clusters/${id}/explorer`),
   explorerSummary: (id: number, refresh = false) => call<ExplorerSummary>(`/api/clusters/${id}/explorer/summary${refresh ? '?refresh=true' : ''}`),
-  explorerShards: (id: number, params: ExplorerShardParams) => { const query = new URLSearchParams(); for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== '') query.set(key, String(value)); return call<ExplorerShardPage>(`/api/clusters/${id}/explorer/shards?${query.toString()}`); },
+  explorerShards: (id: number, params: ExplorerShardParams, signal?: AbortSignal) => { const query = new URLSearchParams(); for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== '') query.set(key, String(value)); return call<ExplorerShardPage>(`/api/clusters/${id}/explorer/shards?${query.toString()}`, { signal }); },
   indexDetail: (id: number, name: string) => call<any>(`/api/clusters/${id}/index-detail?name=${encodeURIComponent(name)}`),
   performance: (id: number, range: string) => call<PerformanceResponse>(`/api/clusters/${id}/performance?range=${encodeURIComponent(range)}`),
   collectPerformance: (id: number) => call<PerformanceResponse>(`/api/clusters/${id}/performance/collect`, { method: 'POST' }),

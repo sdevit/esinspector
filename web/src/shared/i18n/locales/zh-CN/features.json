@@ -959,5 +959,7 @@
   "Selected GC events exported": "已导出所选 GC 事件",
   "Event copied": "事件已复制",
   "Clipboard access unavailable": "无法访问剪贴板",
-  "Selected inspection records exported": "已导出所选巡检记录"
+  "Selected inspection records exported": "已导出所选巡检记录",
+  "All": "全部",
+  "Loading…": "加载中…"
 }

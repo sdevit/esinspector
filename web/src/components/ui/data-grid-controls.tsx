@@ -1,0 +1,17 @@
+import i18n from '@/shared/i18n';
+import type { FilterDefinition } from './data-grid-state';
+import { SelectField } from './select';
+import { Input } from './input';
+
+const t = i18n.getFixedT(null, 'features');
+
+export function DataGridFilters({ definitions, values, onChange }: { definitions: FilterDefinition[]; values: Record<string,string>; onChange: (id:string,value:string)=>void }) {
+  if (!definitions.length) return null;
+  return <div className="flex flex-wrap items-center gap-2">{definitions.map(field => <label key={field.id} className="grid gap-1 text-xs text-muted-foreground"><span>{field.label}</span>{field.type === 'select' ? <SelectField className="min-w-36" value={values[field.id] ?? ''} onValueChange={value=>onChange(field.id,value)} options={[{value:'',label:t('All')},...(field.options ?? [])]}/> : <Input className="h-9 min-w-36" type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'} value={values[field.id] ?? ''} onChange={event=>onChange(field.id,event.target.value)} />}</label>)}</div>;
+}
+
+export function DataGridRequestStatus({ loading, refreshing, error, partial, empty, onRetry, onRefresh }: { loading:boolean; refreshing?:boolean; error?:string|null; partial?:boolean; empty?:boolean; onRetry?:()=>void; onRefresh?:()=>void }) {
+  if (error) return <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"><span>{error}</span>{onRetry&&<button type="button" className="underline" onClick={onRetry}>{t('Retry')}</button>}</div>;
+  if (loading) return <div role="status" className="p-6 text-center text-sm text-muted-foreground">{t('Loading…')}</div>;
+  return <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">{partial?'Showing cached results while updating':empty?'No results':refreshing?'Updating…':'Up to date'}{onRefresh&&<button type="button" onClick={onRefresh} disabled={refreshing} className="underline">{t('Refresh')}</button>}</div>;
+}
