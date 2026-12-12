@@ -1,8 +1,8 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWorkspaceStore } from '@/shared/store/workspace';
-import { Alert, Breadcrumb, Button, Card, Col, Form, Input, Layout, Menu, Modal, Progress, Row, Select, Space, Spin, Statistic, Switch, Table, Tag, Tooltip, Typography, message } from 'antd';
-import { AppstoreOutlined, ClusterOutlined, DatabaseOutlined, DashboardOutlined, FileSearchOutlined, MenuFoldOutlined, MenuUnfoldOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { Alert, Button, Card, Col, Form, Input, Modal, Progress, Row, Select, Space, Spin, Statistic, Switch, Table, Tag, Tooltip, Typography, message } from 'antd';
+import { AppWindow, ChevronLeft, ChevronRight, CircleGauge, Database, FileSearch, Layers3, Plus, RefreshCw, Settings, ShieldCheck, Zap } from 'lucide-react';
 import { api, type IndexInfo } from '@/services/api';
 import './style.less';
 const IndexDetailPanel = lazy(() => import('@/features/indices').then(m => ({ default: m.IndexDetailPanel })));
@@ -18,7 +18,6 @@ const FeatureFallback = () => <div className="feature-loading" role="status">Loa
 import { useSettingsStore } from '@/shared/store/settings';
 import { formatBytes, formatNumber } from '@/shared/lib/format';
 
-const { Sider, Content } = Layout;
 const { Title, Text } = Typography;
 
 export default function Home() {
@@ -94,64 +93,64 @@ export default function Home() {
   const pageLabels: Record<string, string> = { overview: 'Overview', indices: 'Indices', explorer: 'Cluster Explorer', shards: 'Shard Analyzer', inspection: 'Inspections', diagnostics: 'Diagnostics', performance: 'Performance Analyzer', 'offline-analysis': 'Offline Analysis', devtools: 'DevTools', settings: 'Global Settings' };
   const currentPageLabel = pageLabels[active] || 'Overview';
 
-  return <Layout className={`app-shell ${layoutDensity === 'compact' ? 'layout-compact' : ''} ${darkMode ? 'theme-dark' : ''}`}>
-    <Sider width={sidebarCollapsed ? 72 : 248} collapsed={sidebarCollapsed} collapsedWidth={72} theme="light" className={`app-sider ${sidebarCollapsed ? 'is-collapsed' : ''}`} trigger={null}>
+  const navigation = [
+    { key: 'overview', label: 'Overview', icon: CircleGauge },
+    { key: 'indices', label: 'Indices', icon: Database },
+    { key: 'explorer', label: 'Cluster Explorer', icon: Layers3 },
+    { key: 'shards', label: 'Shard Analyzer', icon: Database },
+    { key: 'inspection', label: 'Inspections', icon: Zap },
+    { key: 'diagnostics', label: 'Diagnostics', icon: ShieldCheck },
+    { key: 'performance', label: 'Performance Analyzer', icon: Zap },
+    { key: 'offline-analysis', label: 'Offline Analysis', icon: FileSearch },
+    { key: 'devtools', label: 'DevTools', icon: Settings },
+    { key: 'settings', label: 'Settings', icon: Settings },
+  ];
+
+  return <div className={`app-shell ${layoutDensity === 'compact' ? 'layout-compact' : ''} ${darkMode ? 'theme-dark' : ''}`}>
+    <aside className={`app-sider ${sidebarCollapsed ? 'is-collapsed' : ''}`} style={{ width: sidebarCollapsed ? 72 : 248 }}>
       <div className={`brand ${sidebarCollapsed ? 'brand-collapsed' : ''}`}>
-        <div className="brand-mark"><SafetyCertificateOutlined /></div>
+        <div className="brand-mark"><ShieldCheck size={19} /></div>
         {!sidebarCollapsed && <div><b>ESInspector</b><small>Cluster observability</small></div>}
       </div>
       <div className="side-label">{sidebarCollapsed ? 'MENU' : 'WORKSPACE'}</div>
-      <Menu className="app-menu" mode="inline" inlineCollapsed={sidebarCollapsed} selectedKeys={[active]} onClick={({key}) => setActive(key)} items={[
-        {key:'overview', icon:<DashboardOutlined/>, label:'Overview'},
-        {key:'indices', icon:<DatabaseOutlined/>, label:'Indices'},
-        {key:'explorer', icon:<ClusterOutlined/>, label:'Cluster Explorer'},
-        {key:'shards', icon:<DatabaseOutlined/>, label:'Shard Analyzer'},
-        {key:'inspection', icon:<ThunderboltOutlined/>, label:'Inspections'},
-        {key:'diagnostics', icon:<SafetyCertificateOutlined/>, label:'Diagnostics'},
-        {key:'performance', icon:<ThunderboltOutlined/>, label:'Performance Analyzer'},
-        {key:'offline-analysis', icon:<FileSearchOutlined/>, label:'Offline Analysis'},
-        {key:'devtools', icon:<SettingOutlined/>, label:'DevTools'},
-        {key:'settings', icon:<SettingOutlined/>, label:'Settings'},
-      ]}/>
+      <nav className="app-menu" aria-label="Workspace navigation">
+        {navigation.map(({ key, label, icon: Icon }) => <button key={key} type="button" title={sidebarCollapsed ? label : undefined} aria-current={active === key ? 'page' : undefined} className={`app-menu-item ${active === key ? 'is-selected' : ''}`} onClick={() => setActive(key)}><Icon size={16} strokeWidth={1.8}/>{!sidebarCollapsed && <span>{label}</span>}</button>)}
+      </nav>
       {!sidebarCollapsed && <>
-        <div className="side-label cluster-label">CONNECTIONS <Button type="text" size="small" icon={<PlusOutlined/>} onClick={() => {form.resetFields();setWizardOpen(true);}} /></div>
+        <div className="side-label cluster-label">CONNECTIONS <Button type="text" size="small" icon={<Plus/>} onClick={() => {form.resetFields();setWizardOpen(true);}} /></div>
         <div className="cluster-list">{clusters.map(c => <div key={c.id} className={`cluster-item ${clusterId===c.id?'selected':''}`} onClick={() => {setClusterId(c.id);setActive('overview')}}><span className="cluster-dot"/><span className="cluster-name">{c.name}</span><span className="cluster-version">{c.version || ''}</span></div>)}{!clusters.length && <Text type="secondary" className="empty-hint">No clusters connected</Text>}</div>
       </>}
       <div className={`sider-bottom ${sidebarCollapsed ? 'sider-bottom-collapsed' : ''}`}>
-        <Tooltip title={sidebarCollapsed ? 'Settings' : undefined}><SettingOutlined onClick={()=>setActive('settings')} /></Tooltip>
+        <Tooltip title={sidebarCollapsed ? 'Settings' : undefined}><Settings size={17} onClick={()=>setActive('settings')} /></Tooltip>
         {!sidebarCollapsed && <span className="settings-shortcut" onClick={()=>setActive('settings')}>Settings</span>}
         <Tooltip title={`© ${new Date().getFullYear()} ESInspector. All rights reserved.`}><span className="copyright">{sidebarCollapsed ? '©' : `© ${new Date().getFullYear()} ESInspector`}</span></Tooltip>
       </div>
-    </Sider>
-    <Layout>
+    </aside>
+    <div className="app-main">
       <div className="topbar">
         <div className="topbar-navigation">
           <Tooltip title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
-            <Button type="text" className="sidebar-toggle" icon={sidebarCollapsed ? <MenuUnfoldOutlined/> : <MenuFoldOutlined/>} onClick={() => setSidebarCollapsed(!sidebarCollapsed)} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} />
+            <Button type="text" className="sidebar-toggle" icon={sidebarCollapsed ? <ChevronRight/> : <ChevronLeft/>} onClick={() => setSidebarCollapsed(!sidebarCollapsed)} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} />
           </Tooltip>
-          <Breadcrumb items={[
-            { title: <span className="breadcrumb-root" onClick={() => setActive('overview')}>Workspace</span> },
-            ...(active === 'settings' ? [] : [{ title: currentCluster?.name || 'Cluster' }]),
-            { title: currentPageLabel },
-          ]} />
+          <div className="app-breadcrumb"><button type="button" onClick={() => setActive('overview')}>Workspace</button><span>/</span>{active !== 'settings' && <><span>{currentCluster?.name || 'Cluster'}</span><span>/</span></>}<strong>{currentPageLabel}</strong></div>
         </div>
         <div className="topbar-actions">
           {currentCluster ? <div className="cluster-context">
             <span className="cluster-context-dot" />
             <div className="cluster-context-copy"><b>{currentCluster.name}</b><span>{currentCluster.distribution || 'Elasticsearch'}{currentCluster.version ? ` · ${currentCluster.version}` : ''}</span></div>
           </div> : <Tag className="connection-state">NO CLUSTER</Tag>}
-          <Button className="topbar-refresh" icon={<ReloadOutlined/>} onClick={() => {refreshClusters(); if(clusterId) {queryClient.invalidateQueries({queryKey:['cluster',clusterId]});}}}>Refresh</Button>
-          <Button type="primary" icon={<PlusOutlined/>} onClick={() => setWizardOpen(true)}>Add cluster</Button>
+          <Button className="topbar-refresh" icon={<RefreshCw size={15}/> } onClick={() => {refreshClusters(); if(clusterId) {queryClient.invalidateQueries({queryKey:['cluster',clusterId]});}}}>Refresh</Button>
+          <Button type="primary" icon={<Plus size={15}/> } onClick={() => setWizardOpen(true)}>Add cluster</Button>
         </div>
       </div>
-    <Content className="main-content">
-      {!clusters.length && active !== 'settings' ? <div className="welcome"><div className="welcome-icon"><AppstoreOutlined/></div><Title level={2}>Your clusters, understood.</Title><Text type="secondary">Connect an Elasticsearch, OpenSearch, or Easysearch cluster to begin inspecting its health and performance.</Text><Button type="primary" size="large" icon={<PlusOutlined/>} onClick={() => setWizardOpen(true)}>Connect your first cluster</Button></div> : <Spin spinning={loading}>
-        <div className="page-heading"><div><Title level={2}>{active==='overview'?'Cluster overview':active==='indices'?'Index explorer':active==='explorer'?'Cluster Explorer':active==='shards'?'Shard Analyzer':active==='inspection'?'Cluster inspections':active==='diagnostics'?'Cluster diagnostics':active==='performance'?'Cluster performance':active==='offline-analysis'?'Export evidence and analyze GC logs':'Guided DevTools'}</Title><Text type="secondary">{active === 'settings' ? 'Application preferences and connection defaults' : (overview?.distribution || currentCluster?.distribution || 'Elasticsearch')} workspace</Text></div>{active==='inspection' && <Button type="primary" icon={<ThunderboltOutlined/>} onClick={runInspection}>Run inspection</Button>}</div>
+    <main className="main-content">
+      {!clusters.length && active !== 'settings' ? <div className="welcome"><div className="welcome-icon"><AppWindow size={28}/></div><Title level={2}>Your clusters, understood.</Title><Text type="secondary">Connect an Elasticsearch, OpenSearch, or Easysearch cluster to begin inspecting its health and performance.</Text><Button type="primary" size="large" icon={<Plus size={18}/> } onClick={() => setWizardOpen(true)}>Connect your first cluster</Button></div> : <Spin spinning={loading}>
+        <div className="page-heading"><div><Title level={2}>{active==='overview'?'Cluster overview':active==='indices'?'Index explorer':active==='explorer'?'Cluster Explorer':active==='shards'?'Shard Analyzer':active==='inspection'?'Cluster inspections':active==='diagnostics'?'Cluster diagnostics':active==='performance'?'Cluster performance':active==='offline-analysis'?'Export evidence and analyze GC logs':'Guided DevTools'}</Title><Text type="secondary">{active === 'settings' ? 'Application preferences and connection defaults' : (overview?.distribution || currentCluster?.distribution || 'Elasticsearch')} workspace</Text></div>{active==='inspection' && <Button type="primary" icon={<Zap size={16}/> } onClick={runInspection}>Run inspection</Button>}</div>
         {active==='overview' && <>
           <Row gutter={[16,16]} className="stat-row">{[
             ['Nodes',overview?.nodes,'Cluster members'],['Indices',overview?.indices,'Open indices'],['Shards',overview?.shards,`${overview?.unassigned_shards || 0} unassigned`],['Documents',formatNumber(overview?.docs || 0),'Across all indices'],
           ].map(([label,value,hint])=><Col xs={24} sm={12} xl={6} key={String(label)}><Card className="stat-card"><Statistic title={String(label)} value={value as any} /><Text type="secondary">{hint}</Text></Card></Col>)}</Row>
-          <Row gutter={[16,16]}><Col xs={24} xl={14}><Card title="Cluster health" extra={<Tag color={overview?.status==='green'?'success':overview?.status==='yellow'?'warning':'error'}>{overview?.status || 'unknown'}</Tag>}><Row gutter={16}><Col span={12}><div className="metric-label">JVM heap usage</div><Progress percent={overview?.heap_percent || 0} status={(overview?.heap_percent || 0)>=90?'exception':'normal'} strokeColor={(overview?.heap_percent || 0)>=80?'#d97706':undefined}/></Col><Col span={12}><div className="metric-label">Disk usage</div><Progress percent={overview?.disk_percent || 0} status={(overview?.disk_percent || 0)>=90?'exception':'normal'}/></Col></Row><div className="health-grid"><div><small>Active shards</small><b>{overview?.active_shards ?? '—'}</b></div><div><small>Relocating</small><b>{overview?.relocating_shards ?? '—'}</b></div><div><small>Initializing</small><b>{overview?.initializing_shards ?? '—'}</b></div><div><small>Data nodes</small><b>{overview?.data_nodes ?? '—'}</b></div></div></Card></Col><Col xs={24} xl={10}><Card title="Inspection quick start" className="inspection-card"><div className="quick-icon"><ThunderboltOutlined/></div><Title level={4}>Find the cause, not just the symptom.</Title><Text type="secondary">Run checks for JVM pressure, shard sizing, disk watermarks, cluster allocation and index hygiene.</Text><Button type="primary" block onClick={runInspection}>Run cluster inspection</Button></Card></Col></Row>
+          <Row gutter={[16,16]}><Col xs={24} xl={14}><Card title="Cluster health" extra={<Tag color={overview?.status==='green'?'success':overview?.status==='yellow'?'warning':'error'}>{overview?.status || 'unknown'}</Tag>}><Row gutter={16}><Col span={12}><div className="metric-label">JVM heap usage</div><Progress percent={overview?.heap_percent || 0} status={(overview?.heap_percent || 0)>=90?'exception':'normal'} strokeColor={(overview?.heap_percent || 0)>=80?'#d97706':undefined}/></Col><Col span={12}><div className="metric-label">Disk usage</div><Progress percent={overview?.disk_percent || 0} status={(overview?.disk_percent || 0)>=90?'exception':'normal'}/></Col></Row><div className="health-grid"><div><small>Active shards</small><b>{overview?.active_shards ?? '—'}</b></div><div><small>Relocating</small><b>{overview?.relocating_shards ?? '—'}</b></div><div><small>Initializing</small><b>{overview?.initializing_shards ?? '—'}</b></div><div><small>Data nodes</small><b>{overview?.data_nodes ?? '—'}</b></div></div></Card></Col><Col xs={24} xl={10}><Card title="Inspection quick start" className="inspection-card"><div className="quick-icon"><Zap size={18}/></div><Title level={4}>Find the cause, not just the symptom.</Title><Text type="secondary">Run checks for JVM pressure, shard sizing, disk watermarks, cluster allocation and index hygiene.</Text><Button type="primary" block onClick={runInspection}>Run cluster inspection</Button></Card></Col></Row>
           <Suspense fallback={<FeatureFallback/>}><IndexStorageMap clusterId={clusterId!} indices={indices}/></Suspense>
           <Card title="Largest indices" className="table-card" extra={<Button type="link" onClick={()=>setActive('indices')}>View all indices →</Button>}><Table rowKey="name" size="middle" pagination={{pageSize:5}} dataSource={[...indices].sort((a,b)=>b.store_bytes-a.store_bytes).slice(0,5)} columns={columns.slice(0,6)} locale={{emptyText:'No index data'}}/></Card>
         </>}
@@ -168,10 +167,10 @@ export default function Home() {
         {active==='devtools' && <Suspense fallback={<FeatureFallback/>}><DevToolsPanel clusterId={clusterId!}/></Suspense>}
         {active==='settings' && <Suspense fallback={<FeatureFallback/>}><SettingsPanel/></Suspense>}
       </Spin>}
-    </Content></Layout>
+    </main></div>
     <Modal title="Connect a cluster" open={wizardOpen} onCancel={()=>{setWizardOpen(false);}} onOk={submitWizard} okText="Test & connect" confirmLoading={testing} width={560} destroyOnClose>
       <div className="wizard-intro">Connect to an Elasticsearch-compatible cluster. Credentials are stored locally in your SQLite database.</div>
       <Form form={form} layout="vertical" initialValues={{auth_type:'none'}}><Form.Item name="name" label="Connection name" rules={[{required:true}]}><Input placeholder="Production cluster"/></Form.Item><Form.Item name="endpoint" label="Endpoint URL" rules={[{required:true},{type:'url',message:'Enter a valid URL'}]}><Input placeholder="https://es.example.com:9200"/></Form.Item><Form.Item name="auth_type" label="Authentication"><Select options={[{label:'No Authorization',value:'none'},{label:'Basic Auth',value:'basic'},{label:'API Key',value:'api_key'}]}/></Form.Item><Form.Item noStyle shouldUpdate>{({getFieldValue})=>getFieldValue('auth_type')==='basic'?<><Form.Item name="username" label="Username" rules={[{required:true}]}><Input autoComplete="off"/></Form.Item><Form.Item name="password" label="Password" rules={[{required:true}]}><Input.Password autoComplete="new-password"/></Form.Item></>:getFieldValue('auth_type')==='api_key'?<Form.Item name="api_key" label="API Key" rules={[{required:true}]}><Input.Password autoComplete="new-password"/></Form.Item>:null}</Form.Item><Form.Item name="insecure_skip_verify" valuePropName="checked" label="Skip TLS certificate verification"><Switch checkedChildren="Skip" unCheckedChildren="Verify"/></Form.Item></Form>
     </Modal>
-  </Layout>;
+  </div>;
 }

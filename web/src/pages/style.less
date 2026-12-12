@@ -253,3 +253,17 @@
   color: var(--muted-foreground, #64748b);
   font-size: 13px;
 }
+
+/* Native application navigation: keep the shell independent from the legacy UI kit. */
+.app-shell { display: flex; min-height: 100vh; }
+.app-sider { flex: 0 0 auto; overflow: hidden; background: #fff; transition: width .18s ease; }
+.app-main { display: flex; flex: 1 1 auto; min-width: 0; flex-direction: column; }
+.app-menu { display: flex; flex-direction: column; gap: 3px; padding: 0 9px; }
+.app-menu-item { display: flex; width: 100%; min-height: 39px; align-items: center; gap: 11px; border: 0; border-radius: 5px; padding: 0 11px; background: transparent; color: #596579; cursor: pointer; text-align: left; font-size: 13px; font-weight: 500; }
+.app-menu-item:hover { background: #f4f6f8; color: #25364d; }
+.app-menu-item.is-selected { background: #edf1f5; color: #25364d; font-weight: 600; }
+.app-sider.is-collapsed .app-menu-item { justify-content: center; padding-inline: 0; }
+.app-breadcrumb { display: flex; align-items: center; gap: 9px; color: #8a95a5; font-size: 12px; white-space: nowrap; }
+.app-breadcrumb button { border: 0; padding: 0; background: transparent; color: inherit; cursor: pointer; }
+.app-breadcrumb button:hover { color: #344b68; }
+.app-breadcrumb strong { color: #26374d; font-weight: 600; }
