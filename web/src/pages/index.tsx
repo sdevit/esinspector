@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useState, type FormEvent } from 'reac
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/ui/toast';
-import { AlertTriangle, AppWindow, ChevronLeft, ChevronRight, CircleGauge, Database, FileSearch, Layers3, Plus, RefreshCw, Settings, ShieldCheck, Zap } from 'lucide-react';
+import { AlertTriangle, AppWindow, Activity, ChevronLeft, ChevronRight, CircleGauge, Database, FileSearch, Layers3, Network, Plus, RefreshCw, Settings, SlidersHorizontal, Wrench, ShieldCheck, Zap } from 'lucide-react';
 import { api } from '@/services/api';
 import './style.less';
 const ClusterDialogs = lazy(() => import('@/components/ClusterDialogs'));
@@ -95,13 +95,13 @@ export default function Home() {
     { key: 'overview', label: t('Overview'), icon: CircleGauge },
     { key: 'indices', label: t('Indices'), icon: Database },
     { key: 'explorer', label: t('Cluster Explorer'), icon: Layers3 },
-    { key: 'shards', label: t('Shard Analyzer'), icon: Database },
+    { key: 'shards', label: t('Shard Analyzer'), icon: Network },
     { key: 'inspection', label: t('Inspections'), icon: Zap },
     { key: 'diagnostics', label: t('Diagnostics'), icon: ShieldCheck },
-    { key: 'performance', label: t('Performance Analyzer'), icon: Zap },
+    { key: 'performance', label: t('Performance Analyzer'), icon: Activity },
     { key: 'offline-analysis', label: t('Offline Analysis'), icon: FileSearch },
-    { key: 'devtools', label: t('DevTools'), icon: Settings },
-    { key: 'settings', label: t('Settings'), icon: Settings },
+    { key: 'devtools', label: t('DevTools'), icon: Wrench },
+    { key: 'settings', label: t('Settings'), icon: SlidersHorizontal },
   ];
 
   return <div className={`app-shell ${layoutDensity === 'compact' ? 'layout-compact' : ''} ${darkMode ? 'theme-dark dark' : ''}`}>
@@ -126,7 +126,7 @@ export default function Home() {
       <div className="topbar">
         <div className="topbar-navigation">
           <ShadcnButton variant="ghost" className="sidebar-toggle" onClick={() => setSidebarCollapsed(!sidebarCollapsed)} aria-label={sidebarCollapsed ? t("Expand sidebar") : t("Collapse sidebar")}>{sidebarCollapsed ? <ChevronRight/> : <ChevronLeft/>}</ShadcnButton>
-          <div className="app-breadcrumb"><button type="button" onClick={() => setActive('overview')}>{t('Workspace')}</button><span>/</span>{active !== 'settings' && <><span>{currentCluster?.name || 'Cluster'}</span><span>/</span></>}<strong>{currentPageLabel}</strong></div>
+          <div className="app-breadcrumb"><button type="button" onClick={() => setActive('overview')}>{t('Workspace')}</button><span>/</span>{active !== 'settings' && <><span>{currentCluster?.name || t('Cluster')}</span><span>/</span></>}<strong>{currentPageLabel}</strong></div>
         </div>
         <div className="topbar-actions">
           {currentCluster ? <div className="cluster-context">
@@ -139,7 +139,7 @@ export default function Home() {
       </div>
     <main className="main-content">
       {!clusters.length && active !== 'settings' ? <div className="welcome"><div className="welcome-icon"><AppWindow size={28}/></div><h2>{t('Your clusters, understood.')}</h2><p className="welcome-description">{t('Connect an Elasticsearch, OpenSearch, or Easysearch cluster to begin inspecting its health and performance.')}</p><ShadcnButton size="lg" onClick={() => {setAuthType('none');setConnectionError(null);setWizardOpen(true);}}><Plus size={18}/>{t('Connect your first cluster')}</ShadcnButton></div> : <div className="page-content" aria-busy={loading}>
-        <div className="page-heading"><div><h2>{active==='overview'?t("Cluster overview"):active==='indices'?t("Index explorer"):active==='explorer'?t('Cluster Explorer'):active==='shards'?t('Shard Analyzer'):active==='inspection'?t("Cluster inspections"):active==='diagnostics'?t("Cluster diagnostics"):active==='performance'?t("Cluster performance"):active==='offline-analysis'?t("Export evidence and analyze GC logs"):t("Guided DevTools")}</h2><p className="page-subtitle">{active === 'settings' ? t("Application preferences and connection defaults") : (overview?.distribution || currentCluster?.distribution || 'Elasticsearch')} {t("workspace")}</p></div>{active==='inspection' && <ShadcnButton onClick={runInspection}><Zap size={16}/>{t('Run inspection')}</ShadcnButton>}</div>
+        <div className="page-heading"><div><h2>{active==='overview'?t("Cluster overview"):active==='indices'?t("Index explorer"):active==='explorer'?t('Cluster Explorer'):active==='shards'?t('Shard Analyzer'):active==='inspection'?t("Cluster inspections"):active==='diagnostics'?t("Cluster diagnostics"):active==='performance'?t("Cluster performance"):active==='offline-analysis'?t("Export evidence and analyze GC logs"):active==='settings'?t('Global Settings'):t("Guided DevTools")}</h2><p className="page-subtitle">{active === 'settings' ? t("Application preferences and connection defaults") : active === 'settings' ? '' : (overview?.distribution || currentCluster?.distribution || 'Elasticsearch')}</p></div>{active==='inspection' && <ShadcnButton onClick={runInspection}><Zap size={16}/>{t('Run inspection')}</ShadcnButton>}</div>
         {active==='overview' && <>
           <div className="overview-stat-grid">{[
             [t("Nodes"), overview?.nodes, t("Cluster members")],

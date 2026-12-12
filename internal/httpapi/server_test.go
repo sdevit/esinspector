@@ -372,7 +372,7 @@ func TestGlobalSettingsProxyPersistenceAndValidation(t *testing.T) {
 	}
 	readBack := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(readBack, httptest.NewRequest(http.MethodGet, "/api/settings", nil))
-	if strings.Contains(readBack.Body.String(), "secret") || strings.Contains(readBack.Body.String(), "alice") {
+	if strings.Contains(readBack.Body.String(), "secret") || strings.Contains(readBack.Body.String(), "alice") || !strings.Contains(readBack.Body.String(), `"proxy_display_url":"http://127.0.0.1:7890"`) {
 		t.Fatalf("proxy credentials leaked through settings API: %s", readBack.Body.String())
 	}
 	saved, err := st.GetAppSetting("proxy_url")

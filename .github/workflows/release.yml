@@ -74,6 +74,9 @@ jobs:
           test "$RELEASE_TAG" = "v$VERSION"
           test "$(node -p 'require("./package.json").version')" = "$VERSION"
         working-directory: web
+      - name: Enforce UI quality gate
+        run: pnpm run check:ui-quality
+        working-directory: web
       - name: Verify legacy UI dependencies are removed
         run: pnpm run check:no-legacy-ui
         working-directory: web

@@ -31,17 +31,22 @@ export function SelectField({ value, defaultValue, onValueChange, options, place
     setOpen(false);
     if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus());
   }, []);
+  const updatePosition = React.useCallback(() => {
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - 12);
+    const spaceAbove = Math.max(0, rect.top - 12);
+    const openBelow = spaceBelow >= Math.min(220, spaceAbove) || spaceBelow >= spaceAbove;
+    const maxHeight = Math.max(80, Math.min(280, openBelow ? spaceBelow : spaceAbove));
+    const top = openBelow ? Math.min(window.innerHeight - maxHeight - 8, rect.bottom + 6) : Math.max(8, rect.top - maxHeight - 6);
+    setPosition({top,left:Math.max(8,Math.min(rect.left,window.innerWidth-rect.width-8)),width:Math.min(rect.width,window.innerWidth-16),maxHeight});
+  }, []);
   const show = React.useCallback(() => {
     if (disabled || !triggerRef.current) return;
-    const rect = triggerRef.current.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom - 12;
-    const spaceAbove = rect.top - 12;
-    const maxHeight = Math.max(120, Math.min(280, Math.max(spaceBelow, spaceAbove)));
-    const top = spaceBelow >= Math.min(220, maxHeight) || spaceBelow >= spaceAbove ? rect.bottom + 6 : Math.max(8, rect.top - maxHeight - 6);
-    setPosition({top,left:Math.max(8,Math.min(rect.left,window.innerWidth-rect.width-8)),width:rect.width,maxHeight});
+    updatePosition();
     setActiveIndex(selectedIndex >= 0 ? selectedIndex : enabledIndices[0] ?? 0);
     setOpen(true);
-  }, [disabled, selectedIndex, enabledIndices]);
+  }, [disabled, selectedIndex, enabledIndices, updatePosition]);
   const choose = React.useCallback((option: SelectOption) => {
     if (option.disabled) return;
     if (value === undefined) setInternalValue(option.value);
@@ -53,12 +58,13 @@ export function SelectField({ value, defaultValue, onValueChange, options, place
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => { if (!rootRef.current?.contains(event.target as Node) && !listRef.current?.contains(event.target as Node)) close(); };
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') close(true); };
-    const onResize = () => close();
+    const onViewportChange = () => updatePosition();
     document.addEventListener('pointerdown',onPointerDown);
     document.addEventListener('keydown',onKeyDown);
-    window.addEventListener('resize',onResize);
-    return () => { document.removeEventListener('pointerdown',onPointerDown); document.removeEventListener('keydown',onKeyDown); window.removeEventListener('resize',onResize); };
-  }, [open,close]);
+    window.addEventListener('resize',onViewportChange);
+    window.addEventListener('scroll',onViewportChange,true);
+    return () => { document.removeEventListener('pointerdown',onPointerDown); document.removeEventListener('keydown',onKeyDown); window.removeEventListener('resize',onViewportChange); window.removeEventListener('scroll',onViewportChange,true); };
+  }, [open,close,updatePosition]);
 
   React.useEffect(() => {
     if (!open) return;

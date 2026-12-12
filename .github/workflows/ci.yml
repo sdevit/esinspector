@@ -59,6 +59,9 @@ jobs:
       - name: Check diagnostic message catalogs
         run: pnpm run check:diagnostics-i18n
         working-directory: web
+      - name: Enforce UI quality gate
+        run: pnpm run check:ui-quality
+        working-directory: web
       - name: Verify legacy UI dependencies are removed
         run: pnpm run check:no-legacy-ui
         working-directory: web
@@ -79,6 +82,8 @@ jobs:
       - name: Vet backend
         run: go vet ./...
       - name: Build versioned single binary
-        run: go build -trimpath -ldflags '-s -w -X main.version=1.2.0 -X github.com/sdevit/esinspector/internal/httpapi.Version=1.2.0' -o inspect .
+        run: |
+          VERSION=$(node -p 'require("./web/package.json").version')
+          go build -trimpath -ldflags "-s -w -X main.version=v${VERSION} -X github.com/sdevit/esinspector/internal/httpapi.Version=${VERSION}" -o inspect .
       - name: Smoke test single binary
-        run: ./scripts/release-smoke.sh ./inspect 1.2.0
+        run: ./scripts/release-smoke.sh ./inspect "$(node -p 'require("./web/package.json").version')"

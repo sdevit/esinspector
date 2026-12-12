@@ -34,5 +34,8 @@
   "Global proxy saved. It applies to new outbound cluster requests and survives restart.": "全局代理已保存，将应用于新的集群出站请求，并在重启后保留。",
   "Could not load settings": "无法加载设置",
   "Could not save proxy": "无法保存代理配置",
-  "Preferences are stored in this browser. Network proxy settings are stored in the local Inspect database and apply to all users of this server instance.": "界面偏好保存在当前浏览器中。网络代理配置保存在本地 Inspect 数据库中，并对该服务实例的所有用户生效。"
+  "Preferences are stored in this browser. Network proxy settings are stored in the local Inspect database and apply to all users of this server instance.": "界面偏好保存在当前浏览器中。网络代理配置保存在本地 Inspect 数据库中，并对该服务实例的所有用户生效。",
+  "Network": "网络",
+  "Settings sections": "设置分区",
+  "For security, proxy credentials are hidden. The endpoint above omits username, password, query and fragment. Re-enter the full proxy URL only when changing it; use an empty value to disable the application-level proxy.": "出于安全考虑，代理账号和密码不会显示。上方仅显示代理地址，不包含用户名、密码、查询参数和片段。修改时请重新输入完整代理 URL；清空后将禁用应用级代理。"
 }

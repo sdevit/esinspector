@@ -34,5 +34,8 @@
   "Global proxy saved. It applies to new outbound cluster requests and survives restart.": "Global proxy saved. It applies to new outbound cluster requests and survives restart.",
   "Could not load settings": "Could not load settings",
   "Could not save proxy": "Could not save proxy",
-  "Preferences are stored in this browser. Network proxy settings are stored in the local Inspect database and apply to all users of this server instance.": "Preferences are stored in this browser. Network proxy settings are stored in the local Inspect database and apply to all users of this server instance."
+  "Preferences are stored in this browser. Network proxy settings are stored in the local Inspect database and apply to all users of this server instance.": "Preferences are stored in this browser. Network proxy settings are stored in the local Inspect database and apply to all users of this server instance.",
+  "Network": "Network",
+  "Settings sections": "Settings sections",
+  "For security, proxy credentials are hidden. The endpoint above omits username, password, query and fragment. Re-enter the full proxy URL only when changing it; use an empty value to disable the application-level proxy.": "For security, proxy credentials are hidden. The endpoint above omits username, password, query and fragment. Re-enter the full proxy URL only when changing it; use an empty value to disable the application-level proxy."
 }

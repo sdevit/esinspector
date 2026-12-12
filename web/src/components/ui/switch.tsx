@@ -8,7 +8,7 @@ export function Switch({ id, name, form, value='on', checked: controlled, defaul
   const change=()=>{if(disabled)return;const next=!checked;if(controlled===undefined)setUncontrolled(next);onCheckedChange?.(next)};
   return <div className={cn('ui-switch-field',disabled&&'is-disabled')}>
     {(label||description)&&<span className="ui-switch-copy" onClick={change}>{label&&<span id={labelId} className="ui-switch-label">{label}</span>}{description&&<span id={descriptionId} className="ui-switch-description">{description}</span>}</span>}
-    <button id={controlId} type="button" role="switch" className={cn('ui-switch',className)} aria-checked={checked} aria-labelledby={label?labelId:undefined} aria-describedby={description?descriptionId:undefined} aria-required={required||undefined} disabled={disabled} onClick={change}><span className="ui-switch-thumb"/></button>
+    <button id={controlId} type="button" role="switch" className={cn('ui-switch',className)} data-checked={checked ? '' : undefined} aria-checked={checked} aria-labelledby={label?labelId:undefined} aria-describedby={description?descriptionId:undefined} aria-required={required||undefined} disabled={disabled} onClick={change}><span className="ui-switch-thumb"/></button>
     <input className="ui-switch-input" type="checkbox" name={name} form={form} value={value} checked={checked} required={required} disabled={disabled} readOnly tabIndex={-1} aria-hidden="true"/>
   </div>;
 }

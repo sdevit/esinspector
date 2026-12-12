@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -511,6 +512,20 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
+func safeProxyDisplayURL(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "Configured proxy"
+	}
+	u.User = nil
+	u.RawQuery = ""
+	u.Fragment = ""
+	return u.String()
+}
+
 func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 	if s.Settings == nil {
 		fail(w, http.StatusServiceUnavailable, errors.New("settings storage unavailable"))
@@ -523,8 +538,8 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 			fail(w, 500, err)
 			return
 		}
-		// Never return proxy URLs or embedded credentials to the browser.
-		write(w, 200, map[string]any{"proxy_configured": proxyURL != ""})
+		// Return only the endpoint identity; userinfo, query and fragment may contain secrets.
+		write(w, 200, map[string]any{"proxy_configured": proxyURL != "", "proxy_display_url": safeProxyDisplayURL(proxyURL)})
 	case http.MethodPut:
 		var input struct {
 			ProxyURL string `json:"proxy_url"`
@@ -541,7 +556,7 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 			fail(w, 500, err)
 			return
 		}
-		write(w, 200, map[string]any{"proxy_configured": input.ProxyURL != ""})
+		write(w, 200, map[string]any{"proxy_configured": input.ProxyURL != "", "proxy_display_url": safeProxyDisplayURL(input.ProxyURL)})
 	default:
 		method(w)
 	}
