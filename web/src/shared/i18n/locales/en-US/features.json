@@ -944,5 +944,20 @@
   "Diagnostics sections": "Diagnostics sections",
   "Sort column": "Sort column",
   "Visible columns": "Visible columns",
-  "Intervention time": "Intervention time"
+  "Intervention time": "Intervention time",
+  "Selected": "selected",
+  "Rows per page": "Rows per page",
+  "Page": "Page",
+  "Select all": "Select all",
+  "Actions": "Actions",
+  "Copy selected": "Copy selected",
+  "Copy event": "Copy event",
+  "Export selected": "Export selected",
+  "No matching rows": "No matching rows",
+  "Hide column": "Hide column",
+  "Timestamp / uptime": "Timestamp / uptime",
+  "Selected GC events exported": "Selected GC events exported",
+  "Event copied": "Event copied",
+  "Clipboard access unavailable": "Clipboard access unavailable",
+  "Selected inspection records exported": "Selected inspection records exported"
 }

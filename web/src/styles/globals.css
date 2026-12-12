@@ -257,3 +257,31 @@ input[type="checkbox"]:disabled { cursor: not-allowed; opacity: .45; }
 [data-sonner-toaster] [data-sonner-toast] { border: 1px solid hsl(var(--border)) !important; border-radius: 12px !important; background: hsl(var(--card) / .97) !important; color: hsl(var(--foreground)) !important; box-shadow: 0 12px 36px rgb(15 23 42 / .14), 0 2px 8px rgb(15 23 42 / .06) !important; backdrop-filter: blur(16px) saturate(140%); }
 [data-sonner-toaster] [data-sonner-toast] [data-description] { color: hsl(var(--muted-foreground)) !important; }
 [data-sonner-toaster] [data-sonner-toast] [data-close-button] { border-color: hsl(var(--border)) !important; background: hsl(var(--card)) !important; color: hsl(var(--muted-foreground)) !important; }
+.ui-checkbox { display: inline-flex; width: 16px; height: 16px; flex: 0 0 16px; align-items: center; justify-content: center; border: 1px solid hsl(var(--input)); border-radius: 4px; background: hsl(var(--background)); color: white; cursor: pointer; transition: background .14s,border-color .14s,box-shadow .14s; }
+.ui-checkbox:hover { border-color: hsl(var(--primary)); }
+.ui-checkbox.is-checked,.ui-checkbox.is-indeterminate { border-color: hsl(var(--primary)); background: hsl(var(--primary)); }
+.ui-checkbox:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.ui-checkbox:disabled { cursor: not-allowed; opacity: .45; }
+.ui-checkbox-native { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.ui-data-grid { display: grid; gap: 0; min-width: 0; }
+.ui-data-grid-toolbar { display: flex; min-height: 42px; align-items: center; justify-content: space-between; gap: 10px; padding: 0 0 10px; }
+.ui-data-grid-toolbar-actions,.ui-data-grid-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.ui-data-grid-search { width: min(260px,45vw); height: 34px; border: 1px solid hsl(var(--input)); border-radius: 8px; padding: 0 10px; background: hsl(var(--background)); color: hsl(var(--foreground)); font-size: 12px; outline: none; }
+.ui-data-grid-search:focus { border-color: hsl(var(--ring)); box-shadow: 0 0 0 3px hsl(var(--ring) / .13); }
+.ui-data-grid-selected { color: hsl(var(--primary)); font-size: 11px; font-weight: 600; }
+.ui-data-grid-column-menu,.ui-data-grid-row-menu { min-width: 176px; padding: 7px; border: 1px solid hsl(var(--border)); border-radius: 11px; background: hsl(var(--popover) / .98); color: hsl(var(--popover-foreground)); box-shadow: 0 14px 40px rgb(15 23 42 / .16); backdrop-filter: blur(16px); }
+.ui-data-grid-menu-title { padding: 6px 8px 8px; color: hsl(var(--muted-foreground)); font-size: 10px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; }
+.ui-data-grid-column-option { display: flex; align-items: center; gap: 8px; border-radius: 6px; padding: 6px 8px; font-size: 12px; cursor: pointer; }
+.ui-data-grid-column-option:hover,.ui-data-grid-row-action:hover { background: hsl(var(--accent)); }
+.ui-data-grid-sort { display: inline-flex; align-items: center; gap: 6px; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; }
+.ui-data-grid-sort-idle { opacity: .35; }
+.ui-data-grid-actions-head,.ui-data-grid-actions-cell { width: 44px; text-align: right; }
+.ui-data-grid-select-cell { width: 36px; padding-right: 4px; }
+.ui-data-grid-row-action { display: flex; width: 100%; align-items: center; border-radius: 6px; padding: 7px 9px; color: inherit; font-size: 12px; text-align: left; white-space: nowrap; }
+.ui-data-grid-row-action.is-destructive { color: hsl(var(--destructive)); }
+.ui-data-grid-row-action:disabled { opacity: .4; cursor: not-allowed; }
+.ui-data-grid-footer { display: flex; min-height: 48px; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid hsl(var(--border)); padding: 8px 2px 0; color: hsl(var(--muted-foreground)); font-size: 11px; }
+.ui-data-grid-pagination label { display: flex; align-items: center; gap: 6px; }
+.ui-data-grid-pagination select { height: 30px; border: 1px solid hsl(var(--input)); border-radius: 7px; padding: 0 6px; background: hsl(var(--background)); color: hsl(var(--foreground)); }
+.ui-data-grid-expanded { background: hsl(var(--muted) / .28); }
+@media (max-width: 640px) { .ui-data-grid-toolbar,.ui-data-grid-footer { align-items: stretch; flex-direction: column; } .ui-data-grid-search { width: 100%; } .ui-data-grid-toolbar-actions { justify-content: space-between; flex-wrap: wrap; } .ui-data-grid-pagination { justify-content: space-between; } }

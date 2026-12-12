@@ -944,5 +944,20 @@
   "Diagnostics sections": "诊断功能分区",
   "Sort column": "排序此列",
   "Visible columns": "显示列",
-  "Intervention time": "干预时间"
+  "Intervention time": "干预时间",
+  "Selected": "已选择",
+  "Rows per page": "每页行数",
+  "Page": "第",
+  "Select all": "全选",
+  "Actions": "操作",
+  "Copy selected": "复制所选",
+  "Copy event": "复制事件",
+  "Export selected": "导出所选",
+  "No matching rows": "没有匹配的数据",
+  "Hide column": "隐藏列",
+  "Timestamp / uptime": "时间戳 / 运行时间",
+  "Selected GC events exported": "已导出所选 GC 事件",
+  "Event copied": "事件已复制",
+  "Clipboard access unavailable": "无法访问剪贴板",
+  "Selected inspection records exported": "已导出所选巡检记录"
 }
