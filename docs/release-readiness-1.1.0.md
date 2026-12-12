@@ -47,18 +47,19 @@ This document is the release gate and evidence record for 1.1.0. A checked item 
 - [x] Upgrade test using the `v1.0.0` SQLite schema preserves cluster credentials/configuration, inspection history, diagnostic runs/interventions and operation audit while applying additive schema changes.
 - [x] SQLite data-security behavior and warnings documented; no claim of encryption at rest.
 - [x] Five target archives locally produced and independently checked: Linux amd64/arm64, macOS amd64/arm64 and Windows amd64. Archive integrity, executable headers/architectures and SHA256 checksums verified. Only Linux/amd64 has native runtime smoke evidence so far.
-- [ ] Final release tag is created only after all gates pass; GitHub Release assets and checksums are downloaded and verified after publication.
+- [x] Final release tag `v1.1.0` was created after CI and local acceptance passed; GitHub Release assets and checksums were downloaded and verified after publication.
 
 ## Evidence record
 
 | Gate | Result | Evidence |
 |---|---|---|
-| CI | Pass | https://github.com/sdevit/esinspector/actions/runs/48961445242 — commit `263720bebbf0ad170e83de2b907f367cce20eaf6` |
+| CI | Pass | https://github.com/sdevit/esinspector/actions/runs/48961792135 — release source commit `776971bc3e6ecea35461f944ccbf11b25fe8a16f` |
 | Native binary smoke | Pass (local Linux/amd64) | `scripts/release-smoke.sh /tmp/esinspector-1.1.0 1.1.0` |
 | v1.0.0 database upgrade | Pass (schema-derived fixture) | `TestUpgradeFromV100PreservesOperationalDataAndRestrictsDatabaseMode` |
-| Linux amd64 archive | Pass (local cross-build) | `/tmp/esinspector-release-check/esinspector_1.1.0_linux_amd64`; archive integrity and executable architecture verified |
-| Linux arm64 archive | Pass (local cross-build) | `/tmp/esinspector-release-check/esinspector_1.1.0_linux_arm64`; archive integrity and executable architecture verified |
-| macOS amd64 archive | Pass (local cross-build) | `/tmp/esinspector-release-check/esinspector_1.1.0_darwin_amd64`; archive integrity and executable architecture verified |
-| macOS arm64 archive | Pass (local cross-build) | `/tmp/esinspector-release-check/esinspector_1.1.0_darwin_arm64`; archive integrity and executable architecture verified |
-| Windows amd64 archive | Pass (local cross-build) | `/tmp/esinspector-release-check/esinspector_1.1.0_windows_amd64`; archive integrity and executable architecture verified |
+| Linux amd64 archive | Pass (release workflow + downloaded asset) | ELF x86-64 executable header and archive contents verified; SHA256 verified |
+| Linux arm64 archive | Pass (release workflow + downloaded asset) | ELF aarch64 executable header and archive contents verified; SHA256 verified |
+| macOS amd64 archive | Pass (release workflow + downloaded asset) | Mach-O x86_64 executable header and archive contents verified; SHA256 verified |
+| macOS arm64 archive | Pass (release workflow + downloaded asset) | Mach-O arm64 executable header and archive contents verified; SHA256 verified |
+| Windows amd64 archive | Pass (release workflow + downloaded asset) | Release archive ZIP integrity and PE32+ x86-64 header verified; SHA256 verified |
+| GitHub Release | Published | https://github.com/sdevit/esinspector/releases/tag/v1.1.0 — all five archives and `SHA256SUMS` downloaded; all five checksums passed |
 | Live engine certification | Not verified | No real endpoints configured; not a 1.1.0 release gate for the compatibility-baseline claim |
