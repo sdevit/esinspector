@@ -23,6 +23,14 @@ describe('DataGrid',()=>{
     fireEvent.change(screen.getByLabelText('Rows per page'),{target:{value:'20'}});
     expect(screen.getAllByRole('row')).toHaveLength(21);
   });
+  it('supports server-managed pagination, sorting and filtering without re-slicing server rows',()=>{
+    renderGrid({rows:[rows[20],rows[21]],manualPagination:true,manualSorting:true,manualFiltering:true,totalRows:102,pageSize:20});
+    expect(screen.getByText('node-21')).toBeTruthy();
+    expect(screen.getByText('1–20 / 102')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Next'}));
+    expect(screen.getByText('Page 2 of 6')).toBeTruthy();
+    expect(screen.getByText('node-21')).toBeTruthy();
+  });
   it('filters rows and toggles column visibility',()=>{
     renderGrid({searchable:(row,query)=>row.name.includes(query)});
     fireEvent.change(screen.getByRole('textbox',{name:'Search'}),{target:{value:'node-22'}});

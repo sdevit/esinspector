@@ -1,30 +1,51 @@
-# Inspect Data Grid
+# Inspect Data Grid architecture
 
-`web/src/components/ui/data-grid.tsx` is the shared interactive table for business data. Use it for sortable, pageable datasets that need column visibility, selection, bulk actions, row actions, or expandable details. Keep `Table`, `TableHeader`, `TableBody`, `TableRow`, `TableHead`, and `TableCell` for small purpose-built layouts that do not need grid behavior. Keep TanStack Virtual for high-cardinality views such as the shard and index explorers; do not replace virtualization with client-side pagination.
+Inspect uses one shared data-interaction contract across standard and virtualized tables. The implementation is intentionally dependency-light and uses React state, TanStack Table/Virtual where already present, and TanStack Query for remote data fetching.
 
-## Capabilities
+## Shared state
 
-- Stable row identity through `getRowId`.
-- Per-column sorting with typed `sortValue` functions.
-- Client-side pagination and configurable page sizes.
-- Optional search through a feature-owned `searchable` predicate.
-- Column visibility menu; columns default to visible unless `defaultVisible` is false.
-- Optional row selection, page-level select-all, selected-row counts, and feature-owned bulk actions.
-- Optional row action menus and expandable detail rows.
-- Empty state, keyboard-operable buttons, checkbox semantics, and `aria-sort` state.
+`web/src/components/ui/data-grid-state.ts` defines `DataGridState`:
 
-## Usage guidance
+- `sorting`: one sort field and direction (`asc` / `desc`).
+- `pageIndex` / `pageSize`: zero-based client page index and requested page size.
+- `globalFilter`: the shared free-text query.
+- `filters`: named feature filters, represented as string values.
+- `columnVisibility`: per-column visibility preferences.
 
-- Supply explicit `labels` from the active locale; do not hardcode visible strings in feature components.
-- Use `sortValue` for the actual underlying value, not formatted display text.
-- Provide stable, unique row IDs; never use the current page index as identity.
-- Only enable selection when at least one meaningful bulk action exists.
-- Put destructive actions behind `ConfirmDialog`; DataGrid does not silently confirm or execute destructive work.
-- Keep feature-specific business logic, export formats, clipboard behavior, and permissions in the feature that supplies the actions.
-- Do not use DataGrid for tens of thousands of rows without virtualization. Use the existing virtual table primitives for those screens.
+`useDataGridState` owns the state and optionally persists it under a namespaced, versioned key (`inspect:data-grid:v1:<feature-key>`). Storage is best-effort: disabled/full storage does not prevent the table from working. Give each independent table a stable key; do not reuse a key for unrelated datasets.
 
-## Current migrations
+## Server pagination protocol
 
-- Performance GC correlation: sorting, search, page sizing, column visibility, row selection, export selected, and copy-event row action.
-- Offline Analysis GC pause events: sorting, search, page sizing, column visibility, selection, CSV export selected, and copy-event row action.
-- Inspection history: sorting, search, page sizing, column visibility, selection, JSON export selected, expandable findings, and per-row expand/collapse action.
+`dataGridQueryParams` translates shared state into the API contract:
+
+| Shared state | Query parameter |
+| --- | --- |
+| `pageIndex` | `page` (one-based) |
+| `pageSize` | `page_size` |
+| `sorting.id` | `sort` |
+| `sorting.direction` | `order` |
+| `globalFilter` | `q` |
+| named filters | same key, e.g. `state=UNASSIGNED` |
+
+`dataGridQueryKey` produces a deterministic query-key fragment, sorting filter keys to avoid cache fragmentation caused by object insertion order. Remote endpoints return `DataGridPage<T>` (`items`, `total`, `page`, `page_size`). Keep the query state in the TanStack Query key and pass the returned page to a table in manual mode. Do not client-sort, client-filter, or client-slice an already paginated server response.
+
+`DataGrid` supports `manualPagination`, `manualSorting`, `manualFiltering`, `totalRows`, and controlled `state` / `onStateChange` for server-driven views. Its default mode remains client-side for bounded datasets.
+
+## Virtualized views
+
+- `VirtualIndexTable` now uses the same state and persistence model for search, sorting, and column visibility. It retains TanStack Virtual and bounded DOM rendering.
+- `ExplorerPanel` uses the shared state for shard search, state filter, sort, page, and page size. Its TanStack Query key continues to include the complete server request, and the backend remains responsible for filtering, sorting, and pagination.
+- `VirtualShardTable` uses shared persisted column visibility while retaining the virtualized row renderer.
+
+Virtualization and server pagination solve different problems: server pagination bounds transferred data; virtualization bounds rendered DOM nodes. Keep both when datasets are large.
+
+## Usage rules
+
+1. Use `DataGrid` for bounded feature tables; provide stable row IDs and localized labels.
+2. Use `useDataGridState` when a feature needs custom controls or a virtualized renderer but must share the same data contract.
+3. Use `dataGridQueryParams` and `dataGridQueryKey` rather than hand-building query state serialization.
+4. Treat page indices as zero-based in React state and convert to one-based only at the API boundary.
+5. Debounce/defer free-text search before issuing network requests; reset page index when search, filters, sorting, or page size changes.
+6. Scope persisted preferences by feature and cluster/dataset where appropriate.
+7. Keep server totals authoritative. Never infer total rows from the current page length.
+8. Do not use client pagination as a substitute for server pagination on large datasets.

@@ -20,8 +20,10 @@ import type { IndexInfo } from '@/services/api';
 import { Popover, PopoverContent } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
+import { useDataGridState } from '@/components/ui/use-data-grid-state';
+import type { DataGridState } from '@/components/ui/data-grid-state';
 
-type Props = { data: IndexInfo[]; onSelect?: (index: IndexInfo) => void; height?: number; compact?: boolean };
+type Props = { data: IndexInfo[]; onSelect?: (index: IndexInfo) => void; height?: number; compact?: boolean; storageKey?: string };
 
 function createColumns(t: (key: string) => string): ColumnDef<IndexInfo>[] {
   return [
@@ -37,13 +39,16 @@ function createColumns(t: (key: string) => string): ColumnDef<IndexInfo>[] {
   ];
 }
 
-export function VirtualIndexTable({ data, onSelect, height = 620, compact = false }: Props) {
+export function VirtualIndexTable({ data, onSelect, height = 620, compact = false, storageKey = 'indices' }: Props) {
   const { t } = useTranslation('features');
   const columns = React.useMemo(() => createColumns(t), [t]);
-  const [filter, setFilter] = React.useState('');
-  const deferredFilter = useDeferredValue(filter);
-  const [sorting, setSorting] = React.useState<SortingState>([{ id: 'store_bytes', desc: true }]);
-  const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({ primary_store_bytes: false });
+  const grid = useDataGridState({ storageKey, initialState: { sorting: { id: 'store_bytes', direction: 'desc' }, columnVisibility: { primary_store_bytes: false } } });
+  const { state: gridState, setState: setGridState } = grid;
+  const deferredFilter = useDeferredValue(gridState.globalFilter);
+  const sorting: SortingState = gridState.sorting ? [{ id: gridState.sorting.id, desc: gridState.sorting.direction === 'desc' }] : [];
+  const columnVisibility: VisibilityState = gridState.columnVisibility;
+  const setSorting = (updater: SortingState | ((current: SortingState) => SortingState)) => { const next = typeof updater === 'function' ? updater(sorting) : updater; setGridState({ sorting: next[0] ? { id: next[0].id, direction: next[0].desc ? 'desc' : 'asc' } : null }); };
+  const setColumnVisibility = (updater: VisibilityState | ((current: VisibilityState) => VisibilityState)) => { const next = typeof updater === 'function' ? updater(columnVisibility) : updater; setGridState({ columnVisibility: next }); };
   const parentRef = React.useRef<HTMLDivElement>(null);
   const filtered = React.useMemo(() => {
     const query = deferredFilter.trim().toLocaleLowerCase();
@@ -57,7 +62,7 @@ export function VirtualIndexTable({ data, onSelect, height = 620, compact = fals
 
   return <section className="virtual-index-table" aria-label={t('Index table')}>
     <div className="virtual-index-toolbar">
-      <Input aria-label={t('Filter indices')} placeholder={t('Filter indices…')} value={filter} onChange={event => { setFilter(event.target.value); virtualizer.scrollToOffset(0); }} />
+      <Input aria-label={t('Filter indices')} placeholder={t('Filter indices…')} value={gridState.globalFilter} onChange={event => { setGridState({ globalFilter: event.target.value, pageIndex: 0 }); virtualizer.scrollToOffset(0); }} />
       <span className="virtual-index-count" aria-live="polite">{formatNumber(filtered.length)} {t('indices')}</span>
       <Popover.Root><Popover.Trigger render={<Button type="button" variant="outline" size="sm"/>}>{t('Columns')}</Popover.Trigger><PopoverContent aria-label={t('Visible columns')} align="end" className="min-w-48"><div className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t('Visible columns')}</div>{table.getAllLeafColumns().map(column => <label className="ui-popover-check" key={column.id}><input type="checkbox" checked={column.getIsVisible()} onChange={column.getToggleVisibilityHandler()}/>{String(column.columnDef.header)}</label>)}</PopoverContent></Popover.Root>
     </div>

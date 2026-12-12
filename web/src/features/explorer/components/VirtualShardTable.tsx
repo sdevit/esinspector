@@ -5,8 +5,12 @@ import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tan
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { formatBytes, formatNumber } from '@/shared/lib/format';
 import type { ExplorerShard } from '@/services/api';
+import { useDataGridState } from '@/components/ui/use-data-grid-state';
+import { Popover, PopoverContent } from '@/components/ui/popover';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 
-type Props = { data: ExplorerShard[]; total: number; height?: number };
+type Props = { data: ExplorerShard[]; total: number; height?: number; storageKey?: string };
 const widths: Record<string, number> = { index: 240, shard: 72, primary: 90, state: 120, node: 160, ip: 130, docs: 110, store: 120, unassigned_reason: 220 };
 function createColumns(t: (key: string) => string): ColumnDef<ExplorerShard>[] {
   return [
@@ -22,19 +26,22 @@ function createColumns(t: (key: string) => string): ColumnDef<ExplorerShard>[] {
   ];
 }
 
-export function VirtualShardTable({ data, total, height = 620 }: Props) {
+export function VirtualShardTable({ data, total, height = 620, storageKey = 'cluster-shards-columns' }: Props) {
   const { t } = useTranslation('features');
   const columns = useMemo(() => createColumns(t), [t]);
   const parentRef = useRef<HTMLDivElement>(null);
-  const table = useReactTable({ data, columns, getCoreRowModel: getCoreRowModel(), getRowId: row => `${row.index}:${row.shard}:${row.primary}:${row.node}` });
+  const grid = useDataGridState({ storageKey, initialState: { columnVisibility: { unassigned_reason: false } } });
+  const columnVisibility = grid.state.columnVisibility;
+  const table = useReactTable({ data, columns, state: { columnVisibility }, onColumnVisibilityChange: updater => grid.setState({ columnVisibility: typeof updater === 'function' ? updater(columnVisibility) : updater }), getCoreRowModel: getCoreRowModel(), getRowId: row => `${row.index}:${row.shard}:${row.primary}:${row.node}` });
   const rows = table.getRowModel().rows;
   const virtualizer = useVirtualizer({ count: rows.length, getScrollElement: () => parentRef.current, estimateSize: () => 42, overscan: 12 });
   const virtualRows = virtualizer.getVirtualItems();
-  const totalWidth = useMemo(() => table.getAllLeafColumns().reduce((sum, column) => sum + (widths[column.id] ?? 120), 0), [table]);
-  return <section className="virtual-shard-table" aria-label={t("Virtualized shard table")}>
+  const visibleColumns = table.getVisibleLeafColumns();
+  const totalWidth = useMemo(() => visibleColumns.reduce((sum, column) => sum + (widths[column.id] ?? 120), 0), [visibleColumns]);
+  return <section className="virtual-shard-table" aria-label={t("Virtualized shard table")}><div className="mb-2 flex justify-end"><Popover.Root><Popover.Trigger render={<Button type="button" variant="outline" size="sm"/>}>{t("Columns")}</Popover.Trigger><PopoverContent align="end" aria-label={t("Visible columns")} className="min-w-48"><div className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t("Visible columns")}</div>{table.getAllLeafColumns().map(column=><label key={column.id} className="ui-popover-check"><Checkbox checked={column.getIsVisible()} onCheckedChange={column.getToggleVisibilityHandler()}/>{String(column.columnDef.header)}</label>)}</PopoverContent></Popover.Root></div>
     <div ref={parentRef} className="virtual-shard-scroll" style={{ height }} role="region" aria-label={t("Scrollable shard results")} tabIndex={0}>
       <table className="virtual-shard-grid" style={{ width: totalWidth, minWidth: '100%' }}>
-        <thead><tr>{table.getHeaderGroups().map(group => group.headers.map(header => <th key={header.id} style={{ width: widths[header.column.id] ?? 120 }}><span>{flexRender(header.column.columnDef.header, header.getContext())}</span></th>))}</tr></thead>
+        <thead><tr>{table.getHeaderGroups().map(group => group.headers.map(header => header.column.getIsVisible() && <th key={header.id} style={{ width: widths[header.column.id] ?? 120 }}><span>{flexRender(header.column.columnDef.header, header.getContext())}</span></th>))}</tr></thead>
         <tbody style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
           {virtualRows.map(virtualRow => {
             const row = rows[virtualRow.index];
@@ -42,7 +49,7 @@ export function VirtualShardTable({ data, total, height = 620 }: Props) {
               {row.getVisibleCells().map(cell => <td key={cell.id} style={{ width: widths[cell.column.id] ?? 120, flex: `0 0 ${widths[cell.column.id] ?? 120}px` }}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}
             </tr>;
           })}
-          {!rows.length && <tr className="virtual-shard-empty"><td colSpan={columns.length}>{t("No shards match the current filters")}</td></tr>}
+          {!rows.length && <tr className="virtual-shard-empty"><td colSpan={Math.max(1,visibleColumns.length)}>{t("No shards match the current filters")}</td></tr>}
         </tbody>
       </table>
     </div>
