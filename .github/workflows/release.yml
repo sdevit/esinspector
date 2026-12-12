@@ -54,6 +54,12 @@ jobs:
       - name: Test language switching and persistence
         run: pnpm run test:i18n
         working-directory: web
+      - name: Check diagnostic message catalogs
+        run: pnpm run check:diagnostics-i18n
+        working-directory: web
+      - name: Verify release version metadata
+        run: test "$(node -p 'require("./package.json").version')" = "1.1.0"
+        working-directory: web
       - name: Verify legacy UI dependencies are removed
         run: pnpm run check:no-legacy-ui
         working-directory: web
@@ -85,6 +91,10 @@ jobs:
         run: go test -race ./internal/...
       - name: Vet backend
         run: go vet ./internal/...
+      - name: Build versioned single binary
+        run: go build -trimpath -ldflags '-s -w -X main.version=v1.1.0 -X github.com/sdevit/esinspector/internal/httpapi.Version=1.1.0' -o inspector .
+      - name: Smoke test single binary
+        run: ./scripts/release-smoke.sh ./inspector 1.1.0
 
   build:
     name: Build ${{ matrix.goos }}-${{ matrix.goarch }}
@@ -147,14 +157,27 @@ jobs:
           if [[ "$GOOS" == "windows" ]]; then EXT=".exe"; fi
           CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build \
             -trimpath \
-            -ldflags "-s -w -X main.version=${REF_NAME}" \
+            -ldflags "-s -w -X main.version=${REF_NAME} -X github.com/sdevit/esinspector/internal/httpapi.Version=${VERSION}" \
             -o "dist/${NAME}/esinspector${EXT}" .
           cp README.md "dist/${NAME}/README.md"
+          cp docs/release-readiness-1.1.0.md "dist/${NAME}/RELEASE-READINESS.md"
+          cp CHANGELOG.md "dist/${NAME}/CHANGELOG.md"
           if [[ "$GOOS" == "windows" ]]; then
             (cd dist && zip -qr "${NAME}.zip" "${NAME}")
+            unzip -t "dist/${NAME}.zip"
           else
             tar -C dist -czf "dist/${NAME}.tar.gz" "${NAME}"
+            tar -tzf "dist/${NAME}.tar.gz" | grep -Fx "${NAME}/esinspector"
           fi
+          BINARY="dist/${NAME}/esinspector${EXT}"
+          DESCRIPTION=$(file "$BINARY")
+          case "$GOOS/$GOARCH" in
+            linux/amd64)  [[ "$DESCRIPTION" == *"ELF 64-bit"* && "$DESCRIPTION" == *"x86-64"* ]] ;;
+            linux/arm64)  [[ "$DESCRIPTION" == *"ELF 64-bit"* && "$DESCRIPTION" == *"ARM aarch64"* ]] ;;
+            darwin/amd64) [[ "$DESCRIPTION" == *"Mach-O 64-bit"* && "$DESCRIPTION" == *"x86_64"* ]] ;;
+            darwin/arm64) [[ "$DESCRIPTION" == *"Mach-O 64-bit"* && "$DESCRIPTION" == *"arm64"* ]] ;;
+            windows/amd64) [[ "$DESCRIPTION" == *"PE32+ executable"* && "$DESCRIPTION" == *"x86-64"* ]] ;;
+          esac
       - name: Upload release archive
         uses: actions/upload-artifact@v7
         with:

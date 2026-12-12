@@ -1,0 +1,25 @@
+# Changelog
+
+## [1.1.0] - Unreleased
+
+### Added
+- Cluster Explorer with node resource views, shard placement and cluster topology.
+- Index profiling and storage-map visualization.
+- Server-filtered and paginated shard inventory with virtualized rendering and recovery progress.
+- Evidence-oriented diagnostics with a versioned rule manifest, persisted reports and root-cause review records.
+- Embedded VictoriaMetrics-backed performance history with bounded retention and restart recovery.
+- Guided DevTools with read-only request policy, explicit mutation mode, per-request confirmation and audit history.
+- Offline Analysis evidence export and local JVM GC log import.
+- Simplified Chinese and English UI/diagnostic catalogs.
+- Independent Elasticsearch, OpenSearch and Easysearch adapter registrations and centralized outbound request execution.
+
+### Changed
+- Frontend architecture and initial JavaScript loading are optimized around feature-level lazy chunks.
+- Shard inventory pagination reduces browser payload and rendered DOM; the Elasticsearch-compatible upstream CAT shard response is still collected as a complete snapshot.
+- `/api/health` reports the build version instead of a hard-coded development version.
+
+### Compatibility and limitations
+- Product-specific adapters still share the compatibility client's operation and response-normalization implementation. No live product/version/security profile is certified by this release candidate.
+- SQLite cluster credentials are not encrypted at rest. The database file is created with owner-only permissions; protect database sidecars and backups.
+- The web UI has no login or application-level authorization. Keep the listener on loopback or put remote access behind a trusted authenticated TLS boundary.
+- Diagnostics are evidence-based hypotheses and recommendations, not proof of root cause.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/sdevit/esinspector/internal/domain"
+	"os"
 	"time"
 
 	"github.com/sdevit/esinspector/internal/repository"
@@ -242,5 +243,58 @@ func TestDiagnosticInterventionSchemaMigratesExistingDatabase(t *testing.T) {
 	}
 	if len(rows) != 1 || rows[0].ID != event.ID || len(rows[0].ControlNodeIDs) != 1 || rows[0].Confounders["traffic"] != "stable" {
 		t.Fatalf("legacy schema migration did not persist new fields: %+v", rows)
+	}
+}
+
+func TestUpgradeFromV100PreservesOperationalDataAndRestrictsDatabaseMode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "v1.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`
+CREATE TABLE clusters (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,endpoint TEXT NOT NULL,auth_type TEXT NOT NULL DEFAULT 'none',username TEXT NOT NULL DEFAULT '',password TEXT NOT NULL DEFAULT '',api_key TEXT NOT NULL DEFAULT '',insecure_skip_verify INTEGER NOT NULL DEFAULT 0,version TEXT NOT NULL DEFAULT '',distribution TEXT NOT NULL DEFAULT '',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE inspections (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,status TEXT NOT NULL,finding_count INTEGER NOT NULL DEFAULT 0,findings TEXT NOT NULL DEFAULT '[]',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE diagnostic_runs (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,generated_at DATETIME NOT NULL,finding_count INTEGER NOT NULL,critical_count INTEGER NOT NULL,warning_count INTEGER NOT NULL,info_count INTEGER NOT NULL,report TEXT NOT NULL);
+CREATE TABLE diagnostic_interventions (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,root_cause_id TEXT NOT NULL,occurred_at DATETIME NOT NULL,title TEXT NOT NULL,action TEXT NOT NULL,notes TEXT NOT NULL DEFAULT '',control_node_ids TEXT NOT NULL DEFAULT '[]',confounders TEXT NOT NULL DEFAULT '{}',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE operation_audit (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,method TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',status_code INTEGER NOT NULL DEFAULT 0,duration_ms INTEGER NOT NULL DEFAULT 0,outcome TEXT NOT NULL,error TEXT NOT NULL DEFAULT '',confirmed INTEGER NOT NULL DEFAULT 0,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
+INSERT INTO clusters(id,name,endpoint,auth_type,username,password,api_key,distribution) VALUES(7,'production','https://search.example:9200','basic','operator','preserve-me','', 'OpenSearch');
+INSERT INTO inspections(id,cluster_id,status,finding_count,findings) VALUES(11,7,'completed',1,'[{"code":"KEEP"}]');
+INSERT INTO diagnostic_runs(id,cluster_id,generated_at,finding_count,critical_count,warning_count,info_count,report) VALUES(12,7,'2026-01-01T00:00:00Z',1,0,1,0,'{"findings":[{"code":"KEEP"}]}');
+INSERT INTO diagnostic_interventions(id,cluster_id,root_cause_id,occurred_at,title,action,notes,control_node_ids,confounders) VALUES(13,7,'root:cpu','2026-01-01T00:00:00Z','Tune','Adjusted','retain','["node-a"]','{"traffic":"stable"}');
+INSERT INTO operation_audit(id,cluster_id,method,path,body,status_code,duration_ms,outcome,error,confirmed) VALUES(14,7,'POST','/_cluster/reroute','{}',200,3,'success','',1);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	cluster, err := store.GetCluster(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cluster.Engine != "opensearch" || cluster.Password != "preserve-me" || cluster.Username != "operator" {
+		t.Fatalf("cluster data lost during upgrade: %+v", cluster)
+	}
+	for _, item := range []struct {
+		table string
+		id    int
+	}{{"inspections", 11}, {"diagnostic_runs", 12}, {"diagnostic_interventions", 13}, {"operation_audit", 14}} {
+		var count int
+		if err := store.DB.QueryRow("SELECT COUNT(*) FROM "+item.table+" WHERE id=?", item.id).Scan(&count); err != nil || count != 1 {
+			t.Fatalf("%s record %d not preserved: count=%d err=%v", item.table, item.id, count, err)
+		}
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0600 {
+		t.Fatalf("database mode = %o, want 600", got)
 	}
 }

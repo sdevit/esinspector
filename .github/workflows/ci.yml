@@ -76,5 +76,7 @@ jobs:
         run: go test -race ./internal/...
       - name: Vet backend
         run: go vet ./internal/...
-      - name: Build single binary
-        run: go build -trimpath -ldflags '-s -w' -o inspector .
+      - name: Build versioned single binary
+        run: go build -trimpath -ldflags '-s -w -X main.version=1.1.0 -X github.com/sdevit/esinspector/internal/httpapi.Version=1.1.0' -o inspector .
+      - name: Smoke test single binary
+        run: ./scripts/release-smoke.sh ./inspector 1.1.0

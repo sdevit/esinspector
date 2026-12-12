@@ -1,24 +1,29 @@
 # ESInspector
 
+**Target release:** 1.1.0 (not yet published)
+
 Inspector is a local-first inspection and operations console for Elasticsearch, OpenSearch and Easysearch.
 
 ## Features
 
-- Connect clusters using no authentication, Basic Auth or API Key.
+- Connect clusters using no authentication, Basic Auth or API Key; automatic product detection with an explicit engine override for ambiguous compatibility modes.
 - Cluster overview: version, nodes, indices, shards, JVM heap and disk metrics.
 - Index explorer with filtering, sortable/configurable columns, per-index field counts and expandable deep-dive details.
 - Index profiler: recursively browsable mapping field tree (including object/multi-fields/runtime fields), field-type distribution, index settings, aliases, document/store statistics, indexing/search counters, segment and cache/merge metrics, plus raw mapping JSON.
 - Cluster Explorer: node roles and resource pressure, per-node shard placement, cluster settings, and a cluster-wide topology view.
-- Shard Analyzer: searchable/filterable primary and replica shard inventory, unassigned reasons, relocating/initializing states, and active recovery stages with file/byte/translog progress.
+- Shard Analyzer: server-filtered and paginated primary/replica inventory, unassigned reasons, relocating/initializing states, and active recovery stages with file/byte/translog progress.
 - Node resource overview.
 - Scenario-based baseline inspections for red/yellow cluster health, JVM pressure, unassigned/high shard counts, zero-replica indices, oversized/undersized primary shards and deleted-document ratios.
 - Diagnostics rule engine correlates live cluster health, shard placement/allocation, per-node JVM and thread-pool telemetry, index statistics, and saved inspection history into evidence-backed findings with severity, confidence, root-cause context and remediation guidance (`GET /api/clusters/{id}/diagnostics`). Partial optional telemetry failures are reported alongside findings instead of discarding the entire report.
 - Inspection runs persist complete findings, evidence and remediation guidance; historical runs can be expanded and filtered by severity.
-- Inspection history persisted in SQLite.
+- Inspection history, diagnostic reports, configuration, DevTools history and operation audit persisted in SQLite.
 - Guided DevTools console with API path suggestions, request examples, endpoint-aware hints, JSON request bodies, response formatting, status and latency.
 - DevTools request history persisted in SQLite; guided mode allows GET and an explicit allowlist of read-only POST APIs.
 - Explicit 15-minute operation mode for mutating DevTools requests, with a warning before enabling and a separate per-request confirmation.
 - SQLite operation audit log records mutation attempts, request payloads, HTTP status, duration, outcome and confirmation state.
+- Offline Analysis: export a versioned evidence bundle without cluster credentials/endpoints and import JVM GC logs locally.
+- Performance Analyzer: embedded VictoriaMetrics storage with bounded retention and restart persistence.
+- Internationalized UI and diagnostic messages (Simplified Chinese and English).
 - Single-binary distribution: Vite builds into `web/.public`, then Go embeds the frontend at compile time.
 
 ## Releases and dependency updates
@@ -28,16 +33,18 @@ Inspector is a local-first inspection and operations console for Elasticsearch, 
 - Release archives are provided for Linux (amd64/arm64), macOS (amd64/arm64) and Windows (amd64), with a `SHA256SUMS` file.
 - To rebuild an existing tagged release, run the **Release** workflow manually and provide its tag.
 
+The release notes are in [CHANGELOG.md](CHANGELOG.md); the checklist, known limitations and acceptance evidence are tracked in [Release Readiness 1.1.0](docs/release-readiness-1.1.0.md). Do not publish the final tag until every required gate is checked.
+
 Create a release by pushing a version tag, for example:
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 ## Development
 
-Requirements: Go 1.27.5, Node.js 22, Corepack and pnpm 10.32.1 (pinned in `web/package.json`).
+Requirements: Go 1.27.5 (module language version 1.27.4), Node.js 22, Corepack and pnpm 10.32.1 (pinned in `web/package.json`).
 
 ```bash
 make web
@@ -46,7 +53,7 @@ make build
 ./inspector
 ```
 
-The default executable is `inspector`; the default listener is `127.0.0.1:8080` and the existing default database remains `~/.esinspector/data.db` (database file permissions are restricted to the current user). Cluster credentials are stored in SQLite and are **not encrypted at rest**; protect the database and its backups. Binding to localhost is intentional: the UI has no login, so do not expose it to an untrusted network. To listen on another interface, set `INSPECTOR_LISTEN` (legacy `ESINSPECTOR_LISTEN` remains supported) or pass `-listen` and protect access at the network layer.
+The default executable is `inspector`; the default listener is `127.0.0.1:8080` and the existing default database remains `~/.esinspector/data.db` (database file permissions are restricted to the current user). Cluster credentials are stored in SQLite and are **not encrypted at rest**; protect the database, WAL/SHM files and backups with operating-system permissions and encryption at rest where required. Binding to localhost is intentional: the UI has no login or application-level user authentication, so do not expose it to an untrusted network. HTTPS and access control for remote deployments must be provided by a trusted reverse proxy/network boundary. TLS certificate verification can be disabled per cluster; use that option only for controlled environments. To listen on another interface, set `INSPECTOR_LISTEN` (legacy `ESINSPECTOR_LISTEN` remains supported) or pass `-listen` and protect access at the network layer.
 
 See [Platform and Search Engine Adapters](docs/architecture/platform-and-engines.md) for engine identification, compatibility boundaries and the planned adapter ports. See the [Search Engine Compatibility Matrix](docs/architecture/engine-compatibility-matrix.md) for the live contract test and current verification status.
 

@@ -22,6 +22,8 @@ import (
 	_ "github.com/sdevit/esinspector/internal/engines/opensearch"
 )
 
+var Version = "dev"
+
 type Server struct {
 	DevTools    *devtoolsapp.Service
 	Clusters    *clusterapp.Service
@@ -60,7 +62,7 @@ func (s *Server) Start(ctx context.Context) {
 }
 func (s *Server) routes() {
 	s.Mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
-		write(w, 200, map[string]any{"status": "ok", "version": "0.1.0"})
+		write(w, 200, map[string]any{"status": "ok", "version": Version})
 	})
 	s.Mux.HandleFunc("/api/settings", s.settings)
 	s.Mux.HandleFunc("/api/clusters", s.clusters)
