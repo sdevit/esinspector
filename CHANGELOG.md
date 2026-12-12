@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.2.0] - Unreleased
+## [1.2.0] - 2026-12-12
 
 ### Added
 - Structured server-side shard filters with field/operator allowlists and `eq`, `neq`, `contains`, `gt`, `gte`, `lt`, `lte`, and `in` operators.
@@ -39,3 +39,15 @@
 - SQLite cluster credentials are not encrypted at rest. The database file is created with owner-only permissions; protect database sidecars and backups.
 - The web UI has no login or application-level authorization. Keep the listener on loopback or put remote access behind a trusted authenticated TLS boundary.
 - Diagnostics are evidence-based hypotheses and recommendations, not proof of root cause.
+
+## [Unreleased]
+
+### Added
+- GitHub community health files, issue forms, pull request checklist, contribution guide, security policy, support guide and project governance documentation.
+- Repository formatting defaults via `.editorconfig` and `.gitattributes`.
+
+### Changed
+- README now reflects Inspect 1.2.0 and links to the current contribution and release documentation.
+
+### Pending
+- Select and add an explicit project license before claiming an OSI-approved open-source license.

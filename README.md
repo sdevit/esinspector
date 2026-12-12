@@ -1,8 +1,12 @@
 # Inspect
 
-**Version:** 1.1.0
+[![CI](https://github.com/sdevit/esinspector/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sdevit/esinspector/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/sdevit/esinspector)](https://github.com/sdevit/esinspector/releases/latest)
+[![GitHub Issues](https://img.shields.io/github/issues/sdevit/esinspector)](https://github.com/sdevit/esinspector/issues)
 
-Inspector is a local-first inspection and operations console for Elasticsearch, OpenSearch and Easysearch.
+**Current release:** [v1.2.0](https://github.com/sdevit/esinspector/releases/tag/v1.2.0)
+
+Inspect is a local-first inspection and operations console for Elasticsearch, OpenSearch and Easysearch.
 
 ## Features
 
@@ -33,13 +37,13 @@ Inspector is a local-first inspection and operations console for Elasticsearch, 
 - Release archives are provided for Linux (amd64/arm64), macOS (amd64/arm64) and Windows (amd64), with a `SHA256SUMS` file.
 - To rebuild an existing tagged release, run the **Release** workflow manually and provide its tag.
 
-The release notes are in [CHANGELOG.md](CHANGELOG.md); the checklist, known limitations and acceptance evidence are tracked in [Release Readiness 1.1.0](docs/release-readiness-1.1.0.md). Do not publish the final tag until every required gate is checked.
+The release notes are in [CHANGELOG.md](CHANGELOG.md); release acceptance records are tracked in [Release Readiness 1.2.0](docs/release-readiness-1.2.0.md). See [CONTRIBUTING.md](CONTRIBUTING.md) for development and contribution rules, [SECURITY.md](SECURITY.md) for private vulnerability reporting, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community expectations.
 
 Create a release by pushing a version tag, for example:
 
 ```bash
-git tag v1.1.0
-git push origin v1.1.0
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
 ## Development
@@ -53,7 +57,7 @@ make build
 ./inspect
 ```
 
-The default executable is `inspect`; the default listener is `127.0.0.1:8080` and the existing default database remains `~/.esinspector/data.db` (database file permissions are restricted to the current user). Cluster credentials are stored in SQLite and are **not encrypted at rest**; protect the database, WAL/SHM files and backups with operating-system permissions and encryption at rest where required. Binding to localhost is intentional: the UI has no login or application-level user authentication, so do not expose it to an untrusted network. HTTPS and access control for remote deployments must be provided by a trusted reverse proxy/network boundary. TLS certificate verification can be disabled per cluster; use that option only for controlled environments. To listen on another interface, set `INSPECTOR_LISTEN` (legacy `ESINSPECTOR_LISTEN` remains supported) or pass `-listen` and protect access at the network layer.
+The product name and executable are `Inspect` / `inspect`; the default listener is `127.0.0.1:8080` and the existing default database remains `~/.esinspector/data.db` (database file permissions are restricted to the current user). Cluster credentials are stored in SQLite and are **not encrypted at rest**; protect the database, WAL/SHM files and backups with operating-system permissions and encryption at rest where required. Binding to localhost is intentional: the UI has no login or application-level user authentication, so do not expose it to an untrusted network. HTTPS and access control for remote deployments must be provided by a trusted reverse proxy/network boundary. TLS certificate verification can be disabled per cluster; use that option only for controlled environments. To listen on another interface, set `INSPECTOR_LISTEN` (legacy `ESINSPECTOR_LISTEN` remains supported) or pass `-listen` and protect access at the network layer.
 
 See [Platform and Search Engine Adapters](docs/architecture/platform-and-engines.md) for engine identification, compatibility boundaries and the planned adapter ports. See the [Search Engine Compatibility Matrix](docs/architecture/engine-compatibility-matrix.md) for the live contract test and current verification status.
 
@@ -104,3 +108,9 @@ The repository is organized as a Go backend and an independently buildable front
 The frontend is built from `web/` (`make web`, `make dev`, `make test-web`). Its generated `web/.public` directory is embedded by Go, preserving the single-binary deployment model. Frontend server state is managed by TanStack Query (query caching, refetching and invalidation); persisted browser preferences and the in-memory GC analysis session use small `useSyncExternalStore` stores; transient form, editor and panel state stays local to each feature. UI copy is translated through paired `zh-CN`/`en-US` catalogs; feature catalogs are loaded with their lazy feature chunks to protect the initial JavaScript budget. Diagnostic, inspection and performance findings expose stable `message_code` plus structured `message_params`; the frontend resolves locale-specific templates by semantic code and retains legacy English text fields for API/history compatibility. The HTTP runtime is Fiber v2 with recovery, request ID, access logging and compression middleware. Existing API handlers are adapted at the transport boundary during the migration, keeping API semantics stable while allowing route handlers and domain services to be migrated incrementally.
 
 Backend dependencies point inward: domain models and repository ports do not depend on SQLite or HTTP. Application use cases are split by business capability; `infrastructure/persistence/sqlite` is the concrete repository adapter, `engines/compat` owns shared Elasticsearch-compatible API access; `platform` owns cross-cutting runtime services and identifies Elasticsearch, OpenSearch and Easysearch without coupling diagnostic rules to a vendor, and `diagnostics` evaluates immutable snapshots without knowing how telemetry was collected. `GET /api/clusters/{id}/diagnostics` assembles timestamped observations and prior inspection evidence into a diagnostic report. Feature UI code belongs under `web/src/features/<feature>` rather than growing the application page into a monolith.
+
+## Project governance and community
+
+Inspect welcomes focused, evidence-backed contributions. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Bug reports and feature proposals use the GitHub issue forms. Security issues must be reported privately; see [SECURITY.md](SECURITY.md). Project decision-making and release responsibilities are described in [GOVERNANCE.md](GOVERNANCE.md).
+
+**License status:** A project license has not yet been selected. Until a `LICENSE` file is added, do not assume that the source is available under an OSI-approved open-source license or that redistribution and modification rights are granted.
