@@ -9,19 +9,25 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
           go-version: '1.27.5'
           cache: true
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v5
         with:
           version: 10.32.1
       - name: Setup Node
@@ -33,14 +39,20 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
         working-directory: web
+      - name: Lint GitHub Actions workflows
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color=false
+      - name: Verify Apache-2.0 license files
+        run: |
+          grep -Fq "Apache License" LICENSE
+          grep -Fq "Version 2.0, January 2004" LICENSE
+          grep -Fq "Copyright 2026 Inspect contributors" NOTICE
+      - name: Verify Go formatting
+        run: test -z "$(gofmt -l $(git ls-files '*.go'))"
       - name: Type check
         run: pnpm run typecheck
         working-directory: web
       - name: Check internationalization catalogs and source keys
         run: pnpm run check:i18n
-        working-directory: web
-      - name: Test language switching and persistence
-        run: pnpm run test:i18n
         working-directory: web
       - name: Check diagnostic message catalogs
         run: pnpm run check:diagnostics-i18n
@@ -48,23 +60,11 @@ jobs:
       - name: Verify legacy UI dependencies are removed
         run: pnpm run check:no-legacy-ui
         working-directory: web
-      - name: Test migrated UI safety and treemap behavior
-        run: pnpm run test:migration
-        working-directory: web
-      - name: Test server-paginated shard explorer
-        run: pnpm run test:explorer
-        working-directory: web
-      - name: Test virtualized shard table
-        run: pnpm run test:shards
-        working-directory: web
       - name: Test GC log parser
         run: pnpm run test:gc-parser
         working-directory: web
-      - name: Test virtualized index table (10k/50k)
-        run: pnpm run test:virtual-table
-        working-directory: web
-      - name: Test settings and GC session stores
-        run: pnpm run test:stores
+      - name: Run complete frontend test suite
+        run: pnpm exec vitest run --config vitest.config.ts --maxWorkers=1
         working-directory: web
       - name: Build frontend
         run: pnpm run build
@@ -73,9 +73,9 @@ jobs:
         run: pnpm run check:bundle
         working-directory: web
       - name: Test backend
-        run: go test -race ./internal/...
+        run: go test -race ./...
       - name: Vet backend
-        run: go vet ./internal/...
+        run: go vet ./...
       - name: Build versioned single binary
         run: go build -trimpath -ldflags '-s -w -X main.version=1.2.0 -X github.com/sdevit/esinspector/internal/httpapi.Version=1.2.0' -o inspect .
       - name: Smoke test single binary

@@ -59,6 +59,6 @@ Pull requests should explain motivation, design, compatibility impact, tests and
 
 Maintainers may request changes, narrow scope or defer a contribution to keep the release and compatibility guarantees reliable. Submitting a PR does not imply acceptance or a release commitment.
 
-## License status
+## License
 
-The repository does not yet contain a `LICENSE` file. The maintainers must select and publish the project license before the repository can make a clear open-source licensing grant. Until then, do not assume contributions or source code are available under a particular license. The contribution terms will be updated together with the selected license.
+Inspect is distributed under the [Apache License, Version 2.0](LICENSE). By submitting a contribution, you agree that your contribution is licensed under the same license. You retain the copyright to your contributions; the project does not require copyright assignment. See `NOTICE` for the project attribution notice.

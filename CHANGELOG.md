@@ -43,11 +43,14 @@
 ## [Unreleased]
 
 ### Added
-- GitHub community health files, issue forms, pull request checklist, contribution guide, security policy, support guide and project governance documentation.
+- GitHub community health files, issue forms, pull request checklist, contribution guide, security policy, support guide, governance and code ownership documentation.
+- Apache-2.0 license and project attribution notice.
+- CodeQL, Gitleaks and Dependency Review workflows; automatic PR labels.
+- Release SBOM generation and artifact provenance / SBOM attestations.
+- Installation, upgrade and troubleshooting guides.
 - Repository formatting defaults via `.editorconfig` and `.gitattributes`.
 
 ### Changed
-- README now reflects Inspect 1.2.0 and links to the current contribution and release documentation.
-
-### Pending
-- Select and add an explicit project license before claiming an OSI-approved open-source license.
+- README now reflects Inspect 1.2.0 and links to the current contribution, release, installation and troubleshooting documentation.
+- CI and Release workflows enforce actionlint, Go formatting, full Go validation and the complete frontend test suite.
+- Dependabot now monitors the frontend lockfile under `/web`.
