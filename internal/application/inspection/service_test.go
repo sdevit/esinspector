@@ -13,6 +13,9 @@ import (
 
 	"github.com/sdevit/esinspector/internal/domain"
 	_ "github.com/sdevit/esinspector/internal/engines/compat"
+	_ "github.com/sdevit/esinspector/internal/engines/easysearch"
+	_ "github.com/sdevit/esinspector/internal/engines/elasticsearch"
+	_ "github.com/sdevit/esinspector/internal/engines/opensearch"
 	"github.com/sdevit/esinspector/internal/infrastructure/persistence/sqlite"
 )
 

@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/sdevit/esinspector/internal/domain"
-	platformengine "github.com/sdevit/esinspector/internal/platform/engine"
 )
 
 func TestOverviewAndNodes(t *testing.T) {
@@ -305,22 +304,5 @@ func TestTestHonorsExplicitEasysearchCompatibilityOverride(t *testing.T) {
 	}
 	if meta["engine"] != "easysearch" || meta["distribution"] != "Easysearch" {
 		t.Fatalf("explicit engine override was not respected: %#v", meta)
-	}
-}
-
-func TestAdapterRegistryProvidesSharedCompatibilityBaseline(t *testing.T) {
-	for _, engine := range []string{"elasticsearch", "opensearch", "easysearch", ""} {
-		cluster := domain.Cluster{Endpoint: "http://127.0.0.1:9200", Engine: engine, Distribution: engine}
-		if engine == "" {
-			cluster.Distribution = ""
-		}
-		adapter, err := platformengine.NewEngineAdapter(cluster)
-		if err != nil {
-			t.Fatalf("engine %q: %v", engine, err)
-		}
-		caps := adapter.Capabilities()
-		if !caps.ClusterHealth || !caps.NodeMetrics || !caps.IndexInventory || !caps.ShardInventory {
-			t.Fatalf("engine %q missing baseline capabilities: %+v", engine, caps)
-		}
 	}
 }

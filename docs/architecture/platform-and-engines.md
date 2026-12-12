@@ -7,7 +7,7 @@ Inspector is a multi-distribution search-cluster operations platform. Business m
 The architecture is split into three responsibilities:
 
 - `internal/platform`: process configuration, outbound HTTP transport/proxy policy, HTTP server lifecycle, and engine identity/capability metadata. These packages must not contain Elasticsearch-specific business rules.
-- `internal/engines`: product adapters. `compat` currently implements the shared Elasticsearch-compatible REST surface used by Elasticsearch, OpenSearch, and Easysearch. Product-specific adapters can be added when an API or response diverges.
+- `internal/engines`: product adapters. `elasticsearch`, `opensearch` and `easysearch` now register independent adapter types and own endpoint profiles/capability declarations. They currently delegate the shared Elasticsearch-compatible REST implementation and normalized response conversion to `compat`; product-specific route and field deviations must be added only with fixture or live evidence.
 - `internal/application`, `internal/diagnostics`, and `internal/inspection`: use cases and analysis. Diagnostic snapshots remain transport-independent; future application ports should prevent use cases from depending directly on an adapter's concrete DTOs.
 
 ## Current platform packages
@@ -29,7 +29,7 @@ This override matters for Easysearch: its Elasticsearch API compatibility mode c
 
 ## Compatibility boundary and limitations
 
-`internal/engines/compat` currently owns the shared REST endpoint semantics and normalized response conversion. `platform/httpclient.Requester` now centralizes URL resolution, Basic/API-key authentication, HTTP execution, response-size limits and elapsed-time capture. Product adapters should own endpoint selection and response conversion; the platform requester must remain unaware of vendor API semantics. Current collection uses common endpoints such as `/_cluster/health`, `/_cluster/stats`, `/_nodes/stats`, and `_cat` APIs. This is a compatibility baseline, not a claim that every endpoint, permission, field or version behaves identically across all distributions.
+`internal/engines/compat` currently owns the shared REST request semantics and normalized response conversion. Each product adapter passes its own `compat.Endpoints` profile, currently initialized to the shared baseline. `platform/httpclient.Requester` now centralizes URL resolution, Basic/API-key authentication, HTTP execution, response-size limits and elapsed-time capture. Product adapters should own endpoint selection and response conversion; the platform requester must remain unaware of vendor API semantics. Current collection uses common endpoints such as `/_cluster/health`, `/_cluster/stats`, `/_nodes/stats`, and `_cat` APIs. This is a compatibility baseline, not a claim that every endpoint, permission, field or version behaves identically across all distributions.
 
 The application consumes the normalized `platform/engine.EngineAdapter` contract. The remaining adapter work is to split the current shared compatibility implementation into independently registered Elasticsearch, OpenSearch and Easysearch adapters, then move product-specific endpoint selection, response conversion and permission handling into those adapters. Product-specific capabilities should be advertised explicitly; unsupported operations should return a typed unsupported-capability result rather than silently failing or fabricating data.
 
@@ -37,7 +37,7 @@ No live Elasticsearch/OpenSearch/Easysearch integration matrix is claimed by the
 
 ## Versioned adapter contract and capabilities
 
-`internal/platform/engine` owns the `Adapter` interface, normalized transport models, `Capabilities` and the adapter registry. Application services now obtain adapters through `engine.NewAdapter` and consume platform models rather than importing the compatibility client's concrete DTOs. `internal/engines/compat` currently registers the shared compatibility implementation for known distributions and for legacy clusters whose product identity was not persisted. This registration is transitional; it is not the intended final product-adapter topology.
+`internal/platform/engine` owns the `Adapter` interface, normalized transport models, `Capabilities` and the adapter registry. Application services now obtain adapters through `engine.NewAdapter` and consume platform models rather than importing the compatibility client's concrete DTOs. `internal/engines/elasticsearch`, `internal/engines/opensearch` and `internal/engines/easysearch` register their own adapter factories. `internal/engines/compat` registers only the `Unknown` fallback for legacy clusters whose product identity was not persisted. Product adapters still delegate common operations to `compat`; they are independent extension points, not yet fully independent wire-protocol implementations.
 
 Capabilities describe the operations an adapter supports (health, node metrics, index/shard inventory, allocation explain, recovery, settings, performance samples and DevTools). They are explicit metadata; a registered adapter must not advertise a capability unless its implementation can perform it. The current compatibility adapter advertises the common API baseline for all three distributions. This registration is not a live compatibility certification.
 

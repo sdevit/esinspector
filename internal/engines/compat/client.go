@@ -2,7 +2,6 @@ package compat
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -27,14 +26,53 @@ type AllocationExplain = platformengine.AllocationExplain
 type Explorer = platformengine.Explorer
 type Node = platformengine.Node
 
+type Endpoints struct {
+	Root                 string
+	ClusterHealth        string
+	ClusterStats         string
+	OverviewNodeStats    string
+	CatIndices           string
+	AllMappings          string
+	IndexMappingSuffix   string
+	IndexSettingsSuffix  string
+	IndexAliasesSuffix   string
+	IndexStatsSuffix     string
+	CatShards            string
+	CatRecovery          string
+	ClusterSettings      string
+	NodeStats            string
+	PerformanceNodeStats string
+	AllocationExplain    string
+}
+
+func DefaultEndpoints() Endpoints {
+	return Endpoints{
+		Root: "/", ClusterHealth: "/_cluster/health", ClusterStats: "/_cluster/stats",
+		OverviewNodeStats: "/_nodes/stats/jvm,fs,process,thread_pool",
+		CatIndices:        "/_cat/indices?format=json&bytes=b&expand_wildcards=all", AllMappings: "/*/_mapping",
+		IndexMappingSuffix: "/_mapping", IndexSettingsSuffix: "/_settings?flat_settings=true&include_defaults=false",
+		IndexAliasesSuffix: "/_alias", IndexStatsSuffix: "/_stats/docs,store,indexing,search,segments,refresh,merge,fielddata,query_cache,request_cache",
+		CatShards:       "/_cat/shards?format=json&bytes=b&h=index,shard,prirep,state,docs,store,ip,node,unassigned.reason",
+		CatRecovery:     "/_cat/recovery?format=json&active_only=true&h=index,shard,stage,type,source_node,target_node,files_percent,bytes_percent,translog_percent",
+		ClusterSettings: "/_cluster/settings?include_defaults=true&flat_settings=true",
+		NodeStats:       "/_nodes/stats/jvm,os,fs,thread_pool", PerformanceNodeStats: "/_nodes/stats/os,jvm,thread_pool,fs,indices",
+		AllocationExplain: "/_cluster/allocation/explain",
+	}
+}
+
 type Client struct {
+	Endpoints Endpoints
 	Base      *url.URL
 	HTTP      *http.Client
 	Requester *platformhttp.Requester
 	Cluster   domain.Cluster
 }
 
-func New(c domain.Cluster) (*Client, error) {
+func New(c domain.Cluster) (*Client, error) { return NewWithEndpoints(c, DefaultEndpoints()) }
+
+// NewWithEndpoints lets a product adapter own its API route profile while sharing
+// authentication, HTTP execution, limits and normalized DTO conversion.
+func NewWithEndpoints(c domain.Cluster, endpoints Endpoints) (*Client, error) {
 	u, e := url.Parse(strings.TrimRight(c.Endpoint, "/"))
 	if e != nil || u.Scheme == "" || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, fmt.Errorf("endpoint must be an http or https URL")
@@ -44,7 +82,7 @@ func New(c domain.Cluster) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{Base: u, HTTP: httpClient, Requester: requester, Cluster: c}, nil
+	return &Client{Base: u, HTTP: httpClient, Requester: requester, Cluster: c, Endpoints: endpoints}, nil
 }
 func (c *Client) request(ctx context.Context, path string, out any) error {
 	response, err := c.Requester.Do(ctx, http.MethodGet, path, nil, 16<<20)
@@ -70,7 +108,7 @@ func (c *Client) AllocationExplain(ctx context.Context, index string, shard int,
 	if err != nil {
 		return AllocationExplain{}, err
 	}
-	response, err := c.Requester.Do(ctx, http.MethodPost, "/_cluster/allocation/explain", payload, 2<<20)
+	response, err := c.Requester.Do(ctx, http.MethodPost, c.Endpoints.AllocationExplain, payload, 2<<20)
 	if err != nil {
 		return AllocationExplain{}, fmt.Errorf("allocation explain request failed: %w", err)
 	}
@@ -97,7 +135,7 @@ func (c *Client) Execute(ctx context.Context, method, path, body string) (int, s
 
 func (c *Client) Test(ctx context.Context) (map[string]any, error) {
 	var root map[string]any
-	if e := c.request(ctx, "/", &root); e != nil {
+	if e := c.request(ctx, c.Endpoints.Root, &root); e != nil {
 		return nil, e
 	}
 	descriptor, err := platformengine.Resolve(root, c.Cluster.Engine)
@@ -111,19 +149,19 @@ func (c *Client) Test(ctx context.Context) (map[string]any, error) {
 }
 func (c *Client) Overview(ctx context.Context) (Overview, error) {
 	var h map[string]any
-	if e := c.request(ctx, "/_cluster/health", &h); e != nil {
+	if e := c.request(ctx, c.Endpoints.ClusterHealth, &h); e != nil {
 		return Overview{}, e
 	}
 	var stats map[string]any
-	if e := c.request(ctx, "/_cluster/stats", &stats); e != nil {
+	if e := c.request(ctx, c.Endpoints.ClusterStats, &stats); e != nil {
 		return Overview{}, e
 	}
 	var nodes map[string]any
-	if e := c.request(ctx, "/_nodes/stats/jvm,fs,process,thread_pool", &nodes); e != nil {
+	if e := c.request(ctx, c.Endpoints.OverviewNodeStats, &nodes); e != nil {
 		return Overview{}, e
 	}
 	var root map[string]any
-	if e := c.request(ctx, "/", &root); e != nil {
+	if e := c.request(ctx, c.Endpoints.Root, &root); e != nil {
 		return Overview{}, e
 	}
 	o := Overview{Name: str(root, "cluster_name"), Status: str(h, "status"), Nodes: num(h, "number_of_nodes"), DataNodes: num(h, "number_of_data_nodes"), Shards: num(h, "active_shards") + num(h, "relocating_shards") + num(h, "initializing_shards") + num(h, "unassigned_shards"), ActiveShards: num(h, "active_shards"), RelocatingShards: num(h, "relocating_shards"), InitializingShards: num(h, "initializing_shards"), UnassignedShards: num(h, "unassigned_shards")}
@@ -170,7 +208,7 @@ func (c *Client) Overview(ctx context.Context) (Overview, error) {
 }
 func (c *Client) Indices(ctx context.Context) ([]Index, error) {
 	var rows []map[string]any
-	if e := c.request(ctx, "/_cat/indices?format=json&bytes=b&expand_wildcards=all", &rows); e != nil {
+	if e := c.request(ctx, c.Endpoints.CatIndices, &rows); e != nil {
 		return nil, e
 	}
 	out := make([]Index, 0, len(rows))
@@ -181,7 +219,7 @@ func (c *Client) Indices(ctx context.Context) ([]Index, error) {
 	// Mapping payloads can be large on real clusters, so preserve the CAT result
 	// when this optional enrichment is unavailable or exceeds the response limit.
 	var mappings map[string]any
-	if c.request(ctx, "/*/_mapping", &mappings) == nil {
+	if c.request(ctx, c.Endpoints.AllMappings, &mappings) == nil {
 		for i := range out {
 			if raw, ok := mappings[out[i].Name].(map[string]any); ok {
 				definition := mappingDefinition(raw)
@@ -206,19 +244,19 @@ func (c *Client) IndexDetail(ctx context.Context, name string) (IndexDetail, err
 	}
 	escaped := url.PathEscape(name)
 	var mappingRoot map[string]any
-	if err := c.request(ctx, "/"+escaped+"/_mapping", &mappingRoot); err != nil {
+	if err := c.request(ctx, "/"+escaped+c.Endpoints.IndexMappingSuffix, &mappingRoot); err != nil {
 		return IndexDetail{}, err
 	}
 	var settingsRoot map[string]any
-	if err := c.request(ctx, "/"+escaped+"/_settings?flat_settings=true&include_defaults=false", &settingsRoot); err != nil {
+	if err := c.request(ctx, "/"+escaped+c.Endpoints.IndexSettingsSuffix, &settingsRoot); err != nil {
 		return IndexDetail{}, err
 	}
 	var aliasesRoot map[string]any
-	if err := c.request(ctx, "/"+escaped+"/_alias", &aliasesRoot); err != nil {
+	if err := c.request(ctx, "/"+escaped+c.Endpoints.IndexAliasesSuffix, &aliasesRoot); err != nil {
 		aliasesRoot = map[string]any{}
 	}
 	var statsRoot map[string]any
-	if err := c.request(ctx, "/"+escaped+"/_stats/docs,store,indexing,search,segments,refresh,merge,fielddata,query_cache,request_cache", &statsRoot); err != nil {
+	if err := c.request(ctx, "/"+escaped+c.Endpoints.IndexStatsSuffix, &statsRoot); err != nil {
 		statsRoot = map[string]any{}
 	}
 	detail := IndexDetail{Name: name, FieldTypes: map[string]int{}, Fields: []FieldNode{}, Mapping: map[string]any{}, Settings: map[string]any{}, Aliases: map[string]any{}, Stats: map[string]any{}}
@@ -324,20 +362,20 @@ func (c *Client) Explorer(ctx context.Context) (Explorer, error) {
 	}
 	result.Nodes = nodes
 	var shards []map[string]any
-	if err := c.request(ctx, "/_cat/shards?format=json&bytes=b&h=index,shard,prirep,state,docs,store,ip,node,unassigned.reason", &shards); err != nil {
+	if err := c.request(ctx, c.Endpoints.CatShards, &shards); err != nil {
 		return result, err
 	}
 	for _, row := range shards {
 		result.Shards = append(result.Shards, Shard{Index: str(row, "index"), Shard: str(row, "shard"), Primary: str(row, "prirep"), State: str(row, "state"), Docs: str(row, "docs"), Store: str(row, "store"), IP: str(row, "ip"), Node: str(row, "node"), UnassignedReason: str(row, "unassigned.reason")})
 	}
 	var recoveries []map[string]any
-	if err := c.request(ctx, "/_cat/recovery?format=json&active_only=true&h=index,shard,stage,type,source_node,target_node,files_percent,bytes_percent,translog_percent", &recoveries); err == nil {
+	if err := c.request(ctx, c.Endpoints.CatRecovery, &recoveries); err == nil {
 		for _, row := range recoveries {
 			result.Recoveries = append(result.Recoveries, Recovery{Index: str(row, "index"), Shard: str(row, "shard"), Stage: str(row, "stage"), Type: str(row, "type"), SourceNode: str(row, "source_node"), TargetNode: str(row, "target_node"), FilesPercent: str(row, "files_percent"), BytesPercent: str(row, "bytes_percent"), TranslogPercent: str(row, "translog_percent")})
 		}
 	}
 	var settings map[string]any
-	if err := c.request(ctx, "/_cluster/settings?include_defaults=true&flat_settings=true", &settings); err == nil {
+	if err := c.request(ctx, c.Endpoints.ClusterSettings, &settings); err == nil {
 		result.ClusterSettings = settings
 	}
 	return result, nil
@@ -345,7 +383,7 @@ func (c *Client) Explorer(ctx context.Context) (Explorer, error) {
 
 func (c *Client) Nodes(ctx context.Context) ([]Node, error) {
 	var raw map[string]any
-	if e := c.request(ctx, "/_nodes/stats/jvm,os,fs,thread_pool", &raw); e != nil {
+	if e := c.request(ctx, c.Endpoints.NodeStats, &raw); e != nil {
 		return nil, e
 	}
 	nodes, _ := raw["nodes"].(map[string]any)
@@ -409,14 +447,12 @@ func atoi64(v any) int64 {
 	return 0
 }
 
-var _ = base64.StdEncoding
-
 // PerformanceSamples collects raw node counters from _nodes/stats. Counter
 // identities are preserved; rates are intentionally computed from persisted
 // adjacent samples in the application layer, never from a single response.
 func (c *Client) PerformanceSamples(ctx context.Context, clusterID int64, observedAt time.Time) ([]domain.PerformanceSample, error) {
 	var raw map[string]any
-	if err := c.request(ctx, "/_nodes/stats/os,jvm,thread_pool,fs,indices", &raw); err != nil {
+	if err := c.request(ctx, c.Endpoints.PerformanceNodeStats, &raw); err != nil {
 		return nil, err
 	}
 	nodes, _ := raw["nodes"].(map[string]any)
@@ -556,18 +592,6 @@ func (c *Client) Capabilities() platformengine.Capabilities {
 		ClusterHealth: true, NodeMetrics: true, IndexInventory: true,
 		IndexDetails: true, ShardInventory: true, AllocationExplain: true,
 		RecoveryInventory: true, ClusterSettings: true, PerformanceSamples: true, DevTools: true,
-	}
-}
-
-func init() {
-	if err := platformengine.Register(platformengine.Elasticsearch, func(c domain.Cluster) (platformengine.EngineAdapter, error) { return New(c) }); err != nil {
-		panic(err)
-	}
-	if err := platformengine.Register(platformengine.OpenSearch, func(c domain.Cluster) (platformengine.EngineAdapter, error) { return New(c) }); err != nil {
-		panic(err)
-	}
-	if err := platformengine.Register(platformengine.Easysearch, func(c domain.Cluster) (platformengine.EngineAdapter, error) { return New(c) }); err != nil {
-		panic(err)
 	}
 }
 
