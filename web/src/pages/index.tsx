@@ -111,7 +111,7 @@ export default function Home() {
       </div>
       <div className="side-label">{sidebarCollapsed ? t('MENU') : t('WORKSPACE')}</div>
       <nav className="app-menu" aria-label={t("Workspace navigation")}>
-        {navigation.map(({ key, label, icon: Icon }) => <button key={key} type="button" title={sidebarCollapsed ? label : undefined} aria-current={active === key ? 'page' : undefined} className={`app-menu-item ${active === key ? 'is-selected' : ''}`} onClick={() => setActive(key)}><Icon size={16} strokeWidth={1.8}/>{!sidebarCollapsed && <span>{label}</span>}</button>)}
+        {navigation.map(({ key, label, icon: Icon }) => <button key={key} type="button" title={sidebarCollapsed ? label : undefined} aria-current={active === key ? 'page' : undefined} className={`app-menu-item ${active === key ? 'is-selected' : ''}`} onClick={() => setActive(key)}><span className={`app-menu-icon app-menu-icon-${key}`}><Icon size={16} strokeWidth={1.9}/></span>{!sidebarCollapsed && <span>{label}</span>}</button>)}
       </nav>
       {!sidebarCollapsed && <>
         <div className="side-label cluster-label">{t('CONNECTIONS')} <ShadcnButton variant="ghost" size="sm" className="side-add-cluster" aria-label={t('Add cluster')} onClick={() => {setAuthType('none');setWizardOpen(true);}}><Plus size={15}/></ShadcnButton></div>
