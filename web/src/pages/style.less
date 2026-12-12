@@ -137,3 +137,110 @@
 
 .app-sider.is-collapsed .copyright { margin-left: 0; font-size: 10px; }
 .sider-bottom-collapsed { gap: 8px; flex-direction: column; height: 66px; padding: 8px 0; }
+
+/* Shared operational workspace patterns: consistent data density and controls. */
+:root {
+  --console-border: #e4e9ef;
+  --console-muted: #738094;
+  --console-surface-subtle: #f7f9fb;
+  --console-row-hover: #f3f6fa;
+}
+.main-content { min-width: 0; }
+.explorer-toolbar, .diagnostics-toolbar, .performance-toolbar,
+.devtools-toolbar, .offline-analysis-page .page-heading,
+.settings-page .page-heading {
+  min-height: 38px;
+  padding: 0;
+}
+.explorer-toolbar > .ant-space, .diagnostics-toolbar > .ant-space,
+.performance-toolbar > .ant-space { flex-wrap: wrap; }
+.ant-card-head { padding-inline: 16px; }
+.ant-card-body { min-width: 0; }
+.ant-card-head .ant-card-extra { max-width: 72%; }
+.ant-card-head .ant-card-extra > .ant-space { flex-wrap: wrap; justify-content: flex-end; }
+.ant-table-wrapper { min-width: 0; }
+.ant-table { font-variant-numeric: tabular-nums; }
+.ant-table-thead > tr > th { padding: 9px 12px !important; font-weight: 600; letter-spacing: .01em; }
+.ant-table-tbody > tr > td { padding: 8px 12px !important; }
+.ant-table-small .ant-table-thead > tr > th { padding: 7px 10px !important; }
+.ant-table-small .ant-table-tbody > tr > td { padding: 6px 10px !important; }
+.ant-table-tbody > tr > td .ant-tag { margin-inline-end: 4px; }
+.ant-table-cell .ant-progress { min-width: 64px; }
+.ant-pagination { margin-block: 12px 2px !important; }
+.ant-pagination .ant-pagination-item,
+.ant-pagination .ant-pagination-prev,
+.ant-pagination .ant-pagination-next { border-radius: 4px; }
+.ant-input-search .ant-input-group .ant-input-affix-wrapper,
+.ant-select-single .ant-select-selector { min-height: 32px; }
+.ant-empty { margin-block: 24px; }
+.ant-empty .ant-empty-image { height: 52px; margin-bottom: 10px; }
+.ant-empty .ant-empty-description { color: var(--console-muted); font-size: 12px; }
+.ant-empty .ant-empty-footer { margin-top: 14px; }
+.ant-drawer .ant-drawer-header { padding: 16px 22px; border-bottom-color: var(--console-border); }
+.ant-drawer .ant-drawer-title { font-size: 14px; font-weight: 650; }
+.ant-drawer .ant-drawer-body { padding: 18px 22px 24px; }
+.ant-drawer .ant-drawer-footer { padding: 12px 22px; }
+.ant-modal .ant-modal-header { margin-bottom: 16px; }
+.ant-modal .ant-modal-title { font-size: 14px; font-weight: 650; }
+.ant-collapse { border-radius: 6px; }
+.ant-collapse > .ant-collapse-item > .ant-collapse-header { padding: 11px 14px; font-size: 12px; font-weight: 600; }
+.ant-collapse .ant-collapse-content-box { padding: 14px !important; }
+.ant-descriptions .ant-descriptions-item-label { color: var(--console-muted); font-size: 11px; }
+.ant-descriptions .ant-descriptions-item-content { font-size: 12px; overflow-wrap: anywhere; }
+.performance-sparkline { display: block; width: 100%; height: 48px; overflow: visible; }
+.performance-sparkline polyline { stroke: #527ba8; }
+.gc-pause-timeline { display: block; width: 100%; height: 58px; border-radius: 5px; background: var(--console-surface-subtle); }
+.performance-node-card .ant-progress-inner { border-radius: 3px; }
+.performance-node-card .ant-statistic-title { color: var(--console-muted); font-size: 10px; }
+.performance-node-card .ant-statistic-content { font-size: 18px; font-weight: 620; font-variant-numeric: tabular-nums; }
+.performance-node-card .ant-statistic-content-value { overflow-wrap: anywhere; }
+.storage-map-card .ant-card-extra { max-width: 80%; }
+.storage-map-card .ant-card-extra > .ant-space { row-gap: 8px; }
+.index-detail .ant-collapse { margin-top: 8px; }
+.index-detail .ant-tree { overflow-x: auto; }
+.ant-alert { border-radius: 6px; }
+.ant-alert-message { font-size: 12px; font-weight: 600; }
+.ant-alert-description { font-size: 11px; line-height: 1.65; }
+.ant-tag { border-radius: 4px; padding-inline: 6px; line-height: 19px; }
+.ant-btn-sm { font-size: 11px; }
+
+.theme-dark {
+  --console-border: #2c394d;
+  --console-muted: #9aa9bd;
+  --console-surface-subtle: #202c3d;
+  --console-row-hover: #223149;
+}
+.theme-dark .ant-table-thead > tr > th { background: #202c3d !important; color: #aebbd0; }
+.theme-dark .ant-table-tbody > tr > td { background: #182233; }
+.theme-dark .ant-table-tbody > tr:hover > td { background: var(--console-row-hover) !important; }
+.theme-dark .ant-table-placeholder { background: #182233 !important; }
+.theme-dark .ant-empty .ant-empty-description { color: #9aa9bd; }
+.theme-dark .ant-drawer .ant-drawer-content,
+.theme-dark .ant-drawer .ant-drawer-header,
+.theme-dark .ant-drawer .ant-drawer-footer,
+.theme-dark .ant-modal .ant-modal-content,
+.theme-dark .ant-modal .ant-modal-header { background: #182233; color: #e5eaf2; border-color: #2c394d; }
+.theme-dark .ant-drawer .ant-drawer-title,
+.theme-dark .ant-modal .ant-modal-title { color: #e5eaf2; }
+.theme-dark .ant-collapse { background: #182233; border-color: #2c394d; }
+.theme-dark .ant-collapse > .ant-collapse-item { border-color: #2c394d; }
+.theme-dark .ant-collapse-header, .theme-dark .ant-collapse-content { color: #dbe4f0; }
+.theme-dark .gc-pause-timeline { background: #202c3d; }
+.theme-dark .ant-alert { background: #202c3d; border-color: #35445b; }
+
+.layout-compact .ant-table-thead > tr > th { padding-block: 6px !important; }
+.layout-compact .ant-table-tbody > tr > td { padding-block: 5px !important; }
+.layout-compact .ant-card-head { padding-inline: 14px; }
+.layout-compact .ant-card-body { padding: 12px 14px; }
+.layout-compact .ant-drawer .ant-drawer-body { padding: 14px 18px 20px; }
+@media (max-width: 800px) {
+  .ant-card-head { padding-inline: 12px; }
+  .ant-card-head .ant-card-extra { max-width: 100%; margin-inline-start: 8px; }
+  .ant-card-head-wrapper { align-items: flex-start; gap: 8px; }
+  .ant-card-head-title { white-space: normal; }
+  .ant-drawer .ant-drawer-header { padding: 14px 16px; }
+  .ant-drawer .ant-drawer-body { padding: 14px 14px 20px; }
+  .storage-map-card .ant-card-extra { max-width: 100%; }
+  .storage-map-card .ant-card-head-wrapper { flex-direction: column; }
+  .performance-summary .ant-statistic-content { font-size: 20px; }
+}

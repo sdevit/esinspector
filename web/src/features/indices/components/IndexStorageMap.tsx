@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Button, Card, Col, Empty, Input, Modal, Row, Select, Space, Switch, Tag, Tooltip, Typography } from 'antd';
+import { Card, Col, Drawer, Empty, Input, Row, Select, Space, Switch, Tag, Tooltip, Typography } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import type { IndexInfo } from '@/services/api';
 import { formatBytes, formatNumber } from '@/shared/lib/format';
@@ -46,8 +46,8 @@ export function IndexStorageMap({ clusterId, indices }: { clusterId: number; ind
       </div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={filtered.length ? 'No indices with measurable storage' : 'No indices match the current filters'} />}
       <Row className="storage-map-footer" gutter={12}><Col><Text type="secondary">Area is proportional to {metric === 'store_bytes' ? 'total store bytes' : 'primary store bytes'} across the currently visible indices.</Text></Col><Col><Text type="secondary">Select a tile to open its Index Profiler.</Text></Col></Row>
     </Card>
-    <Modal title={selectedIndex ? `Index Profiler · ${selectedIndex.name}` : 'Index Profiler'} open={!!selected} onCancel={() => setSelected(undefined)} footer={<Button onClick={() => setSelected(undefined)}>Close</Button>} width="min(1100px, 94vw)" destroyOnClose>
+    <Drawer title={selectedIndex ? `Index Profiler · ${selectedIndex.name}` : 'Index Profiler'} open={!!selected} onClose={() => setSelected(undefined)} width="min(1100px, 94vw)" destroyOnClose>
       {selectedIndex && <IndexDetailPanel clusterId={clusterId} name={selectedIndex.name}/>}
-    </Modal>
+    </Drawer>
   </>;
 }
