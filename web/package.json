@@ -12,7 +12,9 @@
     "check:bundle": "node scripts/check-bundle-budget.cjs",
     "test:stores": "vitest run --config vitest.config.ts src/shared/store/stores.test.tsx",
     "check:no-legacy-ui": "node scripts/check-no-legacy-ui.cjs",
-    "test:migration": "vitest run --config vitest.config.ts src/features/devtools/components/DevToolsPanel.test.ts src/features/indices/lib/treemap.test.ts"
+    "test:migration": "vitest run --config vitest.config.ts src/features/devtools/components/DevToolsPanel.test.ts src/features/indices/lib/treemap.test.ts",
+    "test:explorer": "vitest run --config vitest.config.ts src/features/explorer/components/ExplorerPanel.test.tsx",
+    "test:shards": "vitest run --config vitest.config.ts src/features/explorer/components/VirtualShardTable.test.tsx"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

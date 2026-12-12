@@ -219,3 +219,21 @@
 .virtual-index-grid td.is-selectable:hover .virtual-index-name { text-decoration:underline; }
 .cluster-item { width:100%; border:0; background:transparent; text-align:left; font:inherit; }
 .settings-shortcut { border:0; padding:0; background:transparent; color:inherit; font:inherit; cursor:pointer; }
+
+.virtual-shard-scroll { width: 100%; overflow: auto; border: 1px solid var(--console-border); border-radius: 6px; }
+.virtual-shard-grid { border-collapse: separate; border-spacing: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.virtual-shard-grid thead { position: sticky; top: 0; z-index: 2; }
+.virtual-shard-grid th { height: 38px; padding: 0 10px; background: var(--console-surface-subtle); color: var(--console-muted); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--console-border); }
+.virtual-shard-grid tbody { display: block; }
+.virtual-shard-grid thead tr { display: flex; }
+.virtual-shard-grid td { display: flex; align-items: center; min-width: 0; overflow: hidden; padding: 0 10px; border-bottom: 1px solid var(--console-border); white-space: nowrap; text-overflow: ellipsis; }
+.virtual-shard-row { left: 0; }
+.virtual-shard-row:hover { background: var(--console-row-hover); }
+.shard-pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 7px; background: var(--console-surface-subtle); color: var(--console-muted); font-size: 10px; }
+.shard-pill.is-primary { background: #eaf1ff; color: #245bd5; }
+.shard-pill.is-started { background: #e8f7ef; color: #15804a; }
+.shard-pill.is-unassigned { background: #fff0f0; color: #c53030; }
+.virtual-shard-hint { margin-top: 7px; color: var(--console-muted); font-size: 11px; }
+.theme-dark .shard-pill.is-primary { background: #233552; color: #bfdbfe; }
+.theme-dark .shard-pill.is-started { background: #173b30; color: #86efac; }
+.theme-dark .shard-pill.is-unassigned { background: #482b32; color: #fca5a5; }

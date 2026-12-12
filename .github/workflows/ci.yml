@@ -38,6 +38,12 @@ jobs:
       - name: Test migrated UI safety and treemap behavior
         run: npm run test:migration
         working-directory: web
+      - name: Test server-paginated shard explorer
+        run: npm run test:explorer
+        working-directory: web
+      - name: Test virtualized shard table
+        run: npm run test:shards
+        working-directory: web
       - name: Test GC log parser
         run: npm run test:gc-parser
         working-directory: web

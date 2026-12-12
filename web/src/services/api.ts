@@ -6,6 +6,10 @@ export type DevtoolsEntry = { id:number; cluster_id:number; method:string; path:
 export type OperationAudit = {id:number;cluster_id:number;method:string;path:string;body:string;status_code:number;duration_ms:number;outcome:string;error?:string;confirmed:boolean;created_at:string};
 export type DevtoolsResult = { status:number; duration_ms:number; body:string };
 export type IndexInfo = { name: string; health: string; status: string; primaries: number; replicas: number; docs: number; deleted_docs: number; store_bytes: number; primary_store_bytes: number; field_count: number };
+export type ExplorerSummary = { nodes: any[]; recoveries: any[]; cluster_settings: Record<string, unknown>; shard_count: number; unassigned_shards: number; relocating_shards: number; initializing_shards: number; shard_distribution: { node: string; count: number }[] };
+export type ExplorerShard = { index: string; shard: string; primary: string; state: string; docs: string; store: string; ip: string; node: string; unassigned_reason: string };
+export type ExplorerShardPage = { items: ExplorerShard[]; total: number; page: number; page_size: number };
+export type ExplorerShardParams = { page: number; page_size: number; state?: string; q?: string; sort?: string; order?: 'asc' | 'desc' };
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } });
   const body = await response.json().catch(() => ({}));
@@ -23,6 +27,8 @@ export const api = {
   indices: (id: number, params?: Record<string, unknown>) => call<IndexInfo[]>(`/api/clusters/${id}/indices`),
   nodes: (id: number) => call<any[]>(`/api/clusters/${id}/nodes`),
   explorer: (id: number) => call<any>(`/api/clusters/${id}/explorer`),
+  explorerSummary: (id: number, refresh = false) => call<ExplorerSummary>(`/api/clusters/${id}/explorer/summary${refresh ? '?refresh=true' : ''}`),
+  explorerShards: (id: number, params: ExplorerShardParams) => { const query = new URLSearchParams(); for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== '') query.set(key, String(value)); return call<ExplorerShardPage>(`/api/clusters/${id}/explorer/shards?${query.toString()}`); },
   indexDetail: (id: number, name: string) => call<any>(`/api/clusters/${id}/index-detail?name=${encodeURIComponent(name)}`),
   performance: (id: number, range: string) => call<PerformanceResponse>(`/api/clusters/${id}/performance?range=${encodeURIComponent(range)}`),
   collectPerformance: (id: number) => call<PerformanceResponse>(`/api/clusters/${id}/performance/collect`, { method: 'POST' }),

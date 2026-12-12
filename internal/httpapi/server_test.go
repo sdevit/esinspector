@@ -277,3 +277,60 @@ func TestGlobalSettingsProxyPersistenceAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestExplorerSummaryAndServerPaginatedShardRoutes(t *testing.T) {
+	var shardRequests int
+	upstreamMux := http.NewServeMux()
+	upstreamMux.HandleFunc("/_nodes/stats/jvm,os,fs,thread_pool", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"nodes":{}}`))
+	})
+	upstreamMux.HandleFunc("/_cat/shards", func(w http.ResponseWriter, _ *http.Request) {
+		shardRequests++
+		_, _ = w.Write([]byte(`[
+			{"index":"logs-a","shard":"0","prirep":"p","state":"STARTED","docs":"100","store":"1000","node":"node-a"},
+			{"index":"logs-a","shard":"1","prirep":"r","state":"STARTED","docs":"300","store":"3000","node":"node-b"},
+			{"index":"logs-b","shard":"0","prirep":"p","state":"UNASSIGNED","docs":"0","store":"0","node":""}
+		]`))
+	})
+	upstreamMux.HandleFunc("/_cat/recovery", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`[]`)) })
+	upstreamMux.HandleFunc("/_cluster/settings", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) })
+	upstream := httptest.NewServer(upstreamMux)
+	defer upstream.Close()
+
+	st, err := sqlite.Open(filepath.Join(t.TempDir(), "explorer-pages.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	cluster, err := st.SaveCluster(domain.Cluster{Name: "explorer-test", Endpoint: upstream.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := New(st, st, st)
+	request := func(path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/clusters/%d%s", cluster.ID, path), nil)
+		res := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(res, req)
+		return res
+	}
+
+	summary := request("/explorer/summary")
+	if summary.Code != http.StatusOK || !strings.Contains(summary.Body.String(), `"shard_count":3`) || !strings.Contains(summary.Body.String(), `"unassigned_shards":1`) {
+		t.Fatalf("explorer summary: %d %s", summary.Code, summary.Body.String())
+	}
+	first := request("/explorer/shards?page=1&page_size=1&state=STARTED&q=logs&sort=docs&order=desc")
+	if first.Code != http.StatusOK || !strings.Contains(first.Body.String(), `"total":2`) || !strings.Contains(first.Body.String(), `"docs":"300"`) {
+		t.Fatalf("first shard page: %d %s", first.Code, first.Body.String())
+	}
+	second := request("/explorer/shards?page=2&page_size=1&state=STARTED&q=logs&sort=docs&order=desc")
+	if second.Code != http.StatusOK || !strings.Contains(second.Body.String(), `"docs":"100"`) {
+		t.Fatalf("second shard page: %d %s", second.Code, second.Body.String())
+	}
+	if shardRequests != 1 {
+		t.Fatalf("page requests should reuse one cached cluster snapshot; got %d shard collection requests", shardRequests)
+	}
+	refreshed := request("/explorer/summary?refresh=true")
+	if refreshed.Code != http.StatusOK || shardRequests != 2 {
+		t.Fatalf("explicit refresh should collect a new snapshot: status=%d shard requests=%d body=%s", refreshed.Code, shardRequests, refreshed.Body.String())
+	}
+}

@@ -162,7 +162,7 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, errors.New("not found"))
 		return
 	}
-	if len(parts) != 2 && parts[1] != "diagnostics" && parts[1] != "performance" {
+	if len(parts) != 2 && parts[1] != "diagnostics" && parts[1] != "performance" && !(parts[1] == "explorer" && len(parts) == 3) {
 		fail(w, 404, errors.New("not found"))
 		return
 	}
@@ -204,6 +204,30 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 	case "explorer":
 		if r.Method != http.MethodGet {
 			method(w)
+			return
+		}
+		if len(parts) == 3 {
+			switch parts[2] {
+			case "summary":
+				refresh := strings.EqualFold(r.URL.Query().Get("refresh"), "true")
+				v, err := s.Clusters.ExplorerSummary(ctx, id, refresh)
+				if err != nil {
+					fail(w, 502, err)
+					return
+				}
+				write(w, 200, v)
+			case "shards":
+				page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+				pageSize, _ := strconv.Atoi(r.URL.Query().Get("page_size"))
+				v, err := s.Clusters.ExplorerShards(ctx, id, clusterapp.ExplorerShardQuery{Page: page, PageSize: pageSize, State: r.URL.Query().Get("state"), Query: r.URL.Query().Get("q"), Sort: r.URL.Query().Get("sort"), Order: r.URL.Query().Get("order")})
+				if err != nil {
+					fail(w, 502, err)
+					return
+				}
+				write(w, 200, v)
+			default:
+				fail(w, 404, errors.New("not found"))
+			}
 			return
 		}
 		v, e := s.Clusters.Explorer(ctx, id)
