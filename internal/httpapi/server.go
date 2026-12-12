@@ -256,7 +256,23 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			case "shards":
 				page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 				pageSize, _ := strconv.Atoi(r.URL.Query().Get("page_size"))
-				v, err := s.Clusters.ExplorerShards(ctx, id, clusterapp.ExplorerShardQuery{Page: page, PageSize: pageSize, State: r.URL.Query().Get("state"), Query: r.URL.Query().Get("q"), Sort: r.URL.Query().Get("sort"), Order: r.URL.Query().Get("order")})
+				filters := make([]clusterapp.ExplorerShardFilter, 0)
+				for key, values := range r.URL.Query() {
+					if !strings.HasPrefix(key, "filter.") || len(values) == 0 {
+						continue
+					}
+					parts := strings.Split(key, ".")
+					if len(parts) != 3 {
+						fail(w, 400, errors.New("invalid filter expression"))
+						return
+					}
+					filters = append(filters, clusterapp.ExplorerShardFilter{Field: parts[1], Operator: parts[2], Value: values[0]})
+				}
+				if err := clusterapp.ValidateExplorerShardFilters(filters); err != nil {
+					fail(w, 400, err)
+					return
+				}
+				v, err := s.Clusters.ExplorerShards(ctx, id, clusterapp.ExplorerShardQuery{Filters: filters, Page: page, PageSize: pageSize, State: r.URL.Query().Get("state"), Query: r.URL.Query().Get("q"), Sort: r.URL.Query().Get("sort"), Order: r.URL.Query().Get("order")})
 				if err != nil {
 					fail(w, 502, err)
 					return

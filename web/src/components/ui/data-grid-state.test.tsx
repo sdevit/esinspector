@@ -17,6 +17,11 @@ describe('shared DataGrid state and server query contract',()=>{
     expect(restored.columnOrder).toEqual([]);
   });
   it('validates sort fields against an explicit allowlist',()=>{expect(validateSortField('docs',['index','docs'],'index')).toBe('docs');expect(validateSortField('bad',['index','docs'],'index')).toBe('index');});
+  it('encodes structured filters using field/operator query names',()=>{
+    const params=dataGridQueryParams({pageIndex:0,pageSize:50,sorting:null,globalFilter:'',filters:{'docs.gte':'100','index.contains':'logs'}});
+    expect(params.get('docs.gte')).toBe('100');
+    expect(params.get('index.contains')).toBe('logs');
+  });
   it('creates deterministic query keys regardless of filter insertion order',()=>{
     const base={pageIndex:0,pageSize:20,sorting:null,globalFilter:''};
     expect(dataGridQueryKey({...base,filters:{state:'STARTED',node:'n1'}})).toEqual(dataGridQueryKey({...base,filters:{node:'n1',state:'STARTED'}}));

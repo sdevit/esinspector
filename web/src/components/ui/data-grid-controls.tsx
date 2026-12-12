@@ -5,9 +5,13 @@ import { Input } from './input';
 
 const t = i18n.getFixedT(null, 'features');
 
-export function DataGridFilters({ definitions, values, onChange }: { definitions: FilterDefinition[]; values: Record<string,string>; onChange: (id:string,value:string)=>void }) {
+export function DataGridFilters({ definitions, values, onChange }: { definitions: FilterDefinition[]; values: Record<string,string>; onChange: (id:string,operator:string,value:string)=>void }) {
   if (!definitions.length) return null;
-  return <div className="flex flex-wrap items-center gap-2">{definitions.map(field => <label key={field.id} className="grid gap-1 text-xs text-muted-foreground"><span>{field.label}</span>{field.type === 'select' ? <SelectField className="min-w-36" value={values[field.id] ?? ''} onValueChange={value=>onChange(field.id,value)} options={[{value:'',label:t('All')},...(field.options ?? [])]}/> : <Input className="h-9 min-w-36" type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'} value={values[field.id] ?? ''} onChange={event=>onChange(field.id,event.target.value)} />}</label>)}</div>;
+  return <div className="flex flex-wrap items-center gap-2">{definitions.map(field => {
+    const activeOperator = field.operators.find(operator => values[`${field.id}.${operator}`] !== undefined) ?? field.operators[0];
+    const activeValue = values[`${field.id}.${activeOperator}`] ?? '';
+    return <label key={field.id} className="grid gap-1 text-xs text-muted-foreground"><span>{field.label}</span><div className="flex gap-1"><SelectField className="min-w-24" value={activeOperator} onValueChange={operator=>onChange(field.id,operator,activeValue)} options={field.operators.map(operator=>({value:operator,label:operator.toUpperCase()}))}/>{field.type === 'select' ? <SelectField className="min-w-36" value={activeValue} onValueChange={value=>onChange(field.id,activeOperator,value)} options={[{value:'',label:t('All')},...(field.options ?? [])]}/> : <Input className="h-9 min-w-36" type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'} value={activeValue} onChange={event=>onChange(field.id,activeOperator,event.target.value)} />}</div></label>;
+  })}</div>;
 }
 
 export function DataGridRequestStatus({ loading, refreshing, error, partial, empty, onRetry, onRefresh }: { loading:boolean; refreshing?:boolean; error?:string|null; partial?:boolean; empty?:boolean; onRetry?:()=>void; onRefresh?:()=>void }) {

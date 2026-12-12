@@ -9,7 +9,7 @@ export type IndexInfo = { name: string; health: string; status: string; primarie
 export type ExplorerSummary = { nodes: any[]; recoveries: any[]; cluster_settings: Record<string, unknown>; shard_count: number; unassigned_shards: number; relocating_shards: number; initializing_shards: number; shard_distribution: { node: string; count: number }[] };
 export type ExplorerShard = { index: string; shard: string; primary: string; state: string; docs: string; store: string; ip: string; node: string; unassigned_reason: string };
 export type ExplorerShardPage = { items: ExplorerShard[]; total: number; page: number; page_size: number };
-export type ExplorerShardParams = { page: number; page_size: number; state?: string; q?: string; sort?: string; order?: 'asc' | 'desc' };
+export type ExplorerShardParams = { page: number; page_size: number; state?: string; q?: string; sort?: string; order?: 'asc' | 'desc'; filters?: Record<string,string> };
 export class ApiError extends Error {
   constructor(message: string, readonly status?: number) { super(message); this.name = 'ApiError'; }
 }
@@ -32,28 +32,28 @@ export const api = {
   createCluster: (data: Record<string, unknown>) => call<Cluster>('/api/clusters', { method: 'POST', body: JSON.stringify(data) }),
   deleteCluster: (id: number) => call(`/api/clusters/${id}`, { method: 'DELETE' }),
   testCluster: (data: Record<string, unknown>) => call<{ version: string; distribution: string; engine: string; cluster_name: string; status: string }>('/api/clusters/test', { method: 'POST', body: JSON.stringify(data) }),
-  overview: (id: number) => call<Overview>(`/api/clusters/${id}/overview`),
-  indices: (id: number, params?: Record<string, unknown>) => call<IndexInfo[]>(`/api/clusters/${id}/indices`),
-  nodes: (id: number) => call<any[]>(`/api/clusters/${id}/nodes`),
-  explorer: (id: number) => call<any>(`/api/clusters/${id}/explorer`),
+  overview: (id: number, signal?: AbortSignal) => call<Overview>(`/api/clusters/${id}/overview`, {signal}),
+  indices: (id: number, signal?: AbortSignal) => call<IndexInfo[]>(`/api/clusters/${id}/indices`, {signal}),
+  nodes: (id: number, signal?: AbortSignal) => call<any[]>(`/api/clusters/${id}/nodes`, {signal}),
+  explorer: (id: number, signal?: AbortSignal) => call<any>(`/api/clusters/${id}/explorer`, {signal}),
   explorerSummary: (id: number, refresh = false) => call<ExplorerSummary>(`/api/clusters/${id}/explorer/summary${refresh ? '?refresh=true' : ''}`),
-  explorerShards: (id: number, params: ExplorerShardParams, signal?: AbortSignal) => { const query = new URLSearchParams(); for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== '') query.set(key, String(value)); return call<ExplorerShardPage>(`/api/clusters/${id}/explorer/shards?${query.toString()}`, { signal }); },
+  explorerShards: (id: number, params: ExplorerShardParams, signal?: AbortSignal) => { const query = new URLSearchParams(); for (const [key, value] of Object.entries(params)) if (key !== 'filters' && value !== undefined && value !== '') query.set(key, String(value)); for (const [expression,value] of Object.entries(params.filters ?? {})) { const [field,operator]=expression.split('.'); if (field&&operator&&value) query.set(`filter.${field}.${operator}`,value); } return call<ExplorerShardPage>(`/api/clusters/${id}/explorer/shards?${query.toString()}`, { signal }); },
   indexDetail: (id: number, name: string) => call<any>(`/api/clusters/${id}/index-detail?name=${encodeURIComponent(name)}`),
-  performance: (id: number, range: string) => call<PerformanceResponse>(`/api/clusters/${id}/performance?range=${encodeURIComponent(range)}`),
+  performance: (id: number, range: string, signal?: AbortSignal) => call<PerformanceResponse>(`/api/clusters/${id}/performance?range=${encodeURIComponent(range)}`, {signal}),
   collectPerformance: (id: number) => call<PerformanceResponse>(`/api/clusters/${id}/performance/collect`, { method: 'POST' }),
   diagnostics: (id: number) => call<DiagnosticReport>(`/api/clusters/${id}/diagnostics`),
-  diagnosticHistory: (id: number) => call<DiagnosticRun[]>(`/api/clusters/${id}/diagnostics/history`),
+  diagnosticHistory: (id: number, signal?: AbortSignal) => call<DiagnosticRun[]>(`/api/clusters/${id}/diagnostics/history`, {signal}),
   diagnosticRun: (id: number, runId: number) => call<DiagnosticRun>(`/api/clusters/${id}/diagnostics/history/${runId}`),
-  diagnosticInterventions: (id: number, rootCauseId?: string) => call<DiagnosticIntervention[]>(`/api/clusters/${id}/diagnostics/interventions${rootCauseId ? `?root_cause_id=${encodeURIComponent(rootCauseId)}` : ''}`),
+  diagnosticInterventions: (id: number, signal?: AbortSignal) => call<DiagnosticIntervention[]>(`/api/clusters/${id}/diagnostics/interventions`, {signal}),
   recordDiagnosticIntervention: (id: number, event: DiagnosticIntervention) => call<DiagnosticIntervention>(`/api/clusters/${id}/diagnostics/interventions`, { method: 'POST', body: JSON.stringify(event) }),
-  diagnosticRootCauseReviews: (id: number) => call<DiagnosticRootCauseReview[]>(`/api/clusters/${id}/diagnostics/root-causes/reviews`),
+  diagnosticRootCauseReviews: (id: number, signal?: AbortSignal) => call<DiagnosticRootCauseReview[]>(`/api/clusters/${id}/diagnostics/root-causes/reviews`, {signal}),
   reviewDiagnosticRootCause: (id: number, review: Pick<DiagnosticRootCauseReview, 'root_cause_id' | 'outcome' | 'notes'>) => call<DiagnosticRootCauseReview>(`/api/clusters/${id}/diagnostics/root-causes/reviews`, { method: 'POST', body: JSON.stringify(review) }),
   diagnosticKnowledgeBase: () => call<DiagnosticKnowledgeEntry[]>(`/api/diagnostics/knowledge-base`),
   diagnosticRuleCatalog: (id: number) => call<DiagnosticRuleDefinition[]>(`/api/clusters/${id}/diagnostics/rules/catalog`),
   diagnosticRules: (id: number) => call<DiagnosticRuleConfig>(`/api/clusters/${id}/diagnostics/rules`),
   saveDiagnosticRules: (id: number, config: DiagnosticRuleConfig) => call<DiagnosticRuleConfig>(`/api/clusters/${id}/diagnostics/rules`, { method: 'PUT', body: JSON.stringify(config) }),
   inspect: (id: number) => call<any>(`/api/clusters/${id}/inspections`, { method: 'POST' }),
-  history: (id: number) => call<any[]>(`/api/clusters/${id}/inspections`),
+  history: (id: number, signal?: AbortSignal) => call<any[]>(`/api/clusters/${id}/inspections`, {signal}),
   devtools: (id:number, data:{method:string;path:string;body:string;confirmed?:boolean}) => call<DevtoolsResult>(`/api/clusters/${id}/devtools`,{method:'POST',body:JSON.stringify(data)}),
   devtoolsHistory: (id:number) => call<DevtoolsEntry[]>(`/api/clusters/${id}/devtools/history`),
   operationMode: (id:number) => call<{enabled:boolean;expires_at:string}>(`/api/clusters/${id}/devtools/mode`),

@@ -58,7 +58,7 @@ jobs:
         run: pnpm run check:diagnostics-i18n
         working-directory: web
       - name: Verify release version metadata
-        run: test "$(node -p 'require("./package.json").version')" = "1.1.0"
+        run: test "$(node -p 'require("./package.json").version')" = "1.2.0"
         working-directory: web
       - name: Verify legacy UI dependencies are removed
         run: pnpm run check:no-legacy-ui
@@ -92,9 +92,9 @@ jobs:
       - name: Vet backend
         run: go vet ./internal/...
       - name: Build versioned single binary
-        run: go build -trimpath -ldflags '-s -w -X main.version=v1.1.0 -X github.com/sdevit/esinspector/internal/httpapi.Version=1.1.0' -o inspect .
+        run: go build -trimpath -ldflags '-s -w -X main.version=v1.2.0 -X github.com/sdevit/esinspector/internal/httpapi.Version=1.2.0' -o inspect .
       - name: Smoke test single binary
-        run: ./scripts/release-smoke.sh ./inspect 1.1.0
+        run: ./scripts/release-smoke.sh ./inspect 1.2.0
 
   build:
     name: Build ${{ matrix.goos }}-${{ matrix.goarch }}
@@ -160,7 +160,7 @@ jobs:
             -ldflags "-s -w -X main.version=${REF_NAME} -X github.com/sdevit/esinspector/internal/httpapi.Version=${VERSION}" \
             -o "dist/${NAME}/inspect${EXT}" .
           cp README.md "dist/${NAME}/README.md"
-          cp docs/release-readiness-1.1.0.md "dist/${NAME}/RELEASE-READINESS.md"
+          cp docs/release-readiness-1.2.0.md "dist/${NAME}/RELEASE-READINESS.md"
           cp CHANGELOG.md "dist/${NAME}/CHANGELOG.md"
           if [[ "$GOOS" == "windows" ]]; then
             (cd dist && zip -qr "${NAME}.zip" "${NAME}")

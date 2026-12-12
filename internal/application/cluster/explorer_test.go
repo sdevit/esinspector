@@ -14,6 +14,7 @@ import (
 	_ "github.com/sdevit/esinspector/internal/engines/easysearch"
 	_ "github.com/sdevit/esinspector/internal/engines/elasticsearch"
 	_ "github.com/sdevit/esinspector/internal/engines/opensearch"
+	platformengine "github.com/sdevit/esinspector/internal/platform/engine"
 )
 
 type explorerTestRepository struct{ cluster domain.Cluster }
@@ -115,6 +116,30 @@ func TestNormalizeExplorerShardSortUsesAllowlist(t *testing.T) {
 	for _, field := range []string{"", "unknown", "index desc; drop table", "_script"} {
 		if got := normalizeExplorerShardSort(field); got != "index" {
 			t.Fatalf("unsafe field %q was not rejected: %q", field, got)
+		}
+	}
+}
+
+func TestExplorerShardFilterOperatorsAndAllowlist(t *testing.T) {
+	shards := []platformengine.Shard{{Index: "logs-01", Node: "node-a", State: "STARTED", Docs: "100", Store: "2048", Shard: "0"}, {Index: "metrics-01", Node: "node-b", State: "UNASSIGNED", Docs: "10", Store: "512", Shard: "1"}}
+	cases := []struct {
+		filter ExplorerShardFilter
+		want   int
+	}{
+		{ExplorerShardFilter{"index", "contains", "logs"}, 1}, {ExplorerShardFilter{"state", "eq", "STARTED"}, 1}, {ExplorerShardFilter{"state", "neq", "STARTED"}, 1}, {ExplorerShardFilter{"docs", "gte", "100"}, 1}, {ExplorerShardFilter{"store", "lt", "1024"}, 1}, {ExplorerShardFilter{"shard", "in", "0,2"}, 1},
+	}
+	for _, tc := range cases {
+		if err := ValidateExplorerShardFilters([]ExplorerShardFilter{tc.filter}); err != nil {
+			t.Fatalf("filter validation: %v", err)
+		}
+		got := paginateExplorerShards(shards, ExplorerShardQuery{Page: 1, PageSize: 20, Filters: []ExplorerShardFilter{tc.filter}})
+		if got.Total != tc.want {
+			t.Errorf("%+v: got %d want %d", tc.filter, got.Total, tc.want)
+		}
+	}
+	for _, filter := range []ExplorerShardFilter{{"password", "eq", "x"}, {"index", "gte", "a"}, {"docs", "contains", "1"}, {"docs", "exec", "1"}} {
+		if err := ValidateExplorerShardFilters([]ExplorerShardFilter{filter}); err == nil {
+			t.Errorf("expected invalid filter rejected: %+v", filter)
 		}
 	}
 }

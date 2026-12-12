@@ -961,5 +961,6 @@
   "Clipboard access unavailable": "Clipboard access unavailable",
   "Selected inspection records exported": "Selected inspection records exported",
   "All": "All",
-  "Loading…": "Loading…"
+  "Loading…": "Loading…",
+  "data sources failed to load": "data sources failed to load"
 }

@@ -4,6 +4,7 @@ package cluster
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -138,7 +139,14 @@ type ExplorerSummary struct {
 	ShardDistribution  []NodeShardCount          `json:"shard_distribution"`
 }
 
+type ExplorerShardFilter struct {
+	Field    string
+	Operator string
+	Value    string
+}
+
 type ExplorerShardQuery struct {
+	Filters  []ExplorerShardFilter
 	Page     int
 	PageSize int
 	State    string
@@ -254,6 +262,94 @@ func normalizeExplorerShardSort(value string) string {
 	return sortKey
 }
 
+var explorerShardFilterFields = map[string]bool{"index": true, "shard": true, "primary": true, "state": true, "docs": true, "store": true, "ip": true, "node": true, "unassigned_reason": true}
+var explorerShardFilterOperators = map[string]bool{"eq": true, "neq": true, "contains": true, "gt": true, "gte": true, "lt": true, "lte": true, "in": true}
+
+func ValidateExplorerShardFilters(filters []ExplorerShardFilter) error {
+	for _, filter := range filters {
+		if !explorerShardFilterFields[filter.Field] {
+			return fmt.Errorf("unsupported shard filter field %q", filter.Field)
+		}
+		if !explorerShardFilterOperators[filter.Operator] {
+			return fmt.Errorf("unsupported shard filter operator %q", filter.Operator)
+		}
+		if filter.Operator == "contains" && filter.Field != "index" && filter.Field != "node" && filter.Field != "ip" && filter.Field != "state" && filter.Field != "unassigned_reason" {
+			return fmt.Errorf("contains is not supported for %q", filter.Field)
+		}
+		if (filter.Operator == "gt" || filter.Operator == "gte" || filter.Operator == "lt" || filter.Operator == "lte") && filter.Field != "docs" && filter.Field != "store" && filter.Field != "shard" {
+			return fmt.Errorf("numeric comparison is not supported for %q", filter.Field)
+		}
+		if filter.Operator == "gt" || filter.Operator == "gte" || filter.Operator == "lt" || filter.Operator == "lte" {
+			if _, err := strconv.ParseFloat(strings.TrimSpace(filter.Value), 64); err != nil {
+				return fmt.Errorf("filter %q requires a numeric value", filter.Field)
+			}
+		}
+		if filter.Operator == "in" && len(strings.Split(filter.Value, ",")) > 20 {
+			return fmt.Errorf("too many values for in filter")
+		}
+	}
+	return nil
+}
+
+func shardFilterValue(shard platformengine.Shard, field string) string {
+	switch field {
+	case "shard":
+		return shard.Shard
+	case "primary":
+		return shard.Primary
+	case "state":
+		return shard.State
+	case "docs":
+		return shard.Docs
+	case "store":
+		return shard.Store
+	case "ip":
+		return shard.IP
+	case "node":
+		return shard.Node
+	case "unassigned_reason":
+		return shard.UnassignedReason
+	default:
+		return shard.Index
+	}
+}
+func matchesExplorerShardFilter(shard platformengine.Shard, filter ExplorerShardFilter) bool {
+	actual := shardFilterValue(shard, filter.Field)
+	expected := filter.Value
+	switch filter.Operator {
+	case "eq":
+		return strings.EqualFold(actual, expected)
+	case "neq":
+		return !strings.EqualFold(actual, expected)
+	case "contains":
+		return strings.Contains(strings.ToLower(actual), strings.ToLower(expected))
+	case "in":
+		for _, item := range strings.Split(expected, ",") {
+			if strings.EqualFold(actual, strings.TrimSpace(item)) {
+				return true
+			}
+		}
+		return false
+	case "gt", "gte", "lt", "lte":
+		a, errA := strconv.ParseFloat(strings.TrimSpace(actual), 64)
+		b, errB := strconv.ParseFloat(strings.TrimSpace(expected), 64)
+		if errA != nil || errB != nil {
+			return false
+		}
+		switch filter.Operator {
+		case "gt":
+			return a > b
+		case "gte":
+			return a >= b
+		case "lt":
+			return a < b
+		default:
+			return a <= b
+		}
+	}
+	return false
+}
+
 func paginateExplorerShards(shards []platformengine.Shard, query ExplorerShardQuery) ExplorerShardPage {
 	page := query.Page
 	if page < 1 {
@@ -271,6 +367,16 @@ func paginateExplorerShards(shards []platformengine.Shard, query ExplorerShardQu
 	filtered := make([]platformengine.Shard, 0, len(shards))
 	for _, shard := range shards {
 		if state != "" && state != "ALL" && strings.ToUpper(shard.State) != state {
+			continue
+		}
+		matched := true
+		for _, filter := range query.Filters {
+			if !matchesExplorerShardFilter(shard, filter) {
+				matched = false
+				break
+			}
+		}
+		if !matched {
 			continue
 		}
 		if needle != "" {

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { DataGrid } from '@/components/ui/data-grid';
 import { CloudDownload, FileSearch, Trash2, UploadCloud } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
+import { DataGridRequestStatus } from '@/components/ui/data-grid-controls';
 import { api } from '@/services/api';
 import type { Cluster } from '@/services/api';
 import { formatBytes, formatNumber } from '@/shared/lib/format';
@@ -44,15 +45,15 @@ export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
   const setGCAnalyses = useGCAnalysisStore(state => state.setAnalyses);
   const gcAnalyses = storedGCCluster === cluster.id ? storedGCAnalyses : [];
   const [exporting, setExporting] = useState(false);
-  const overviewQuery = useQuery({ queryKey: ['cluster', cluster.id, 'overview'], queryFn: () => api.overview(cluster.id) });
-  const indicesQuery = useQuery({ queryKey: ['cluster', cluster.id, 'indices'], queryFn: () => api.indices(cluster.id) });
-  const explorerQuery = useQuery({ queryKey: ['cluster', cluster.id, 'explorer'], queryFn: () => api.explorer(cluster.id) });
-  const nodesQuery = useQuery({ queryKey: ['cluster', cluster.id, 'nodes'], queryFn: () => api.nodes(cluster.id) });
-  const performanceQuery = useQuery({ queryKey: ['cluster', cluster.id, 'performance', '60m'], queryFn: () => api.performance(cluster.id, '60m') });
-  const diagnosticHistoryQuery = useQuery({ queryKey: ['cluster', cluster.id, 'diagnostics-history'], queryFn: () => api.diagnosticHistory(cluster.id) });
-  const interventionsQuery = useQuery({ queryKey: ['cluster', cluster.id, 'diagnostics', 'interventions'], queryFn: () => api.diagnosticInterventions(cluster.id) });
-  const reviewsQuery = useQuery({ queryKey: ['cluster', cluster.id, 'diagnostics', 'root-cause-reviews'], queryFn: () => api.diagnosticRootCauseReviews(cluster.id) });
-  const historyQuery = useQuery({ queryKey: ['cluster', cluster.id, 'inspections'], queryFn: () => api.history(cluster.id) });
+  const overviewQuery = useQuery({ queryKey: ['cluster', cluster.id, 'overview'], queryFn: ({signal}) => api.overview(cluster.id, signal) });
+  const indicesQuery = useQuery({ queryKey: ['cluster', cluster.id, 'indices'], queryFn: ({signal}) => api.indices(cluster.id, signal) });
+  const explorerQuery = useQuery({ queryKey: ['cluster', cluster.id, 'explorer'], queryFn: ({signal}) => api.explorer(cluster.id, signal) });
+  const nodesQuery = useQuery({ queryKey: ['cluster', cluster.id, 'nodes'], queryFn: ({signal}) => api.nodes(cluster.id, signal) });
+  const performanceQuery = useQuery({ queryKey: ['cluster', cluster.id, 'performance', '60m'], queryFn: ({signal}) => api.performance(cluster.id, '60m', signal) });
+  const diagnosticHistoryQuery = useQuery({ queryKey: ['cluster', cluster.id, 'diagnostics-history'], queryFn: ({signal}) => api.diagnosticHistory(cluster.id, signal) });
+  const interventionsQuery = useQuery({ queryKey: ['cluster', cluster.id, 'diagnostics', 'interventions'], queryFn: ({signal}) => api.diagnosticInterventions(cluster.id, signal) });
+  const reviewsQuery = useQuery({ queryKey: ['cluster', cluster.id, 'diagnostics', 'root-cause-reviews'], queryFn: ({signal}) => api.diagnosticRootCauseReviews(cluster.id, signal) });
+  const historyQuery = useQuery({ queryKey: ['cluster', cluster.id, 'inspections'], queryFn: ({signal}) => api.history(cluster.id, signal) });
   const readyCount = [overviewQuery, indicesQuery, explorerQuery, nodesQuery, performanceQuery, diagnosticHistoryQuery, interventionsQuery, reviewsQuery, historyQuery].filter(query => query.isSuccess).length;
   const failedSources = [overviewQuery, indicesQuery, explorerQuery, nodesQuery, performanceQuery, diagnosticHistoryQuery, interventionsQuery, reviewsQuery, historyQuery].filter(query => query.isError).length;
   const totalGCEvents = gcAnalyses.reduce((sum, item) => sum + item.parsed_events, 0);
@@ -187,7 +188,7 @@ export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
   const sources = [overviewQuery, indicesQuery, explorerQuery, nodesQuery, performanceQuery, diagnosticHistoryQuery, interventionsQuery, reviewsQuery, historyQuery];
   const handleFiles = (files: FileList | File[]) => { for (const file of Array.from(files)) void importLog(file); };
   return <div className="offline-analysis-page space-y-4">
-    <header className="page-heading flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">{t("Offline Analysis")}</h2><p className="text-sm text-muted-foreground">{t("Export cluster evidence for AI-assisted investigation, or import JVM GC logs for local analysis.")}</p></div><Button onClick={exportBundle} disabled={exporting || sources.some(query => query.isLoading)}><CloudDownload size={16}/>{exporting ? t("Exporting…") : t("Export AI analysis package")}</Button></header>
+    <DataGridRequestStatus loading={sources.some(query=>query.isLoading)} refreshing={sources.some(query=>query.isFetching)} error={failedSources ? `${failedSources} ${t('data sources failed to load')}` : null} partial={failedSources>0&&sources.some(query=>query.isSuccess)} onRetry={()=>sources.forEach(query=>{if(query.isError)void query.refetch();})} onRefresh={()=>sources.forEach(query=>void query.refetch())}/><header className="page-heading flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">{t("Offline Analysis")}</h2><p className="text-sm text-muted-foreground">{t("Export cluster evidence for AI-assisted investigation, or import JVM GC logs for local analysis.")}</p></div><Button onClick={exportBundle} disabled={exporting || sources.some(query => query.isLoading)}><CloudDownload size={16}/>{exporting ? t("Exporting…") : t("Export AI analysis package")}</Button></header>
     <div role="note" className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-3 text-sm"><strong>{t("Designed for disconnected environments")}</strong><p className="mt-1 text-muted-foreground">{t("The export is a self-contained JSON evidence package with an AI analysis guide. Credentials and connection endpoints are excluded, but internal node/index names, addresses, topology and review notes remain; review the package before sharing it externally.")}</p></div>
     <section className="rounded-xl border bg-card p-4"><header className="mb-3 flex items-center justify-between"><h3 className="font-semibold">{t("Cluster evidence")}</h3><span className={`rounded-full px-2 py-1 text-xs ${failedSources ? 'bg-amber-500/10 text-amber-600' : readyCount === 9 ? 'bg-emerald-500/10 text-emerald-600' : 'bg-blue-500/10 text-blue-600'}`}>{readyCount}{t("/9 sources ready")}</span></header>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">{[[t("Indices"),indicesQuery.data?.length ?? '—'],[t("Cluster nodes"),nodesQuery.data?.length ?? '—'],[t("Performance nodes"),performanceQuery.data?.trends.length ?? '—'],[t("Diagnostic findings"),diagnosticHistoryQuery.data?.[0]?.finding_count ?? '—'],[t("Inspection history"),historyQuery.data?.length ?? '—']].map(([label,value])=><div key={String(label)} className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 text-xl font-semibold">{value}</div></div>)}</div>

@@ -28,3 +28,8 @@ The shard endpoint's server-side sortable fields are explicitly allowlisted in `
 - Use `AbortSignal` in every remote query function.
 - Keep server totals authoritative and reset page index when query semantics change.
 - Virtualization bounds rendered DOM; server pagination bounds transferred rows. Large views generally need both.
+
+
+## Structured filter expressions (1.2.0)
+
+Shard Explorer accepts repeated/named query expressions using `filter.<field>.<operator>=<value>`, for example `filter.docs.gte=100&filter.index.contains=logs`. Supported operators are `eq`, `neq`, `contains`, `gt`, `gte`, `lt`, `lte`, and `in`. Fields and operator/type combinations are allowlisted by the backend. Numeric comparisons are restricted to numeric CAT fields (`docs`, `store`, `shard`) and reject non-numeric operands. `contains` is restricted to textual fields. `in` accepts at most 20 comma-separated values. Invalid expressions return HTTP 400. The legacy `state` and `q` parameters remain supported for compatibility during migration.

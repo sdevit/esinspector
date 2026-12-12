@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.2.0] - Unreleased
+
+### Added
+- Structured server-side shard filters with field/operator allowlists and `eq`, `neq`, `contains`, `gt`, `gte`, `lt`, `lte`, and `in` operators.
+- Shared virtual-table column order and width preferences alongside visibility settings.
+- Shared request lifecycle feedback for Performance, Offline Analysis and Inspection, including retry and refresh affordances.
+- AbortSignal propagation for Performance, Inspection and Offline Analysis read queries.
+
+### Changed
+- Virtualized Index and Shard tables now share persisted column layout preferences.
+- Shard filter expressions use the `filter.<field>.<operator>=<value>` query contract.
+
+### Security
+- Server-side shard filter fields and operators are allowlisted; unsupported field/operator combinations and invalid numeric comparisons are rejected.
+
+
 ## [1.1.0] - 2026-12-12
 
 ### Added
