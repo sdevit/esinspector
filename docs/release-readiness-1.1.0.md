@@ -40,21 +40,21 @@ This document is the release gate and evidence record for 1.1.0. A checked item 
 
 ## Required release gates
 
-- [x] Feature inventory and known limitations documented; README updated. Final release notes still require review against CI artifacts.
+- [x] Feature inventory, release notes and known limitations reviewed and included in the published release source.
 - [x] Frontend package metadata and versioned binary `/api/health` report `1.1.0` in local build/smoke test.
-- [ ] CI passes from the exact release candidate commit: frontend typecheck/i18n/tests/build/bundle budget, Go race tests, vet and single-binary build.
+- [x] CI and Release workflow passed from the exact `v1.1.0` source commit: frontend typecheck/i18n/tests/build/bundle budget, Go race tests, vet, single-binary smoke test and all five archive builds.
 - [x] Linux/amd64 native single-binary smoke test passes: startup, health/version, cluster list, diagnostics catalog, embedded UI, SQLite integrity/schema and restrictive database file mode.
 - [x] Upgrade test using the `v1.0.0` SQLite schema preserves cluster credentials/configuration, inspection history, diagnostic runs/interventions and operation audit while applying additive schema changes.
 - [x] SQLite data-security behavior and warnings documented; no claim of encryption at rest.
-- [x] Five target archives locally produced and independently checked: Linux amd64/arm64, macOS amd64/arm64 and Windows amd64. Archive integrity, executable headers/architectures and SHA256 checksums verified. Only Linux/amd64 has native runtime smoke evidence so far.
+- [x] All five published target archives downloaded and independently checked: Linux amd64/arm64, macOS amd64/arm64 and Windows amd64. Archive integrity, executable headers/architectures and SHA256 checksums verified. Only Linux/amd64 has native runtime smoke evidence so far.
 - [x] Final release tag `v1.1.0` was created after CI and local acceptance passed; GitHub Release assets and checksums were downloaded and verified after publication.
 
 ## Evidence record
 
 | Gate | Result | Evidence |
 |---|---|---|
-| CI | Pass | https://github.com/sdevit/esinspector/actions/runs/48961792135 — release source commit `776971bc3e6ecea35461f944ccbf11b25fe8a16f` |
-| Native binary smoke | Pass (local Linux/amd64) | `scripts/release-smoke.sh /tmp/esinspector-1.1.0 1.1.0` |
+| CI / Release pipeline | Pass | https://github.com/sdevit/esinspector/actions/runs/48961947460 — release source commit `776971bc3e6ecea35461f944ccbf11b25fe8a16f`; validate, five builds and publish all succeeded |
+| Native binary smoke | Pass (Linux/amd64) | Release workflow job `Validate source`, step `Smoke test single binary`; `scripts/release-smoke.sh ./inspector 1.1.0` |
 | v1.0.0 database upgrade | Pass (schema-derived fixture) | `TestUpgradeFromV100PreservesOperationalDataAndRestrictsDatabaseMode` |
 | Linux amd64 archive | Pass (release workflow + downloaded asset) | ELF x86-64 executable header and archive contents verified; SHA256 verified |
 | Linux arm64 archive | Pass (release workflow + downloaded asset) | ELF aarch64 executable header and archive contents verified; SHA256 verified |
