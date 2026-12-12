@@ -4,13 +4,14 @@ import i18n from '@/shared/i18n';
 import { useIndexDetail } from '../hooks/useIndexDetail';
 import type { IndexDetailPanelProps } from '../types';
 import { formatBytes } from '@/shared/lib/format';
+import { DataTable } from '@/components/ui/data-table';
 const t = i18n.getFixedT(null, 'features');
 
 function JsonBlock({ value }: { value: unknown }) { return <pre className="index-json overflow-auto rounded-md bg-muted/50 p-3 text-xs">{JSON.stringify(value, null, 2)}</pre>; }
 function FieldTree({ nodes }: { nodes: any[] }) {
   return <ul className="space-y-1">{nodes.map(node => <li key={node.path} className="pl-3"><div className="flex flex-wrap gap-2 text-sm"><strong>{node.name}</strong><span className="text-muted-foreground">{node.type}</span><code className="text-xs text-muted-foreground">{node.path}</code></div>{node.children?.length ? <div className="mt-1 border-l pl-3"><FieldTree nodes={node.children}/></div> : null}</li>)}</ul>;
 }
-function DataTable({ columns, rows }: { columns: string[]; rows: React.ReactNode[][] }) { return <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b text-xs text-muted-foreground">{columns.map(column => <th key={column} className="px-3 py-2">{column}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index} className="border-b last:border-0">{row.map((cell, cellIndex) => <td key={cellIndex} className="px-3 py-2 align-top">{cell}</td>)}</tr>)}</tbody></table></div>; }
+
 
 export function IndexDetailPanel({ clusterId, name }: IndexDetailPanelProps) {
   const detailQuery = useIndexDetail(clusterId, name);

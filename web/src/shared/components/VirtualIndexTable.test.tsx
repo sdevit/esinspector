@@ -22,7 +22,7 @@ describe('VirtualIndexTable', () => {
     expect(container.querySelector('section')?.getAttribute('aria-label')).toBe('索引表格');
     expect(screen.getByRole('textbox', { name: '筛选索引' })).toBeTruthy();
     expect(container.querySelector('thead')?.textContent).toContain('健康状态');
-    expect(container.querySelector('summary')?.textContent).toBe('列显示');
+    expect(screen.getByRole('button', {name:'列显示'})).toBeTruthy();
   });
   it.each([10_000, 50_000])('keeps the rendered row count bounded for %i records', async count => {
     const { container } = render(<VirtualIndexTable data={makeIndices(count)} />);

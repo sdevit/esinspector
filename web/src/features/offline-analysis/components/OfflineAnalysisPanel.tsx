@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import '@/shared/i18n/features';
 import i18n from '@/shared/i18n';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
 import { CloudDownload, FileSearch, Trash2, UploadCloud } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';

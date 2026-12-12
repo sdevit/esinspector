@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import '@/shared/i18n/features';
 import i18n from '@/shared/i18n';
-import { Dialog } from '@base-ui/react/dialog';
+import { Dialog } from '@/components/ui/dialog';
 import type { IndexInfo } from '@/services/api';
 import { formatBytes, formatNumber } from '@/shared/lib/format';
 import { IndexDetailPanel } from './IndexDetailPanel';
 import { layoutIndexTreemap, type StorageMetric } from '../lib/treemap';
 import './index-storage-map.less';
 import { SelectField } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 const t = i18n.getFixedT(null, 'features');
 
 const healthColor = (health: string) => health?.toLowerCase() === 'green' ? '#16a34a' : health?.toLowerCase() === 'yellow' ? '#d97706' : '#dc2626';
@@ -38,7 +39,7 @@ export function IndexStorageMap({ clusterId, indices }: { clusterId: number; ind
           <input id="storage-search" className="h-8 w-44 rounded-md border bg-background px-3 text-sm" placeholder={t("Search indices")} value={query} onChange={event => setQuery(event.target.value)} />
           <label className="sr-only" htmlFor="storage-health">{t("Health filter")}</label>
           <SelectField id="storage-health" className="h-8 min-w-32" value={health} onValueChange={setHealth} options={[{value:"all",label:t("All health")},{value:"green",label:t("Green")},{value:"yellow",label:t("Yellow")},{value:"red",label:t("Red")}]} />
-          <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={showClosed} onChange={event => setShowClosed(event.target.checked)} /> {t("Show closed")}</label>
+          <Switch checked={showClosed} onCheckedChange={setShowClosed} label={t("Show closed")}/>
         </div>
       </header>
       <div className="storage-map-legend mb-3 flex flex-wrap items-center gap-4 text-xs"><span><i style={{ background: '#16a34a' }}/>{t("Green")}</span><span><i style={{ background: '#d97706' }}/>{t("Yellow")}</span><span><i style={{ background: '#dc2626' }}/>{t("Red / unknown")}</span><span className="ml-auto text-muted-foreground">{t("Visible total:")} {formatBytes(total)}</span></div>
@@ -55,9 +56,9 @@ export function IndexStorageMap({ clusterId, indices }: { clusterId: number; ind
     </section>
     <Dialog.Root open={!!selected} onOpenChange={open => { if (!open) setSelected(undefined); }}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
+        <Dialog.Backdrop className="ui-dialog-backdrop fixed inset-0 z-50 bg-black/50" />
         <Dialog.Viewport className="fixed inset-0 z-50 flex items-center justify-center p-3">
-          <Dialog.Popup className="max-h-[94vh] w-[min(1100px,94vw)] overflow-y-auto rounded-xl border bg-background p-5 shadow-xl">
+          <Dialog.Popup className="ui-dialog-popup max-h-[94vh] w-[min(1100px,94vw)] overflow-y-auto rounded-xl border bg-background p-5 shadow-xl">
             <div className="mb-4 flex items-center justify-between gap-3"><Dialog.Title className="font-semibold">{selectedIndex ? `Index Profiler · ${selectedIndex.name}` : t("Index Profiler")}</Dialog.Title><Dialog.Close className="rounded-md px-2 py-1 text-muted-foreground hover:bg-muted" aria-label={t("Close")}>×</Dialog.Close></div>
             {selectedIndex && <IndexDetailPanel clusterId={clusterId} name={selectedIndex.name}/>}
           </Dialog.Popup>

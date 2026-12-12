@@ -1,10 +1,11 @@
 import React, { Suspense, lazy, useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/toast';
 import { AlertTriangle, AppWindow, ChevronLeft, ChevronRight, CircleGauge, Database, FileSearch, Layers3, Plus, RefreshCw, Settings, ShieldCheck, Zap } from 'lucide-react';
 import { api } from '@/services/api';
 import './style.less';
+const ClusterDialogs = lazy(() => import('@/components/ClusterDialogs'));
 const IndexDetailPanel = lazy(() => import('@/features/indices').then(m => ({ default: m.IndexDetailPanel })));
 const IndexStorageMap = lazy(() => import('@/features/indices').then(m => ({ default: m.IndexStorageMap })));
 const ExplorerPanel = lazy(() => import('@/features/explorer').then(m => ({ default: m.ExplorerPanel })));
@@ -18,10 +19,7 @@ const FeatureFallback = () => { const { t } = useTranslation('common'); return <
 import { useSettingsStore } from '@/shared/store/settings';
 import { formatNumber } from '@/shared/lib/format';
 const VirtualIndexTable = lazy(() => import('@/shared/components/VirtualIndexTable').then(m => ({ default: m.VirtualIndexTable })));
-import { Dialog } from '@/components/ui/dialog';
-import { Input as ShadcnInput, PasswordInput } from '@/components/ui/input';
 import { Button as ShadcnButton } from '@/components/ui/button';
-import { SelectField } from '@/components/ui/select';
 import { Card as UiCard, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge as UiBadge } from '@/components/ui/badge';
 
@@ -173,32 +171,6 @@ export default function Home() {
         {active==='settings' && <Suspense fallback={<FeatureFallback/>}><SettingsPanel/></Suspense>}
       </div>}
     </main></div>
-    <Dialog.Root open={inspectionFindings !== null} onOpenChange={open => { if (!open) setInspectionFindings(null); }}>
-      <Dialog.Portal><Dialog.Backdrop className="dialog-overlay"/><Dialog.Popup className="cluster-dialog inspection-dialog">
-        <Dialog.Title className="cluster-dialog-title">{t('Inspection completed')}</Dialog.Title>
-        <Dialog.Description className="wizard-intro">{t('Findings from the latest cluster inspection.')}</Dialog.Description>
-        <div className="inspection-findings">{(inspectionFindings || []).length ? inspectionFindings?.map((finding, index) => <div key={`${finding.title}-${index}`} className={`inspection-finding severity-${finding.severity || 'info'}`}><strong>{t(finding.title)}</strong><p>{finding.detail}</p></div>) : <p>{t('No findings were reported.')}</p>}</div>
-        <div className="cluster-dialog-actions"><ShadcnButton onClick={() => setInspectionFindings(null)}>{t('Close')}</ShadcnButton></div>
-        <Dialog.Close className="dialog-close" aria-label={t('Close')}>×</Dialog.Close>
-      </Dialog.Popup></Dialog.Portal>
-    </Dialog.Root>
-    <Dialog.Root open={wizardOpen} onOpenChange={open => { if (!testing) setWizardOpen(open); }}>
-      <Dialog.Portal><Dialog.Backdrop className="dialog-overlay"/><Dialog.Popup className="cluster-dialog">
-        <Dialog.Title className="cluster-dialog-title">{t('Connect a cluster')}</Dialog.Title>
-        <Dialog.Description className="wizard-intro">{t('Connect to an Elasticsearch, OpenSearch, or Easysearch cluster. Credentials are stored locally in your SQLite database.')}</Dialog.Description>
-        <form onSubmit={submitWizard} className="cluster-connect-form">
-          <label>{t('Connection name')}<ShadcnInput name="name" placeholder={t('Production cluster')} required /></label>
-          <label>{t('Search engine')}<SelectField name="engine" defaultValue="auto" options={[{value:"auto",label:t('Auto detect')},{value:"elasticsearch",label:t('Elasticsearch')},{value:"opensearch",label:t('OpenSearch')},{value:"easysearch",label:t('Easysearch')}]} /></label>
-          <label>{t('Endpoint URL')}<ShadcnInput name="endpoint" type="url" placeholder="https://search.example.com:9200" required /></label>
-          <label>{t('Authentication')}<SelectField name="auth_type" value={authType} onValueChange={setAuthType} options={[{value:"none",label:t('No Authorization')},{value:"basic",label:t('Basic Auth')},{value:"api_key",label:t('API Key')}]} /></label>
-          {authType === 'basic' && <><label>{t('Username')}<ShadcnInput name="username" autoComplete="off" required /></label><label>{t('Password')}<PasswordInput name="password" autoComplete="new-password" showLabel={t('Show password')} hideLabel={t('Hide password')} required /></label></>}
-          {authType === 'api_key' && <label>{t('API Key')}<PasswordInput name="api_key" autoComplete="new-password" showLabel={t('Show password')} hideLabel={t('Hide password')} required /></label>}
-          <label className="tls-option"><input name="insecure_skip_verify" type="checkbox"/> {t("Skip TLS certificate verification")}</label>
-          {connectionError && <div className="connection-error" role="alert"><AlertTriangle size={18}/><div><strong>{t('Connection failed')}</strong><p>{connectionError}</p><span>{t('No cluster was saved. Correct the settings and retry.')}</span></div></div>}
-          <div className="cluster-dialog-actions"><Dialog.Close render={<ShadcnButton type="button" variant="outline" disabled={testing}>{t('Cancel')}</ShadcnButton>} /><ShadcnButton type="submit" disabled={testing}>{testing ? t("Connecting…") : t("Test & connect")}</ShadcnButton></div>
-        </form>
-        <Dialog.Close className="dialog-close" aria-label={t('Close')}>×</Dialog.Close>
-      </Dialog.Popup></Dialog.Portal>
-    </Dialog.Root>
+    <Suspense fallback={null}><ClusterDialogs wizardOpen={wizardOpen} setWizardOpen={setWizardOpen} authType={authType} setAuthType={setAuthType} testing={testing} connectionError={connectionError} onWizardSubmit={submitWizard} inspectionFindings={inspectionFindings} setInspectionFindings={setInspectionFindings}/></Suspense>
   </div>;
 }

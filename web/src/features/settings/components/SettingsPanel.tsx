@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Globe, Palette, PanelsTopLeft, Save } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/toast';
 import { api } from '@/services/api';
 import { useSettingsStore } from '@/shared/store/settings';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { SelectField } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 
 const fieldClass = 'mb-2 block text-sm font-medium';
 const selectClass = 'w-full max-w-xs';
@@ -67,7 +68,7 @@ export function SettingsPanel() {
         <div><label className={fieldClass} htmlFor="settings-language">{t('Language')}</label><SelectField id="settings-language" className={selectClass} value={language} onValueChange={value => setLanguage(value as typeof language)} options={[{value:"zh-CN",label:t('简体中文')},{value:"en-US",label:t('English')}]} /><p className="mt-1 text-xs text-muted-foreground">{t('Choose the display language.')}</p></div>
         <div><label className={fieldClass} htmlFor="settings-theme">{t('Theme')}</label><SelectField id="settings-theme" className={selectClass} value={theme} onValueChange={value => setTheme(value as typeof theme)} options={[{value:"light",label:t('Light')},{value:"dark",label:t('Dark')},{value:"system",label:t('System')}]} /><p className="mt-1 text-xs text-muted-foreground">{t('System follows the operating system preference.')}</p></div>
         <div><label className={fieldClass} htmlFor="settings-layout">{t('Layout density')}</label><SelectField id="settings-layout" className={selectClass} value={layout} onValueChange={value => setLayout(value as typeof layout)} options={[{value:"comfortable",label:t('Comfortable')},{value:"compact",label:t('Compact')}]} /><p className="mt-1 text-xs text-muted-foreground">{t('Compact mode reduces spacing and navigation width to fit more operational data on screen.')}</p></div>
-        <label className="flex cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={collapsed} onChange={event => setCollapsed(event.target.checked)}/><span><span className="block font-medium">{t('Collapse sidebar by default')}</span><span className="text-xs text-muted-foreground">{t('Use a narrower workspace navigation.')}</span></span></label>
+        <Switch checked={collapsed} onCheckedChange={setCollapsed} label={t('Collapse sidebar by default')} description={t('Use a narrower workspace navigation.')} />
       </CardContent>
     </Card>
 

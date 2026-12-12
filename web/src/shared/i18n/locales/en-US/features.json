@@ -941,5 +941,8 @@
       }
     }
   },
-  "Diagnostics sections": "Diagnostics sections"
+  "Diagnostics sections": "Diagnostics sections",
+  "Sort column": "Sort column",
+  "Visible columns": "Visible columns",
+  "Intervention time": "Intervention time"
 }

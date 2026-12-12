@@ -941,5 +941,8 @@
       }
     }
   },
-  "Diagnostics sections": "诊断功能分区"
+  "Diagnostics sections": "诊断功能分区",
+  "Sort column": "排序此列",
+  "Visible columns": "显示列",
+  "Intervention time": "干预时间"
 }

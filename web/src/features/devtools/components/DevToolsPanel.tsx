@@ -2,12 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { formatTime, formatDateTime } from '@/shared/lib/format';
 import '@/shared/i18n/features';
 import i18n from '@/shared/i18n';
-import { Dialog } from '@base-ui/react/dialog';
-import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { toast } from '@/components/ui/toast';
 import { ShieldCheck, Copy, Play, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SelectField } from '@/components/ui/select';
 import { devtoolsService } from '../services/devtools';
+import { DataTable } from '@/components/ui/data-table';
 const t = i18n.getFixedT(null, 'features');
 
 const DEVTOOLS_SNIPPETS = [
@@ -42,7 +43,7 @@ export function isMutatingDevtoolsRequest(method: string, path: string): boolean
  return normalizedMethod !== 'GET' && !(normalizedMethod === 'POST' && ['/_search','/_count','/_msearch','/_field_caps','/_validate/query','/_analyze','/_terms_enum','/_rank_eval','/_search_shards','/_cluster/allocation/explain'].some(suffix => normalizedPath.endsWith(suffix)));
 }
 const Panel = ({ title, children, extra }: { title: string; children: React.ReactNode; extra?: React.ReactNode }) => <section className="rounded-xl border bg-card p-4 shadow-sm"><header className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{title}</h2>{extra}</header>{children}</section>;
-const DataTable = ({ columns, rows, empty }: { columns: string[]; rows: React.ReactNode[][]; empty: string }) => rows.length ? <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b text-xs text-muted-foreground">{columns.map(column=><th key={column} className="px-3 py-2">{column}</th>)}</tr></thead><tbody>{rows.map((row,index)=><tr key={index} className="border-b last:border-0">{row.map((cell,i)=><td key={i} className="px-3 py-2">{cell}</td>)}</tr>)}</tbody></table></div> : <p className="p-5 text-center text-sm text-muted-foreground">{empty}</p>;
+
 
 export function DevToolsPanel({clusterId}:{clusterId:number}) {
  const [method,setMethod]=useState(t("GET")); const [path,setPath]=useState('/_cluster/health'); const [body,setBody]=useState('');
@@ -73,6 +74,6 @@ export function DevToolsPanel({clusterId}:{clusterId:number}) {
   </Panel>
   <Panel title={t("Recent requests")} extra={<span className="text-xs text-muted-foreground">{t("Saved in SQLite · last 100")}</span>}><DataTable columns={[t("Method"),t("API path"),t("Status"),t("Time"),'']} empty={t("No request history yet")} rows={history.map(item=>[<span className="font-mono">{item.method}</span>,<code>{item.path}</code>,item.status_code||'—',`${item.duration_ms} ms`,<Button size="sm" variant="ghost" onClick={()=>restore(item)}><RotateCcw size={13}/>{t("Load")}</Button>])}/></Panel>
   <Panel title={t("Operation audit log")} extra={<span className="text-xs text-muted-foreground">{t("SQLite · last 200 operations")}</span>}><DataTable columns={[t("Time"),t("Request"),t("Status"),t("Outcome"),t("Confirmed"),t("Details")]} empty={t("No operation attempts recorded")} rows={audit.map(item=>[formatDateTime(new Date(item.created_at)),<code>{item.method} {item.path}</code>,item.status_code||'—',<span className="text-xs">{item.outcome}</span>,item.confirmed?t("Yes"):t("No"),item.error||'—'])}/></Panel>
-  <Dialog.Root open={!!confirmKind} onOpenChange={open=>{if(!open)setConfirmKind(null);}}><Dialog.Portal><Dialog.Backdrop className="fixed inset-0 z-[100] bg-black/50"/><Dialog.Viewport className="fixed inset-0 z-[100] flex items-center justify-center p-4"><Dialog.Popup className="w-full max-w-xl rounded-xl border bg-background p-5 shadow-xl"><Dialog.Title className="text-lg font-semibold">{confirmKind==='enable'?t("Enable operation mode?"):t("Confirm cluster operation")}</Dialog.Title><Dialog.Description className="mt-2 text-sm text-muted-foreground">{confirmKind==='enable'?t("You are enabling write access in DevTools. Mutating requests require a separate confirmation each time. All attempts and results are recorded in the audit log. The mode expires automatically after 15 minutes and can be disabled at any time."):t("This request may modify or delete cluster data. The request, body, result, timestamp and confirmation will be written to the SQLite audit log.")}</Dialog.Description>{confirmKind==='mutation'&&<div className="mt-4 space-y-2"><p className="font-mono text-sm font-semibold">{method} {path}</p><pre className="operation-preview max-h-48 overflow-auto rounded bg-muted p-3 text-xs">{body||'(empty request body)'}</pre><p className="text-sm text-muted-foreground">{t("Only proceed if you have reviewed the target cluster and request.")}</p></div>}<div className="mt-5 flex justify-end gap-2"><Dialog.Close render={<Button variant="outline">{t("Cancel")}</Button>}/><Button variant="destructive" onClick={confirm}>{confirmKind==='enable'?t("Enable for 15 minutes"):t("I understand, execute")}</Button></div></Dialog.Popup></Dialog.Viewport></Dialog.Portal></Dialog.Root>
+  <ConfirmDialog open={!!confirmKind} onOpenChange={open=>{if(!open)setConfirmKind(null);}} title={confirmKind==='enable'?t("Enable operation mode?"):t("Confirm cluster operation")} description={confirmKind==='enable'?t("You are enabling write access in DevTools. Mutating requests require a separate confirmation each time. All attempts and results are recorded in the audit log. The mode expires automatically after 15 minutes and can be disabled at any time."):t("This request may modify or delete cluster data. The request, body, result, timestamp and confirmation will be written to the SQLite audit log.")} confirmLabel={confirmKind==='enable'?t("Enable for 15 minutes"):t("I understand, execute")} cancelLabel={t("Cancel")} onConfirm={confirm} destructive={confirmKind==='mutation'}>{confirmKind==='mutation'&&<div className="space-y-2"><p className="font-mono text-sm font-semibold">{method} {path}</p><pre className="operation-preview max-h-48 overflow-auto rounded-lg border bg-muted/60 p-3 text-xs">{body||'(empty request body)'}</pre><p className="text-sm text-muted-foreground">{t("Only proceed if you have reviewed the target cluster and request.")}</p></div>}</ConfirmDialog>
  </div>;
 }

@@ -31,6 +31,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return;
+          if (id.includes('/@base-ui/react/') || id.includes('/@base-ui/utils/')) return 'base-ui-vendor';
           if (id.includes('@tanstack/react-table') || id.includes('@tanstack/table-core') || id.includes('@tanstack/react-virtual') || id.includes('@tanstack/virtual-core')) return 'tanstack-table';
           if (id.includes('recharts') || id.includes('echarts')) return 'charts';
           if (id.includes('@tanstack') || id.includes('react-dom') || id.includes('/react/')) return 'framework-vendor';

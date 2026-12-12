@@ -17,6 +17,9 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { formatBytes, formatNumber } from '@/shared/lib/format';
 import type { IndexInfo } from '@/services/api';
+import { Popover, PopoverContent } from '@/components/ui/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Button } from '@/components/ui/button';
 
 type Props = { data: IndexInfo[]; onSelect?: (index: IndexInfo) => void; height?: number; compact?: boolean };
 
@@ -56,11 +59,11 @@ export function VirtualIndexTable({ data, onSelect, height = 620, compact = fals
     <div className="virtual-index-toolbar">
       <Input aria-label={t('Filter indices')} placeholder={t('Filter indices…')} value={filter} onChange={event => { setFilter(event.target.value); virtualizer.scrollToOffset(0); }} />
       <span className="virtual-index-count" aria-live="polite">{formatNumber(filtered.length)} {t('indices')}</span>
-      <details className="virtual-column-picker"><summary>{t('Columns')}</summary><div>{table.getAllLeafColumns().map(column => <label key={column.id}><input type="checkbox" checked={column.getIsVisible()} onChange={column.getToggleVisibilityHandler()}/>{String(column.columnDef.header)}</label>)}</div></details>
+      <Popover.Root><Popover.Trigger render={<Button type="button" variant="outline" size="sm"/>}>{t('Columns')}</Popover.Trigger><PopoverContent aria-label={t('Visible columns')} align="end" className="min-w-48"><div className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t('Visible columns')}</div>{table.getAllLeafColumns().map(column => <label className="ui-popover-check" key={column.id}><input type="checkbox" checked={column.getIsVisible()} onChange={column.getToggleVisibilityHandler()}/>{String(column.columnDef.header)}</label>)}</PopoverContent></Popover.Root>
     </div>
     <div ref={parentRef} className="virtual-index-scroll" style={{ height }} role="region" aria-label={t('Scrollable index results')} tabIndex={0}>
       <table className="virtual-index-grid" style={{ width: table.getTotalSize(), minWidth: '100%' }}>
-        <thead><tr>{table.getHeaderGroups().map(group => group.headers.map(header => <th key={header.id} style={{ width: header.getSize() }}><button type="button" onClick={header.column.getToggleSortingHandler()}>{flexRender(header.column.columnDef.header, header.getContext())}{header.column.getIsSorted() === 'asc' ? <ChevronUp size={13}/> : header.column.getIsSorted() === 'desc' ? <ChevronDown size={13}/> : <ChevronsUpDown size={13}/>}</button></th>))}</tr></thead>
+        <thead><tr>{table.getHeaderGroups().map(group => group.headers.map(header => <th key={header.id} style={{ width: header.getSize() }}><Tooltip><TooltipTrigger render={<button type="button" onClick={header.column.getToggleSortingHandler()}/>}>{flexRender(header.column.columnDef.header, header.getContext())}{header.column.getIsSorted() === 'asc' ? <ChevronUp size={13}/> : header.column.getIsSorted() === 'desc' ? <ChevronDown size={13}/> : <ChevronsUpDown size={13}/>}</TooltipTrigger><TooltipContent>{t('Sort column')}</TooltipContent></Tooltip></th>))}</tr></thead>
         <tbody style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
           {virtualRows.map(virtualRow => {
             const row = rows[virtualRow.index];

@@ -4,7 +4,7 @@ import '@/shared/i18n/features';
 import i18n from '@/shared/i18n';
 import { diagnosticMessage } from '@/shared/i18n/diagnostics';
 import { useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/toast';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SelectField } from '@/components/ui/select';
