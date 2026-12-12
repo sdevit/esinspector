@@ -93,5 +93,7 @@
   "The cluster is reachable only intermittently or rejected the request. Check the endpoint, network, proxy and cluster availability, then retry. Details: {{message}}": "集群连接异常或上游拒绝了请求。请检查地址、网络、代理及集群状态后重试。错误详情：{{message}}",
   "The cluster rejected the credentials or permissions. Check the authentication settings. Details: {{message}}": "集群拒绝了认证信息或当前账号权限不足。请检查认证配置和权限。错误详情：{{message}}",
   "Unable to connect. Check the endpoint and network, then retry. Details: {{message}}": "无法连接 Inspect 服务或目标集群。请检查服务状态、地址和网络后重试。错误详情：{{message}}",
-  "Unknown error": "未知错误"
+  "Unknown error": "未知错误",
+  "Show password": "显示密码",
+  "Hide password": "隐藏密码"
 }

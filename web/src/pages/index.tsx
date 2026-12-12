@@ -19,7 +19,7 @@ import { useSettingsStore } from '@/shared/store/settings';
 import { formatNumber } from '@/shared/lib/format';
 const VirtualIndexTable = lazy(() => import('@/shared/components/VirtualIndexTable').then(m => ({ default: m.VirtualIndexTable })));
 import { Dialog } from '@/components/ui/dialog';
-import { Input as ShadcnInput } from '@/components/ui/input';
+import { Input as ShadcnInput, PasswordInput } from '@/components/ui/input';
 import { Button as ShadcnButton } from '@/components/ui/button';
 import { SelectField } from '@/components/ui/select';
 import { Card as UiCard, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -191,8 +191,8 @@ export default function Home() {
           <label>{t('Search engine')}<SelectField name="engine" defaultValue="auto" options={[{value:"auto",label:t('Auto detect')},{value:"elasticsearch",label:t('Elasticsearch')},{value:"opensearch",label:t('OpenSearch')},{value:"easysearch",label:t('Easysearch')}]} /></label>
           <label>{t('Endpoint URL')}<ShadcnInput name="endpoint" type="url" placeholder="https://search.example.com:9200" required /></label>
           <label>{t('Authentication')}<SelectField name="auth_type" value={authType} onValueChange={setAuthType} options={[{value:"none",label:t('No Authorization')},{value:"basic",label:t('Basic Auth')},{value:"api_key",label:t('API Key')}]} /></label>
-          {authType === 'basic' && <><label>{t('Username')}<ShadcnInput name="username" autoComplete="off" required /></label><label>{t('Password')}<ShadcnInput name="password" type="password" autoComplete="new-password" required /></label></>}
-          {authType === 'api_key' && <label>{t('API Key')}<ShadcnInput name="api_key" type="password" autoComplete="new-password" required /></label>}
+          {authType === 'basic' && <><label>{t('Username')}<ShadcnInput name="username" autoComplete="off" required /></label><label>{t('Password')}<PasswordInput name="password" autoComplete="new-password" showLabel={t('Show password')} hideLabel={t('Hide password')} required /></label></>}
+          {authType === 'api_key' && <label>{t('API Key')}<PasswordInput name="api_key" autoComplete="new-password" showLabel={t('Show password')} hideLabel={t('Hide password')} required /></label>}
           <label className="tls-option"><input name="insecure_skip_verify" type="checkbox"/> {t("Skip TLS certificate verification")}</label>
           {connectionError && <div className="connection-error" role="alert"><AlertTriangle size={18}/><div><strong>{t('Connection failed')}</strong><p>{connectionError}</p><span>{t('No cluster was saved. Correct the settings and retry.')}</span></div></div>}
           <div className="cluster-dialog-actions"><Dialog.Close render={<ShadcnButton type="button" variant="outline" disabled={testing}>{t('Cancel')}</ShadcnButton>} /><ShadcnButton type="submit" disabled={testing}>{testing ? t("Connecting…") : t("Test & connect")}</ShadcnButton></div>

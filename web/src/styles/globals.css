@@ -187,3 +187,9 @@ input[type="checkbox"]:disabled { cursor: not-allowed; opacity: .45; }
 .diagnostics-tabs { display: flex !important; width: fit-content; max-width: 100%; flex-wrap: wrap; margin-bottom: 14px; }
 .diagnostics-tabs .diagnostics-tab { min-height: 32px; padding: 6px 12px; border: 1px solid transparent; border-radius: 7px; color: hsl(var(--muted-foreground)); font-size: 12px; font-weight: 500; }
 .diagnostics-tabs .diagnostics-tab[aria-selected="true"] { border-color: hsl(var(--border)); background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 1px 2px rgb(15 23 42 / .07); }
+
+.ui-password-input { position: relative; display: block; width: 100%; }
+.ui-password-input-field { padding-right: 42px !important; }
+.ui-password-toggle { position: absolute; top: 50%; right: 7px; display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; transform: translateY(-50%); border: 0; border-radius: 7px; background: transparent; color: hsl(var(--muted-foreground)); cursor: pointer; transition: color .14s ease, background-color .14s ease; }
+.ui-password-toggle:hover { background: hsl(var(--accent)); color: hsl(var(--foreground)); }
+.ui-password-toggle:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 1px; }

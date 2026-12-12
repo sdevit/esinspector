@@ -24,6 +24,23 @@ import (
 
 var Version = "dev"
 
+// clusterRequest is the write-only API contract. Credentials are accepted on
+// create/test requests but remain excluded from domain.Cluster JSON responses.
+type clusterRequest struct {
+	Name               string `json:"name"`
+	Endpoint           string `json:"endpoint"`
+	Engine             string `json:"engine"`
+	AuthType           string `json:"auth_type"`
+	Username           string `json:"username"`
+	Password           string `json:"password"`
+	APIKey             string `json:"api_key"`
+	InsecureSkipVerify bool   `json:"insecure_skip_verify"`
+}
+
+func (r clusterRequest) cluster() domain.Cluster {
+	return domain.Cluster{Name: r.Name, Endpoint: r.Endpoint, Engine: r.Engine, AuthType: r.AuthType, Username: r.Username, Password: r.Password, APIKey: r.APIKey, InsecureSkipVerify: r.InsecureSkipVerify}
+}
+
 type Server struct {
 	DevTools    *devtoolsapp.Service
 	Clusters    *clusterapp.Service
@@ -96,12 +113,12 @@ func (s *Server) clusters(w http.ResponseWriter, r *http.Request) {
 		}
 		write(w, 200, rows)
 	case http.MethodPost:
-		var c domain.Cluster
-		if e := decode(r, &c); e != nil {
+		var input clusterRequest
+		if e := decode(r, &input); e != nil {
 			fail(w, 400, e)
 			return
 		}
-		saved, e := s.Clusters.Create(c)
+		saved, e := s.Clusters.Create(input.cluster())
 		if e != nil {
 			var connectionErr *clusterapp.ConnectionError
 			var validationErr *clusterapp.ValidationError
@@ -128,12 +145,12 @@ func (s *Server) testCluster(w http.ResponseWriter, r *http.Request) {
 		method(w)
 		return
 	}
-	var c domain.Cluster
-	if e := decode(r, &c); e != nil {
+	var input clusterRequest
+	if e := decode(r, &input); e != nil {
 		fail(w, 400, e)
 		return
 	}
-	meta, e := s.Clusters.Test(c)
+	meta, e := s.Clusters.Test(input.cluster())
 	if e != nil {
 		var validationErr *clusterapp.ValidationError
 		if errors.As(e, &validationErr) {

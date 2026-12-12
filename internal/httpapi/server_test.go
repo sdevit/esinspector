@@ -48,6 +48,72 @@ func TestCreateClusterRejectsInvalidEndpointAsBadRequest(t *testing.T) {
 	}
 }
 
+func TestCreateClusterDecodesAndUsesBasicAuthWithoutLeakingCredentials(t *testing.T) {
+	const username, password = "operator", "test-password-123"
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotUser, gotPassword, ok := r.BasicAuth()
+		if !ok || gotUser != username || gotPassword != password {
+			t.Errorf("Basic Auth not forwarded correctly: authenticated=%v username=%q", ok, gotUser)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"cluster_name":"secured","version":{"number":"8.15.0"}}`))
+	}))
+	defer upstream.Close()
+	st, err := sqlite.Open(filepath.Join(t.TempDir(), "cluster-basic-auth.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	payload := fmt.Sprintf(`{"name":"secured","endpoint":%q,"engine":"auto","auth_type":"basic","username":%q,"password":%q}`, upstream.URL, username, password)
+	req := httptest.NewRequest(http.MethodPost, "/api/clusters", strings.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	res := httptest.NewRecorder()
+	New(st, st, st).Handler().ServeHTTP(res, req)
+	if res.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", res.Code, res.Body.String())
+	}
+	if strings.Contains(res.Body.String(), username) || strings.Contains(res.Body.String(), password) {
+		t.Fatalf("credentials leaked: %s", res.Body.String())
+	}
+	clusters, err := st.ListClusters()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(clusters) != 1 || clusters[0].Username != username || clusters[0].Password != password {
+		t.Fatalf("credentials were not persisted: %+v", clusters)
+	}
+}
+
+func TestTestClusterDecodesAPIKeyWithoutLeakingIt(t *testing.T) {
+	const apiKey = "test-api-key-value"
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Authorization"); got != "ApiKey "+apiKey {
+			t.Errorf("unexpected API key header: %q", got)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"cluster_name":"secured","version":{"number":"8.15.0"}}`))
+	}))
+	defer upstream.Close()
+	st, err := sqlite.Open(filepath.Join(t.TempDir(), "cluster-api-key.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	payload := fmt.Sprintf(`{"name":"secured","endpoint":%q,"engine":"auto","auth_type":"api_key","api_key":%q}`, upstream.URL, apiKey)
+	req := httptest.NewRequest(http.MethodPost, "/api/clusters/test", strings.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	res := httptest.NewRecorder()
+	New(st, st, st).Handler().ServeHTTP(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", res.Code, res.Body.String())
+	}
+	if strings.Contains(res.Body.String(), apiKey) {
+		t.Fatalf("API key leaked: %s", res.Body.String())
+	}
+}
+
 func TestCreateClusterReturnsBadGatewayForUpstreamFailure(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "upstream request failed", http.StatusBadGateway)

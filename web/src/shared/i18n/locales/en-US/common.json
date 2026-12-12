@@ -93,5 +93,7 @@
   "The cluster is reachable only intermittently or rejected the request. Check the endpoint, network, proxy and cluster availability, then retry. Details: {{message}}": "The cluster connection failed or the upstream rejected the request. Check the endpoint, network, proxy and cluster availability, then retry. Details: {{message}}",
   "The cluster rejected the credentials or permissions. Check the authentication settings. Details: {{message}}": "The cluster rejected the credentials or permissions. Check the authentication settings. Details: {{message}}",
   "Unable to connect. Check the endpoint and network, then retry. Details: {{message}}": "Unable to connect to Inspect or the target cluster. Check the service, endpoint and network, then retry. Details: {{message}}",
-  "Unknown error": "Unknown error"
+  "Unknown error": "Unknown error",
+  "Show password": "Show password",
+  "Hide password": "Hide password"
 }
