@@ -47,7 +47,9 @@ jobs:
           grep -Fq "Version 2.0, January 2004" LICENSE
           grep -Fq "Copyright 2026 Inspect contributors" NOTICE
       - name: Verify Go formatting
-        run: test -z "$(gofmt -l $(git ls-files '*.go'))"
+        run: |
+          unformatted=$(git ls-files -z '*.go' | xargs -0 gofmt -l)
+          test -z "$unformatted"
       - name: Type check
         run: pnpm run typecheck
         working-directory: web

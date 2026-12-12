@@ -54,7 +54,9 @@ jobs:
           grep -Fq "Version 2.0, January 2004" LICENSE
           grep -Fq "Copyright 2026 Inspect contributors" NOTICE
       - name: Verify Go formatting
-        run: test -z "$(gofmt -l $(git ls-files '*.go'))"
+        run: |
+          unformatted=$(git ls-files -z '*.go' | xargs -0 gofmt -l)
+          test -z "$unformatted"
       - name: Type check
         run: pnpm run typecheck
         working-directory: web
@@ -237,7 +239,7 @@ jobs:
           sbom-path: dist/inspect_${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}_sbom.spdx.json
       - name: Generate checksums
         working-directory: dist
-        run: sha256sum * > SHA256SUMS
+        run: sha256sum -- * > SHA256SUMS
       - name: Publish release
         uses: softprops/action-gh-release@v3
         with:
