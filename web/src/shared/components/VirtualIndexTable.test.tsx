@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { VirtualIndexTable } from './VirtualIndexTable';
+import type { IndexInfo } from '@/services/api';
+
+function makeIndices(count: number): IndexInfo[] {
+  return Array.from({ length: count }, (_, i) => ({
+    name: `logs-${String(i).padStart(6, '0')}`,
+    health: i % 17 === 0 ? 'yellow' : 'green', status: 'open', primaries: 3,
+    replicas: 1, docs: i * 1000, deleted_docs: i * 3, store_bytes: i * 1024 * 1024,
+    primary_store_bytes: i * 512 * 1024, field_count: 40 + (i % 100),
+  }));
+}
+
+describe('VirtualIndexTable', () => {
+  it.each([10_000, 50_000])('keeps the rendered row count bounded for %i records', async count => {
+    const { container } = render(<VirtualIndexTable data={makeIndices(count)} />);
+    expect(screen.getByText(`${count.toLocaleString('en-US')} indices`)).toBeTruthy();
+    await waitFor(() => {
+      const rows = container.querySelectorAll('tbody tr[data-index]');
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.length).toBeLessThanOrEqual(40);
+    });
+  });
+
+  it('selects an index from its name cell', async () => {
+    const selected: string[] = [];
+    const { container } = render(<VirtualIndexTable data={makeIndices(100)} onSelect={record => selected.push(record.name)} />);
+    await waitFor(() => expect(container.querySelector('tbody td.is-selectable')).toBeTruthy());
+    fireEvent.click(container.querySelector('tbody td.is-selectable')!);
+    expect(selected).toHaveLength(1);
+    expect(selected[0]).toBe('logs-000099');
+  });
+
+  it('filters by index name without rendering the full dataset', () => {
+    const { container } = render(<VirtualIndexTable data={makeIndices(10_000)} />);
+    const input = screen.getByRole('textbox', { name: 'Filter indices' });
+    fireEvent.change(input, { target: { value: 'logs-009999' } });
+    expect(screen.getByText('1 indices')).toBeTruthy();
+    expect(within(container).getByText('logs-009999')).toBeTruthy();
+  });
+});

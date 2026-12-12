@@ -7,7 +7,10 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
-    "test:gc-parser": "node scripts/test-gc-parser.cjs"
+    "test:gc-parser": "node scripts/test-gc-parser.cjs",
+    "test:virtual-table": "vitest run --config vitest.config.ts src/shared/components/VirtualIndexTable.test.tsx",
+    "check:bundle": "node scripts/check-bundle-budget.cjs",
+    "test:stores": "vitest run --config vitest.config.ts src/shared/store/stores.test.tsx"
   },
   "dependencies": {
     "@ant-design/icons": "^5.6.1",
@@ -22,24 +25,30 @@
     "@radix-ui/react-tooltip": "^1.4.4",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-table": "^8.21.3",
+    "@tanstack/react-virtual": "^3.14.34",
     "antd": "^5.27.6",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.90.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "tailwind-merge": "^3.7.3",
-    "zustand": "^5.1.0"
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22.19.1",
     "@types/react": "^18.3.27",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^5.2.0",
+    "jsdom": "^31.2.0",
     "less": "^4.9.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
-    "vite": "^7.3.8"
+    "vite": "^7.3.8",
+    "vitest": "^5.1.2"
   }
 }

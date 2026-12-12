@@ -47,8 +47,17 @@ jobs:
       - name: Test GC log parser
         run: npm run test:gc-parser
         working-directory: web
+      - name: Test virtualized index table (10k/50k)
+        run: npm run test:virtual-table
+        working-directory: web
+      - name: Test settings and GC session stores
+        run: npm run test:stores
+        working-directory: web
       - name: Build frontend
         run: npm run build
+        working-directory: web
+      - name: Check initial JavaScript bundle budget
+        run: npm run check:bundle
         working-directory: web
       - name: Test backend
         run: go test -race ./internal/...

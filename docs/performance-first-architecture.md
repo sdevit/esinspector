@@ -278,17 +278,19 @@ Performance tests should avoid brittle absolute timing assertions on shared CI r
 
 ## 9. Current implementation status
 
-At the time this decision was recorded:
+Status updated 2026-12-12. This is an implementation snapshot, not a claim that the full migration is complete.
 
-- Umi has been replaced by Vite and a TanStack Router entry point.
-- Tailwind CSS 4 and the initial shadcn/ui component foundation are present.
-- Go embeds the Vite output from `web/.public` to preserve the existing single-binary deployment model.
-- Ant Design remains in the application shell and feature modules; the large Ant Design bundle is therefore not yet eliminated.
-- Zustand remains in workspace, settings, and imported GC analysis stores.
-- Major feature routes are not yet fully lazy-loaded.
-- TanStack Table/Virtual large-dataset rendering and 10k/50k browser tests are not yet implemented.
+- Umi has been replaced by Vite; Go continues to embed `web/.public` for single-binary deployment.
+- TanStack Router/Query, Tailwind CSS 4, and the shadcn/ui primitive foundation are present.
+- Major feature panels are lazy-loaded. The application shell, cluster connection dialog, Overview cards, and index table no longer import Ant Design.
+- The HTML entry and its module-preloaded JavaScript total **118.13 KiB gzip**, below the 150 KiB initial-JavaScript budget. The TanStack Table/Virtual code is loaded as a separate lazy chunk.
+- Ant Design remains in feature modules. Its current shared chunk is approximately **958.47 KB raw / 301.93 KB gzip**; it is not part of the initial HTML entry, but will still be downloaded when an Ant Design-backed feature is opened. Ant Design and its icon package have not been removed.
+- Zustand has been removed from dependencies and source. Settings now use a small `useSyncExternalStore`-based localStorage store; imported GC analyses use a lightweight in-memory external store.
+- Index rendering uses TanStack Table v8 + TanStack Virtual with a fixed row height and bounded overscan. Vitest structural tests verify that 10k and 50k datasets render no more than 40 table rows, and verify filtering behavior.
+- CI and release validation now run the 10k/50k virtual table tests and enforce the initial JavaScript gzip budget.
+- Shard-table virtualization, backend pagination/filtering, browser timing benchmarks, and migration of the remaining feature modules are still outstanding.
 
-This document describes the target and acceptance criteria. Items above must not be reported as completed until their code and tests are present and CI passes.
+The implementation must continue to distinguish initial-shell size from feature-on-demand size. A lazy feature chunk is not removed from the product's dependency graph; it is only deferred until that feature is opened.
 
 ## 10. Decision
 

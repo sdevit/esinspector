@@ -1,0 +1,71 @@
+import * as React from 'react';
+import { useDeferredValue } from 'react';
+import {
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+  type SortingState,
+  type VisibilityState,
+} from '@tanstack/react-table';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { formatBytes, formatNumber } from '@/shared/lib/format';
+import type { IndexInfo } from '@/services/api';
+
+type Props = { data: IndexInfo[]; onSelect?: (index: IndexInfo) => void; height?: number; compact?: boolean };
+
+const columns: ColumnDef<IndexInfo>[] = [
+  { accessorKey: 'name', header: 'Index', cell: ({ row }) => <span className="virtual-index-name">{row.original.name}</span>, size: 280 },
+  { accessorKey: 'health', header: 'Health', cell: ({ getValue }) => { const value = String(getValue()); return <Badge variant={value === 'green' ? 'success' : value === 'yellow' ? 'warning' : 'destructive'}>{value}</Badge>; }, size: 95 },
+  { accessorKey: 'primaries', header: 'Primary shards', cell: ({ getValue }) => formatNumber(Number(getValue())), size: 120 },
+  { accessorKey: 'replicas', header: 'Replicas', cell: ({ getValue }) => formatNumber(Number(getValue())), size: 95 },
+  { accessorKey: 'docs', header: 'Documents', cell: ({ getValue }) => formatNumber(Number(getValue())), size: 130 },
+  { accessorKey: 'field_count', header: 'Fields', cell: ({ getValue }) => formatNumber(Number(getValue() ?? 0)), size: 90 },
+  { accessorKey: 'deleted_docs', header: 'Deleted docs', cell: ({ getValue }) => formatNumber(Number(getValue() ?? 0)), size: 120 },
+  { accessorKey: 'store_bytes', header: 'Store size', cell: ({ getValue }) => formatBytes(Number(getValue())), size: 130 },
+  { accessorKey: 'primary_store_bytes', header: 'Primary size', cell: ({ getValue }) => formatBytes(Number(getValue())), size: 130 },
+];
+
+export function VirtualIndexTable({ data, onSelect, height = 620, compact = false }: Props) {
+  const [filter, setFilter] = React.useState('');
+  const deferredFilter = useDeferredValue(filter);
+  const [sorting, setSorting] = React.useState<SortingState>([{ id: 'store_bytes', desc: true }]);
+  const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({ primary_store_bytes: false });
+  const parentRef = React.useRef<HTMLDivElement>(null);
+  const filtered = React.useMemo(() => {
+    const query = deferredFilter.trim().toLocaleLowerCase();
+    return query ? data.filter(item => item.name.toLocaleLowerCase().includes(query)) : data;
+  }, [data, deferredFilter]);
+  const table = useReactTable({ data: filtered, columns, state: { sorting, columnVisibility }, onSortingChange: setSorting, onColumnVisibilityChange: setColumnVisibility, getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(), getRowId: row => row.name });
+  const rows = table.getRowModel().rows;
+  const virtualizer = useVirtualizer({ count: rows.length, getScrollElement: () => parentRef.current, estimateSize: () => compact ? 38 : 44, overscan: 12 });
+  const virtualRows = virtualizer.getVirtualItems();
+  const visibleColumns = table.getVisibleLeafColumns();
+
+  return <section className="virtual-index-table" aria-label="Index table">
+    <div className="virtual-index-toolbar">
+      <Input aria-label="Filter indices" placeholder="Filter indices…" value={filter} onChange={event => { setFilter(event.target.value); virtualizer.scrollToOffset(0); }} />
+      <span className="virtual-index-count" aria-live="polite">{formatNumber(filtered.length)} indices</span>
+      <details className="virtual-column-picker"><summary>Columns</summary><div>{table.getAllLeafColumns().map(column => <label key={column.id}><input type="checkbox" checked={column.getIsVisible()} onChange={column.getToggleVisibilityHandler()}/>{String(column.columnDef.header)}</label>)}</div></details>
+    </div>
+    <div ref={parentRef} className="virtual-index-scroll" style={{ height }} role="region" aria-label="Scrollable index results" tabIndex={0}>
+      <table className="virtual-index-grid" style={{ width: table.getTotalSize(), minWidth: '100%' }}>
+        <thead><tr>{table.getHeaderGroups().map(group => group.headers.map(header => <th key={header.id} style={{ width: header.getSize() }}><button type="button" onClick={header.column.getToggleSortingHandler()}>{flexRender(header.column.columnDef.header, header.getContext())}{header.column.getIsSorted() === 'asc' ? <ChevronUp size={13}/> : header.column.getIsSorted() === 'desc' ? <ChevronDown size={13}/> : <ChevronsUpDown size={13}/>}</button></th>))}</tr></thead>
+        <tbody style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+          {virtualRows.map(virtualRow => {
+            const row = rows[virtualRow.index];
+            return <tr key={row.id} data-index={virtualRow.index} onDoubleClick={() => onSelect?.(row.original)} className="virtual-index-row" style={{ position: 'absolute', transform: `translateY(${virtualRow.start}px)`, display: 'flex', width: '100%', height: compact ? 38 : 44 }}>
+              {row.getVisibleCells().map(cell => <td key={cell.id} className={cell.column.id === 'name' ? 'is-selectable' : undefined} style={{ width: cell.column.getSize(), flex: `0 0 ${cell.column.getSize()}px` }} onClick={cell.column.id === 'name' ? () => onSelect?.(row.original) : undefined}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}
+            </tr>;
+          })}
+          {!rows.length && <tr className="virtual-index-empty"><td colSpan={visibleColumns.length}>No matching indices</td></tr>}
+        </tbody>
+      </table>
+    </div>
+    <p className="virtual-index-hint">Showing {virtualRows.length} rendered rows of {formatNumber(rows.length)}. Click an index name to inspect its details.</p>
+  </section>;
+}
