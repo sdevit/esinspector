@@ -7,9 +7,10 @@ import { useSettingsStore } from '@/shared/store/settings';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { SelectField } from '@/components/ui/select';
 
 const fieldClass = 'mb-2 block text-sm font-medium';
-const selectClass = 'h-9 w-full max-w-xs rounded-md border bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const selectClass = 'w-full max-w-xs';
 
 export function SettingsPanel() {
   const { t } = useTranslation('settings');
@@ -63,9 +64,9 @@ export function SettingsPanel() {
     <Card>
       <CardHeader><CardTitle className="flex items-center gap-2"><Palette className="size-4" />{t('Appearance')}</CardTitle><CardDescription>{t('Choose the visual theme and information density.')}</CardDescription></CardHeader>
       <CardContent className="grid gap-5 sm:grid-cols-2">
-        <div><label className={fieldClass} htmlFor="settings-language">{t('Language')}</label><select id="settings-language" className={selectClass} value={language} onChange={event => setLanguage(event.target.value as typeof language)}><option value="zh-CN">{t('简体中文')}</option><option value="en-US">{t('English')}</option></select><p className="mt-1 text-xs text-muted-foreground">{t('Choose the display language.')}</p></div>
-        <div><label className={fieldClass} htmlFor="settings-theme">{t('Theme')}</label><select id="settings-theme" className={selectClass} value={theme} onChange={event => setTheme(event.target.value as typeof theme)}><option value="light">{t('Light')}</option><option value="dark">{t('Dark')}</option><option value="system">{t('System')}</option></select><p className="mt-1 text-xs text-muted-foreground">{t('System follows the operating system preference.')}</p></div>
-        <div><label className={fieldClass} htmlFor="settings-layout">{t('Layout density')}</label><select id="settings-layout" className={selectClass} value={layout} onChange={event => setLayout(event.target.value as typeof layout)}><option value="comfortable">{t('Comfortable')}</option><option value="compact">{t('Compact')}</option></select><p className="mt-1 text-xs text-muted-foreground">{t('Compact mode reduces spacing and navigation width to fit more operational data on screen.')}</p></div>
+        <div><label className={fieldClass} htmlFor="settings-language">{t('Language')}</label><SelectField id="settings-language" className={selectClass} value={language} onValueChange={value => setLanguage(value as typeof language)} options={[{value:"zh-CN",label:t('简体中文')},{value:"en-US",label:t('English')}]} /><p className="mt-1 text-xs text-muted-foreground">{t('Choose the display language.')}</p></div>
+        <div><label className={fieldClass} htmlFor="settings-theme">{t('Theme')}</label><SelectField id="settings-theme" className={selectClass} value={theme} onValueChange={value => setTheme(value as typeof theme)} options={[{value:"light",label:t('Light')},{value:"dark",label:t('Dark')},{value:"system",label:t('System')}]} /><p className="mt-1 text-xs text-muted-foreground">{t('System follows the operating system preference.')}</p></div>
+        <div><label className={fieldClass} htmlFor="settings-layout">{t('Layout density')}</label><SelectField id="settings-layout" className={selectClass} value={layout} onValueChange={value => setLayout(value as typeof layout)} options={[{value:"comfortable",label:t('Comfortable')},{value:"compact",label:t('Compact')}]} /><p className="mt-1 text-xs text-muted-foreground">{t('Compact mode reduces spacing and navigation width to fit more operational data on screen.')}</p></div>
         <label className="flex cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={collapsed} onChange={event => setCollapsed(event.target.checked)}/><span><span className="block font-medium">{t('Collapse sidebar by default')}</span><span className="text-xs text-muted-foreground">{t('Use a narrower workspace navigation.')}</span></span></label>
       </CardContent>
     </Card>

@@ -940,5 +940,6 @@
         "description": "Detect elevated GC time over the recent sample window."
       }
     }
-  }
+  },
+  "Diagnostics sections": "Diagnostics sections"
 }

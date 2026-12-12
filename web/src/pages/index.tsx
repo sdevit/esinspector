@@ -21,6 +21,7 @@ const VirtualIndexTable = lazy(() => import('@/shared/components/VirtualIndexTab
 import { Dialog } from '@/components/ui/dialog';
 import { Input as ShadcnInput } from '@/components/ui/input';
 import { Button as ShadcnButton } from '@/components/ui/button';
+import { SelectField } from '@/components/ui/select';
 import { Card as UiCard, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge as UiBadge } from '@/components/ui/badge';
 
@@ -187,9 +188,9 @@ export default function Home() {
         <Dialog.Description className="wizard-intro">{t('Connect to an Elasticsearch, OpenSearch, or Easysearch cluster. Credentials are stored locally in your SQLite database.')}</Dialog.Description>
         <form onSubmit={submitWizard} className="cluster-connect-form">
           <label>{t('Connection name')}<ShadcnInput name="name" placeholder={t('Production cluster')} required /></label>
-          <label>{t('Search engine')}<select name="engine" defaultValue="auto"><option value="auto">{t('Auto detect')}</option><option value="elasticsearch">{t('Elasticsearch')}</option><option value="opensearch">{t('OpenSearch')}</option><option value="easysearch">{t('Easysearch')}</option></select></label>
+          <label>{t('Search engine')}<SelectField name="engine" defaultValue="auto" options={[{value:"auto",label:t('Auto detect')},{value:"elasticsearch",label:t('Elasticsearch')},{value:"opensearch",label:t('OpenSearch')},{value:"easysearch",label:t('Easysearch')}]} /></label>
           <label>{t('Endpoint URL')}<ShadcnInput name="endpoint" type="url" placeholder="https://search.example.com:9200" required /></label>
-          <label>{t('Authentication')}<select name="auth_type" value={authType} onChange={event => setAuthType(event.target.value)}><option value="none">{t('No Authorization')}</option><option value="basic">{t('Basic Auth')}</option><option value="api_key">{t('API Key')}</option></select></label>
+          <label>{t('Authentication')}<SelectField name="auth_type" value={authType} onValueChange={setAuthType} options={[{value:"none",label:t('No Authorization')},{value:"basic",label:t('Basic Auth')},{value:"api_key",label:t('API Key')}]} /></label>
           {authType === 'basic' && <><label>{t('Username')}<ShadcnInput name="username" autoComplete="off" required /></label><label>{t('Password')}<ShadcnInput name="password" type="password" autoComplete="new-password" required /></label></>}
           {authType === 'api_key' && <label>{t('API Key')}<ShadcnInput name="api_key" type="password" autoComplete="new-password" required /></label>}
           <label className="tls-option"><input name="insecure_skip_verify" type="checkbox"/> {t("Skip TLS certificate verification")}</label>

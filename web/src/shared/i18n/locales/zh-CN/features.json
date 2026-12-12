@@ -940,5 +940,6 @@
         "description": "检测最近采样窗口内 GC 耗时是否过高。"
       }
     }
-  }
+  },
+  "Diagnostics sections": "诊断功能分区"
 }

@@ -7,6 +7,7 @@ import { formatBytes, formatNumber } from '@/shared/lib/format';
 import { IndexDetailPanel } from './IndexDetailPanel';
 import { layoutIndexTreemap, type StorageMetric } from '../lib/treemap';
 import './index-storage-map.less';
+import { SelectField } from '@/components/ui/select';
 const t = i18n.getFixedT(null, 'features');
 
 const healthColor = (health: string) => health?.toLowerCase() === 'green' ? '#16a34a' : health?.toLowerCase() === 'yellow' ? '#d97706' : '#dc2626';
@@ -32,11 +33,11 @@ export function IndexStorageMap({ clusterId, indices }: { clusterId: number; ind
         <div className="flex items-center gap-2 font-semibold">{t("Index Storage Map")} <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium">{filtered.length} {t("indices")}</span></div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="sr-only" htmlFor="storage-metric">{t("Storage metric")}</label>
-          <select id="storage-metric" className="h-8 rounded-md border bg-background px-2 text-sm" value={metric} onChange={event => setMetric(event.target.value as StorageMetric)}><option value="store_bytes">{t("Store Size")}</option><option value="primary_store_bytes">{t("Primary Store")}</option></select>
+          <SelectField id="storage-metric" className="h-8 min-w-36" value={metric} onValueChange={value => setMetric(value as StorageMetric)} options={[{value:"store_bytes",label:t("Store Size")},{value:"primary_store_bytes",label:t("Primary Store")}]} />
           <label className="sr-only" htmlFor="storage-search">{t("Search indices")}</label>
           <input id="storage-search" className="h-8 w-44 rounded-md border bg-background px-3 text-sm" placeholder={t("Search indices")} value={query} onChange={event => setQuery(event.target.value)} />
           <label className="sr-only" htmlFor="storage-health">{t("Health filter")}</label>
-          <select id="storage-health" className="h-8 rounded-md border bg-background px-2 text-sm" value={health} onChange={event => setHealth(event.target.value)}><option value="all">{t("All health")}</option><option value="green">{t("Green")}</option><option value="yellow">{t("Yellow")}</option><option value="red">{t("Red")}</option></select>
+          <SelectField id="storage-health" className="h-8 min-w-32" value={health} onValueChange={setHealth} options={[{value:"all",label:t("All health")},{value:"green",label:t("Green")},{value:"yellow",label:t("Yellow")},{value:"red",label:t("Red")}]} />
           <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={showClosed} onChange={event => setShowClosed(event.target.checked)} /> {t("Show closed")}</label>
         </div>
       </header>
