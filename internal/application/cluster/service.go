@@ -15,6 +15,18 @@ import (
 	"github.com/sdevit/esinspector/internal/repository"
 )
 
+// ConnectionError marks failures while contacting or decoding a remote search cluster.
+// HTTP handlers can distinguish upstream failures from local persistence errors.
+type ConnectionError struct{ Err error }
+
+func (e *ConnectionError) Error() string { return e.Err.Error() }
+func (e *ConnectionError) Unwrap() error { return e.Err }
+
+type ValidationError struct{ Err error }
+
+func (e *ValidationError) Error() string { return e.Err.Error() }
+func (e *ValidationError) Unwrap() error { return e.Err }
+
 type explorerCacheEntry struct {
 	value     platformengine.Explorer
 	expiresAt time.Time
@@ -46,18 +58,22 @@ func (s *Service) Delete(id int64) error {
 func (s *Service) Test(c domain.Cluster) (map[string]any, error) {
 	cl, err := platformengine.NewEngineAdapter(c)
 	if err != nil {
-		return nil, err
+		return nil, &ValidationError{Err: err}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	return cl.Test(ctx)
+	meta, err := cl.Test(ctx)
+	if err != nil {
+		return nil, &ConnectionError{Err: err}
+	}
+	return meta, nil
 }
 func (s *Service) Create(c domain.Cluster) (domain.Cluster, error) {
 	if strings.TrimSpace(c.Name) == "" {
-		return c, errors.New("name is required")
+		return c, &ValidationError{Err: errors.New("name is required")}
 	}
 	if _, err := platformengine.NewEngineAdapter(c); err != nil {
-		return c, err
+		return c, &ValidationError{Err: err}
 	}
 	meta, err := s.Test(c)
 	if err != nil {

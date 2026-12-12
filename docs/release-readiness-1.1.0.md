@@ -1,4 +1,4 @@
-# ESInspector 1.1.0 Release Readiness
+# Inspect 1.1.0 Release Readiness
 
 This document is the release gate and evidence record for 1.1.0. A checked item must have reproducible evidence; an unrun or skipped check is not a pass. The final `v1.1.0` tag must not be pushed until all required gates are complete.
 

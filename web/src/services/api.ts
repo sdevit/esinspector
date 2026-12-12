@@ -10,10 +10,19 @@ export type ExplorerSummary = { nodes: any[]; recoveries: any[]; cluster_setting
 export type ExplorerShard = { index: string; shard: string; primary: string; state: string; docs: string; store: string; ip: string; node: string; unassigned_reason: string };
 export type ExplorerShardPage = { items: ExplorerShard[]; total: number; page: number; page_size: number };
 export type ExplorerShardParams = { page: number; page_size: number; state?: string; q?: string; sort?: string; order?: 'asc' | 'desc' };
+export class ApiError extends Error {
+  constructor(message: string, readonly status?: number) { super(message); this.name = 'ApiError'; }
+}
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } });
+  let response: Response;
+  try {
+    response = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } });
+  } catch (error) {
+    const message = error instanceof Error && error.name === 'AbortError' ? 'Request was cancelled' : 'Unable to reach the Inspect service. Check that it is running and try again.';
+    throw new ApiError(message);
+  }
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+  if (!response.ok) throw new ApiError(body.error || `HTTP ${response.status}`, response.status);
   return body as T;
 }
 export const api = {

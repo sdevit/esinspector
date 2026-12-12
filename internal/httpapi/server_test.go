@@ -33,6 +33,51 @@ func TestHealthAndClusterList(t *testing.T) {
 	}
 }
 
+func TestCreateClusterRejectsInvalidEndpointAsBadRequest(t *testing.T) {
+	st, err := sqlite.Open(filepath.Join(t.TempDir(), "cluster-invalid-endpoint.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	payload := `{"name":"invalid","endpoint":"not-a-url","engine":"auto"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/clusters", strings.NewReader(payload))
+	res := httptest.NewRecorder()
+	New(st, st, st).Handler().ServeHTTP(res, req)
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid endpoint, got %d: %s", res.Code, res.Body.String())
+	}
+}
+
+func TestCreateClusterReturnsBadGatewayForUpstreamFailure(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "upstream request failed", http.StatusBadGateway)
+	}))
+	defer upstream.Close()
+	st, err := sqlite.Open(filepath.Join(t.TempDir(), "cluster-upstream-error.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	payload := fmt.Sprintf(`{"name":"broken","endpoint":%q,"engine":"auto"}`, upstream.URL)
+	req := httptest.NewRequest(http.MethodPost, "/api/clusters", strings.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	res := httptest.NewRecorder()
+	New(st, st, st).Handler().ServeHTTP(res, req)
+	if res.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 for upstream failure, got %d: %s", res.Code, res.Body.String())
+	}
+	if !strings.Contains(res.Body.String(), "cluster returned 502") {
+		t.Fatalf("expected upstream detail in response: %s", res.Body.String())
+	}
+	clusters, err := st.ListClusters()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(clusters) != 0 {
+		t.Fatalf("failed connection must not be persisted: %+v", clusters)
+	}
+}
+
 func TestDiagnosticsRoute(t *testing.T) {
 	upstreamMux := http.NewServeMux()
 	upstreamMux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {

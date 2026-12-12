@@ -1,11 +1,11 @@
 # Performance First Architecture
 
 > Status: architecture decision and implementation plan  
-> Scope: ESInspector frontend responsiveness, cluster inspection orchestration, incremental results, and large-dataset rendering.
+> Scope: Inspect frontend responsiveness, cluster inspection orchestration, incremental results, and large-dataset rendering.
 
 ## 1. Product principle
 
-ESInspector is an operational inspection tool. Its primary experience requirement is **fast time-to-first-useful-result**, not merely a fast initial page load or a visually polished dashboard.
+Inspect is an operational inspection tool. Its primary experience requirement is **fast time-to-first-useful-result**, not merely a fast initial page load or a visually polished dashboard.
 
 The application must remain responsive as cluster size grows. A cluster with tens of thousands of indices or shards must not freeze navigation, filtering, scrolling, or unrelated interactions. Inspection must return useful health information early and continue collecting and analyzing evidence without making the user wait for every slow or expensive operation.
 
@@ -273,7 +273,7 @@ Performance tests should avoid brittle absolute timing assertions on shared CI r
 
 ## 8. Non-goals and guardrails
 
-- Do not migrate to TanStack Start or add SSR solely for technology uniformity; ESInspector is a self-hosted SPA backed by Go.
+- Do not migrate to TanStack Start or add SSR solely for technology uniformity; Inspect is a self-hosted SPA backed by Go.
 - Do not replace every UI component with a custom abstraction when a small project-owned or Base UI primitive is sufficient.
 - Do not virtualize tiny tables where it adds complexity without measurable benefit.
 - Do not load all cluster data into the browser just to make client-side tables convenient.

@@ -86,5 +86,12 @@
   "Connect to an Elasticsearch, OpenSearch, or Easysearch cluster. Credentials are stored locally in your SQLite database.": "Connect to an Elasticsearch, OpenSearch, or Easysearch cluster. Credentials are stored locally in your SQLite database.",
   "Elasticsearch": "Elasticsearch",
   "OpenSearch": "OpenSearch",
-  "Easysearch": "Easysearch"
+  "Easysearch": "Easysearch",
+  "Inspect": "Inspect",
+  "Connection failed": "Connection failed",
+  "No cluster was saved. Correct the settings and retry.": "No cluster was saved. Correct the settings and retry.",
+  "The cluster is reachable only intermittently or rejected the request. Check the endpoint, network, proxy and cluster availability, then retry. Details: {{message}}": "The cluster connection failed or the upstream rejected the request. Check the endpoint, network, proxy and cluster availability, then retry. Details: {{message}}",
+  "The cluster rejected the credentials or permissions. Check the authentication settings. Details: {{message}}": "The cluster rejected the credentials or permissions. Check the authentication settings. Details: {{message}}",
+  "Unable to connect. Check the endpoint and network, then retry. Details: {{message}}": "Unable to connect to Inspect or the target cluster. Check the service, endpoint and network, then retry. Details: {{message}}",
+  "Unknown error": "Unknown error"
 }

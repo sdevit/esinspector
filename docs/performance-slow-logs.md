@@ -1,6 +1,6 @@
 # Slow query analysis data path
 
-Elasticsearch-compatible `_nodes/stats` does **not** expose historical slow-query events. ESInspector therefore does not infer slow queries from node CPU, thread-pool counters, or request totals.
+Elasticsearch-compatible `_nodes/stats` does **not** expose historical slow-query events. Inspect therefore does not infer slow queries from node CPU, thread-pool counters, or request totals.
 
 The supported ingestion architecture is:
 

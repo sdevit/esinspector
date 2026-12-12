@@ -86,5 +86,12 @@
   "Connect to an Elasticsearch, OpenSearch, or Easysearch cluster. Credentials are stored locally in your SQLite database.": "连接 Elasticsearch、OpenSearch 或 Easysearch 集群。凭据保存在本地 SQLite 数据库中。",
   "Elasticsearch": "Elasticsearch",
   "OpenSearch": "OpenSearch",
-  "Easysearch": "Easysearch"
+  "Easysearch": "Easysearch",
+  "Inspect": "Inspect",
+  "Connection failed": "连接失败",
+  "No cluster was saved. Correct the settings and retry.": "集群尚未保存。请检查连接配置后重试。",
+  "The cluster is reachable only intermittently or rejected the request. Check the endpoint, network, proxy and cluster availability, then retry. Details: {{message}}": "集群连接异常或上游拒绝了请求。请检查地址、网络、代理及集群状态后重试。错误详情：{{message}}",
+  "The cluster rejected the credentials or permissions. Check the authentication settings. Details: {{message}}": "集群拒绝了认证信息或当前账号权限不足。请检查认证配置和权限。错误详情：{{message}}",
+  "Unable to connect. Check the endpoint and network, then retry. Details: {{message}}": "无法连接 Inspect 服务或目标集群。请检查服务状态、地址和网络后重试。错误详情：{{message}}",
+  "Unknown error": "未知错误"
 }

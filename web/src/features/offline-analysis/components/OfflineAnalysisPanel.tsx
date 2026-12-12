@@ -166,7 +166,7 @@ export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `esinspector-${cluster.name.replace(/[^a-zA-Z0-9._-]+/g, '-')}-analysis-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+      anchor.download = `inspect-${cluster.name.replace(/[^a-zA-Z0-9._-]+/g, '-')}-analysis-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();

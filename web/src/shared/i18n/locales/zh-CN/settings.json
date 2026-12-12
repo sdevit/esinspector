@@ -31,8 +31,8 @@
   "Collapse sidebar by default": "默认收起侧边栏",
   "Use a narrower workspace navigation.": "使用更窄的工作区导航栏。",
   "Workspace defaults": "工作区默认设置",
-  "Preferences are stored in this browser. Network proxy settings are stored in the local ESInspector database and apply to all users of this server instance.": "界面偏好保存在当前浏览器中。网络代理配置保存在本地 ESInspector 数据库中，并对该服务实例的所有用户生效。",
   "Global proxy saved. It applies to new outbound cluster requests and survives restart.": "全局代理已保存，将应用于新的集群出站请求，并在重启后保留。",
   "Could not load settings": "无法加载设置",
-  "Could not save proxy": "无法保存代理配置"
+  "Could not save proxy": "无法保存代理配置",
+  "Preferences are stored in this browser. Network proxy settings are stored in the local Inspect database and apply to all users of this server instance.": "界面偏好保存在当前浏览器中。网络代理配置保存在本地 Inspect 数据库中，并对该服务实例的所有用户生效。"
 }

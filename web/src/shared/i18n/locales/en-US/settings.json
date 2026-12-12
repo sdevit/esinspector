@@ -31,8 +31,8 @@
   "Collapse sidebar by default": "Collapse sidebar by default",
   "Use a narrower workspace navigation.": "Use a narrower workspace navigation.",
   "Workspace defaults": "Workspace defaults",
-  "Preferences are stored in this browser. Network proxy settings are stored in the local ESInspector database and apply to all users of this server instance.": "Preferences are stored in this browser. Network proxy settings are stored in the local ESInspector database and apply to all users of this server instance.",
   "Global proxy saved. It applies to new outbound cluster requests and survives restart.": "Global proxy saved. It applies to new outbound cluster requests and survives restart.",
   "Could not load settings": "Could not load settings",
-  "Could not save proxy": "Could not save proxy"
+  "Could not save proxy": "Could not save proxy",
+  "Preferences are stored in this browser. Network proxy settings are stored in the local Inspect database and apply to all users of this server instance.": "Preferences are stored in this browser. Network proxy settings are stored in the local Inspect database and apply to all users of this server instance."
 }

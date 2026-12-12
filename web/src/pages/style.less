@@ -29,7 +29,7 @@
 @media(max-width:800px) { .performance-toolbar { align-items: flex-start; flex-direction: column; } }
 .settings-page { display:flex; flex-direction:column; gap:16px; }
 .settings-shortcut { cursor:pointer; }
-.layout-compact .topbar { height:52px; }
+.layout-compact .topbar,.layout-compact .brand { height:52px; min-height:52px; }
 .layout-compact .main-content { padding-top:18px; }
 .theme-dark.app-shell { background:#111827; color:#e5e7eb; }
 .theme-dark .app-sider,.theme-dark .topbar { background:#151d2b; border-color:#293447; }
@@ -46,7 +46,7 @@
 /* Application chrome: restrained navigation, persistent cluster context. */
 .app-shell { background: #f4f6f8; }
 .app-sider { background: #fff; border-right-color: #e5e9ef; transition: width .18s ease; }
-.brand { height: 68px; padding: 0 18px; gap: 11px; border-bottom-color: #e9edf2; }
+.brand { height: 62px; padding: 0 18px; gap: 11px; border-bottom-color: #e9edf2; }
 .brand b { font-size: 15px; letter-spacing: -.2px; }
 .brand-mark { width: 34px; height: 34px; border-radius: 8px; background: #edf1f5; color: #34445a; font-size: 17px; }
 .brand-collapsed { justify-content: center; padding: 0; }
@@ -61,7 +61,7 @@
 .topbar { height: 62px; padding: 0 26px; border-bottom-color: #e5e9ef; gap: 20px; }
 .topbar-navigation,.topbar-actions { display: flex; align-items: center; min-width: 0; }
 .topbar-navigation { gap: 13px; }
-.topbar-actions { gap: 12px; }
+.topbar-actions { gap: 12px; margin-left: auto; justify-content: flex-end; flex: 0 0 auto; }
 .sidebar-toggle { color: #687587; width: 32px; height: 32px; }
 .breadcrumb-root { color: #687587; cursor: pointer; }
 .breadcrumb-root:hover { color: #26374d; }
@@ -92,8 +92,8 @@
 .theme-dark .breadcrumb-root { color: #9eacc0; }
 .theme-dark .connection-state { background: #202c3d; border-color: #35445b; color: #aab6c8; }
 
-.app-sider.is-collapsed .copyright { margin-left: 0; font-size: 10px; }
-.sider-bottom-collapsed { gap: 8px; flex-direction: column; height: 66px; padding: 8px 0; }
+.app-sider.is-collapsed .copyright { display: none; }
+.sider-bottom-collapsed { height: 58px; padding: 0; }
 
 /* Shared operational workspace patterns: consistent data density and controls. */
 :root {
@@ -366,3 +366,18 @@
 @media (max-width: 800px) {
   .app-menu-item.is-selected::before { left: -10px; }
 }
+
+/* Keep the left brand rail and the top command bar on one shared baseline. */
+.brand { height: 62px; min-height: 62px; box-sizing: border-box; }
+.topbar { height: 62px; min-height: 62px; box-sizing: border-box; }
+.topbar-navigation { flex: 1 1 auto; min-width: 0; }
+.topbar-actions { margin-left: auto; }
+.sider-bottom-collapsed { display: none; }
+.app-sider.is-collapsed .side-label { opacity: 0; height: 18px; padding-top: 10px; padding-bottom: 8px; overflow: hidden; }
+.connection-error { display: flex; align-items: flex-start; gap: 11px; padding: 12px 14px; border: 1px solid #fecaca; border-radius: 9px; background: #fff1f2; color: #9f1239; font-size: 12px; line-height: 1.55; }
+.connection-error > svg { flex: 0 0 auto; margin-top: 1px; }
+.connection-error strong { display: block; font-size: 13px; }
+.connection-error p { margin: 3px 0 4px; color: #881337; overflow-wrap: anywhere; }
+.connection-error span { color: #9f1239; }
+.theme-dark .connection-error { background: rgba(127,29,29,.22); border-color: rgba(248,113,113,.32); color: #fecaca; }
+.theme-dark .connection-error p,.theme-dark .connection-error span { color: #fda4af; }

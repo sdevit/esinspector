@@ -45,7 +45,7 @@ function scan(dir) {
         if (/[\u4e00-\u9fff]/.test(value)) {
           failed = true;
           console.error(`${path.relative(root, file)}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}: untranslated Chinese JSX text "${value}"`);
-        } else if (/[A-Za-z]{2}/.test(value) && !['ms', 'ESInspector'].includes(value)) {
+        } else if (/[A-Za-z]{2}/.test(value) && !['ms', 'Inspect', 'ESInspector'].includes(value)) {
           failed = true;
           console.error(`${path.relative(root, file)}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}: untranslated English JSX text "${value}"`);
         }

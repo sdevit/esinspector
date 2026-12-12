@@ -1,6 +1,6 @@
 # Offline Analysis and GC Log Import
 
-ESInspector's Offline Analysis workspace creates a point-in-time JSON evidence bundle for analysis in disconnected or restricted environments. It also parses imported JVM GC logs locally in the browser.
+Inspect's Offline Analysis workspace creates a point-in-time JSON evidence bundle for analysis in disconnected or restricted environments. It also parses imported JVM GC logs locally in the browser.
 
 ## Export package
 
@@ -30,7 +30,7 @@ Per-file limits are 50 MiB compressed/input and 64 MiB expanded. The parser reta
 
 For recognized events, the parser extracts line number, timestamp or JVM uptime when present, pause classification, pause duration, heap before/after/capacity, and a short raw event line. It calculates event counts, total/average/maximum and P95/P99 pause duration, long-pause counts and estimated reclaimed heap bytes. These are parsing-derived observations, not proof of a root cause. Coverage depends on the JVM version, collector and logging configuration.
 
-Files are read and parsed in the browser; they are not uploaded to the ESInspector server. Exporting after import embeds parsed GC event data in the JSON bundle.
+Files are read and parsed in the browser; they are not uploaded to the Inspect server. Exporting after import embeds parsed GC event data in the JSON bundle.
 
 ## Suggested offline workflow
 

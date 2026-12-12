@@ -19,7 +19,7 @@ The architecture is split into three responsibilities:
 | `platform/httpserver` | Fiber runtime, middleware and frontend/API routing |
 | `platform/engine` | Distribution identity, version and explicit engine override |
 
-The default executable is `inspector` (`BINARY ?= inspector`). Existing `ESINSPECTOR_*` environment variables remain accepted to avoid breaking deployments. The default data directory remains `~/.esinspector` so an upgrade does not silently create a second empty database.
+The default executable is `inspect` (`BINARY ?= inspect`). Existing `ESINSPECTOR_*` environment variables remain accepted to avoid breaking deployments. The default data directory remains `~/.esinspector` so an upgrade does not silently create a second empty database.
 
 ## Engine identification
 

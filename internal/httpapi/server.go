@@ -103,7 +103,16 @@ func (s *Server) clusters(w http.ResponseWriter, r *http.Request) {
 		}
 		saved, e := s.Clusters.Create(c)
 		if e != nil {
-			fail(w, 500, e)
+			var connectionErr *clusterapp.ConnectionError
+			var validationErr *clusterapp.ValidationError
+			switch {
+			case errors.As(e, &connectionErr):
+				fail(w, http.StatusBadGateway, e)
+			case errors.As(e, &validationErr):
+				fail(w, http.StatusBadRequest, e)
+			default:
+				fail(w, http.StatusInternalServerError, e)
+			}
 			return
 		}
 		saved.Username = ""
@@ -126,7 +135,12 @@ func (s *Server) testCluster(w http.ResponseWriter, r *http.Request) {
 	}
 	meta, e := s.Clusters.Test(c)
 	if e != nil {
-		fail(w, 502, e)
+		var validationErr *clusterapp.ValidationError
+		if errors.As(e, &validationErr) {
+			fail(w, http.StatusBadRequest, e)
+		} else {
+			fail(w, http.StatusBadGateway, e)
+		}
 		return
 	}
 	write(w, 200, meta)

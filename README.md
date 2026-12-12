@@ -1,4 +1,4 @@
-# ESInspector
+# Inspect
 
 **Version:** 1.1.0
 
@@ -50,10 +50,10 @@ Requirements: Go 1.27.5 (module language version 1.27.4), Node.js 22, Corepack a
 make web
 make test
 make build
-./inspector
+./inspect
 ```
 
-The default executable is `inspector`; the default listener is `127.0.0.1:8080` and the existing default database remains `~/.esinspector/data.db` (database file permissions are restricted to the current user). Cluster credentials are stored in SQLite and are **not encrypted at rest**; protect the database, WAL/SHM files and backups with operating-system permissions and encryption at rest where required. Binding to localhost is intentional: the UI has no login or application-level user authentication, so do not expose it to an untrusted network. HTTPS and access control for remote deployments must be provided by a trusted reverse proxy/network boundary. TLS certificate verification can be disabled per cluster; use that option only for controlled environments. To listen on another interface, set `INSPECTOR_LISTEN` (legacy `ESINSPECTOR_LISTEN` remains supported) or pass `-listen` and protect access at the network layer.
+The default executable is `inspect`; the default listener is `127.0.0.1:8080` and the existing default database remains `~/.esinspector/data.db` (database file permissions are restricted to the current user). Cluster credentials are stored in SQLite and are **not encrypted at rest**; protect the database, WAL/SHM files and backups with operating-system permissions and encryption at rest where required. Binding to localhost is intentional: the UI has no login or application-level user authentication, so do not expose it to an untrusted network. HTTPS and access control for remote deployments must be provided by a trusted reverse proxy/network boundary. TLS certificate verification can be disabled per cluster; use that option only for controlled environments. To listen on another interface, set `INSPECTOR_LISTEN` (legacy `ESINSPECTOR_LISTEN` remains supported) or pass `-listen` and protect access at the network layer.
 
 See [Platform and Search Engine Adapters](docs/architecture/platform-and-engines.md) for engine identification, compatibility boundaries and the planned adapter ports. See the [Search Engine Compatibility Matrix](docs/architecture/engine-compatibility-matrix.md) for the live contract test and current verification status.
 

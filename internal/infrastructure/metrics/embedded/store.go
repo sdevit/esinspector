@@ -475,7 +475,7 @@ func readFromStorage(ctx context.Context, st *vmstorage.Storage, clusterID int64
 	}
 	tr := vmstorage.TimeRange{MinTimestamp: start.UnixMilli(), MaxTimestamp: end.UnixMilli()}
 	var search vmstorage.Search
-	search.Init(ctx, querytracer.New(false, "ESInspector performance query"), st, []*vmstorage.TagFilters{filters}, tr, maxSeries)
+	search.Init(ctx, querytracer.New(false, "Inspect performance query"), st, []*vmstorage.TagFilters{filters}, tr, maxSeries)
 	defer search.MustClose()
 	items := make(map[sampleKey]*domain.PerformanceSample)
 	for search.NextMetricBlock(ctx) {

@@ -72,7 +72,7 @@ export function SettingsPanel() {
 
     <Card>
       <CardHeader><CardTitle className="flex items-center gap-2"><PanelsTopLeft className="size-4" />{t('Workspace defaults')}</CardTitle></CardHeader>
-      <CardContent><p className="text-sm text-muted-foreground">{t('Preferences are stored in this browser. Network proxy settings are stored in the local ESInspector database and apply to all users of this server instance.')}</p></CardContent>
+      <CardContent><p className="text-sm text-muted-foreground">{t('Preferences are stored in this browser. Network proxy settings are stored in the local Inspect database and apply to all users of this server instance.')}</p></CardContent>
     </Card>
   </div>;
 }

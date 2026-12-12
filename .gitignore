@@ -5,6 +5,7 @@ web/.public/
 .public/
 dist/
 esinspector
+inspect
 inspector
 *.db
 *.db-shm

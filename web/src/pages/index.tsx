@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useState, type FormEvent } from 'reac
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AppWindow, ChevronLeft, ChevronRight, CircleGauge, Database, FileSearch, Layers3, Plus, RefreshCw, Settings, ShieldCheck, Zap } from 'lucide-react';
+import { AlertTriangle, AppWindow, ChevronLeft, ChevronRight, CircleGauge, Database, FileSearch, Layers3, Plus, RefreshCw, Settings, ShieldCheck, Zap } from 'lucide-react';
 import { api } from '@/services/api';
 import './style.less';
 const IndexDetailPanel = lazy(() => import('@/features/indices').then(m => ({ default: m.IndexDetailPanel })));
@@ -48,6 +48,7 @@ export default function Home() {
   const [wizardOpen, setWizardOpen] = useState(false);
   const [authType, setAuthType] = useState('none');
   const [testing, setTesting] = useState(false);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
   const [inspectionFindings, setInspectionFindings] = useState<any[] | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<string | undefined>();
 
@@ -63,6 +64,7 @@ export default function Home() {
     event.preventDefault();
     const formElement = event.currentTarget;
     try {
+      setConnectionError(null);
       const formData = new FormData(formElement);
       const values: Record<string, unknown> = Object.fromEntries(formData.entries());
       values.insecure_skip_verify = formData.has('insecure_skip_verify');
@@ -72,7 +74,7 @@ export default function Home() {
       toast.success(t('Cluster connected and saved'));
       setWizardOpen(false); setAuthType('none'); formElement.reset();
       await queryClient.invalidateQueries({ queryKey: ['clusters'] });
-    } catch (e: any) { toast.error(e.message || t('Unable to connect')); }
+    } catch (e: any) { const detail = String(e?.message || t('Unknown error')); const rejectedAuth = /cluster returned 401|cluster returned 403/i.test(detail); const message = rejectedAuth || e?.status === 401 || e?.status === 403 ? t('The cluster rejected the credentials or permissions. Check the authentication settings. Details: {{message}}', { message: detail }) : e?.status === 502 ? t('The cluster is reachable only intermittently or rejected the request. Check the endpoint, network, proxy and cluster availability, then retry. Details: {{message}}', { message: detail }) : t('Unable to connect. Check the endpoint and network, then retry. Details: {{message}}', { message: e?.message || t('Unknown error') }); setConnectionError(message); }
     finally { setTesting(false); }
   };
 
@@ -107,20 +109,18 @@ export default function Home() {
     <aside className={`app-sider ${sidebarCollapsed ? 'is-collapsed' : ''}`} style={{ width: sidebarCollapsed ? 72 : 248 }}>
       <div className={`brand ${sidebarCollapsed ? 'brand-collapsed' : ''}`}>
         <div className="brand-mark"><ShieldCheck size={19} /></div>
-        {!sidebarCollapsed && <div><b>ESInspector</b><small>{t('Cluster observability')}</small></div>}
+        {!sidebarCollapsed && <div><b>{t('Inspect')}</b><small>{t('Cluster observability')}</small></div>}
       </div>
       <div className="side-label">{sidebarCollapsed ? t('MENU') : t('WORKSPACE')}</div>
       <nav className="app-menu" aria-label={t("Workspace navigation")}>
         {navigation.map(({ key, label, icon: Icon }) => <button key={key} type="button" title={sidebarCollapsed ? label : undefined} aria-current={active === key ? 'page' : undefined} className={`app-menu-item ${active === key ? 'is-selected' : ''}`} onClick={() => setActive(key)}><span className={`app-menu-icon app-menu-icon-${key}`}><Icon size={16} strokeWidth={1.9}/></span>{!sidebarCollapsed && <span>{label}</span>}</button>)}
       </nav>
       {!sidebarCollapsed && <>
-        <div className="side-label cluster-label">{t('CONNECTIONS')} <ShadcnButton variant="ghost" size="sm" className="side-add-cluster" aria-label={t('Add cluster')} onClick={() => {setAuthType('none');setWizardOpen(true);}}><Plus size={15}/></ShadcnButton></div>
+        <div className="side-label cluster-label">{t('CONNECTIONS')} <ShadcnButton variant="ghost" size="sm" className="side-add-cluster" aria-label={t('Add cluster')} onClick={() => {setAuthType('none');setConnectionError(null);setWizardOpen(true);}}><Plus size={15}/></ShadcnButton></div>
         <div className="cluster-list">{clusters.map(c => <button key={c.id} type="button" className={`cluster-item ${clusterId===c.id?'selected':''}`} onClick={() => {setClusterId(c.id);setActive('overview');setSelectedIndex(undefined)}}><span className="cluster-dot"/><span className="cluster-name">{c.name}</span><span className="cluster-version">{c.version || ''}</span></button>)}{!clusters.length && <span className="empty-hint">{t('No clusters connected')}</span>}</div>
       </>}
       <div className={`sider-bottom ${sidebarCollapsed ? 'sider-bottom-collapsed' : ''}`}>
-        <button type="button" className="settings-icon-button" title={t('Settings')} onClick={()=>setActive('settings')}><Settings size={17}/></button>
-        {!sidebarCollapsed && <button type="button" className="settings-shortcut" onClick={()=>setActive('settings')}>{t('Settings')}</button>}
-        <span className="copyright" title="ESInspector. All rights reserved.">{sidebarCollapsed ? '©' : `© ${new Date().getFullYear()} ESInspector`}</span>
+        {!sidebarCollapsed && <span className="copyright">© {new Date().getFullYear()} Inspect</span>}
       </div>
     </aside>
     <div className="app-main">
@@ -135,11 +135,11 @@ export default function Home() {
             <div className="cluster-context-copy"><b>{currentCluster.name}</b><span>{currentCluster.distribution || 'Search engine'}{currentCluster.version ? ` · ${currentCluster.version}` : ''}</span></div>
           </div> : <UiBadge variant="secondary" className="connection-state">{t('NO CLUSTER')}</UiBadge>}
           <ShadcnButton variant="outline" className="topbar-refresh" onClick={() => {refreshClusters(); if(clusterId) {queryClient.invalidateQueries({queryKey:['cluster',clusterId]});}}}><RefreshCw size={15}/>{t('Refresh')}</ShadcnButton>
-          <ShadcnButton onClick={() => {setAuthType('none');setWizardOpen(true);}}><Plus size={15}/>{t('Add cluster')}</ShadcnButton>
+          <ShadcnButton onClick={() => {setAuthType('none');setConnectionError(null);setWizardOpen(true);}}><Plus size={15}/>{t('Add cluster')}</ShadcnButton>
         </div>
       </div>
     <main className="main-content">
-      {!clusters.length && active !== 'settings' ? <div className="welcome"><div className="welcome-icon"><AppWindow size={28}/></div><h2>{t('Your clusters, understood.')}</h2><p className="welcome-description">{t('Connect an Elasticsearch, OpenSearch, or Easysearch cluster to begin inspecting its health and performance.')}</p><ShadcnButton size="lg" onClick={() => {setAuthType('none');setWizardOpen(true);}}><Plus size={18}/>{t('Connect your first cluster')}</ShadcnButton></div> : <div className="page-content" aria-busy={loading}>
+      {!clusters.length && active !== 'settings' ? <div className="welcome"><div className="welcome-icon"><AppWindow size={28}/></div><h2>{t('Your clusters, understood.')}</h2><p className="welcome-description">{t('Connect an Elasticsearch, OpenSearch, or Easysearch cluster to begin inspecting its health and performance.')}</p><ShadcnButton size="lg" onClick={() => {setAuthType('none');setConnectionError(null);setWizardOpen(true);}}><Plus size={18}/>{t('Connect your first cluster')}</ShadcnButton></div> : <div className="page-content" aria-busy={loading}>
         <div className="page-heading"><div><h2>{active==='overview'?t("Cluster overview"):active==='indices'?t("Index explorer"):active==='explorer'?t('Cluster Explorer'):active==='shards'?t('Shard Analyzer'):active==='inspection'?t("Cluster inspections"):active==='diagnostics'?t("Cluster diagnostics"):active==='performance'?t("Cluster performance"):active==='offline-analysis'?t("Export evidence and analyze GC logs"):t("Guided DevTools")}</h2><p className="page-subtitle">{active === 'settings' ? t("Application preferences and connection defaults") : (overview?.distribution || currentCluster?.distribution || 'Elasticsearch')} {t("workspace")}</p></div>{active==='inspection' && <ShadcnButton onClick={runInspection}><Zap size={16}/>{t('Run inspection')}</ShadcnButton>}</div>
         {active==='overview' && <>
           <div className="overview-stat-grid">{[
@@ -193,6 +193,7 @@ export default function Home() {
           {authType === 'basic' && <><label>{t('Username')}<ShadcnInput name="username" autoComplete="off" required /></label><label>{t('Password')}<ShadcnInput name="password" type="password" autoComplete="new-password" required /></label></>}
           {authType === 'api_key' && <label>{t('API Key')}<ShadcnInput name="api_key" type="password" autoComplete="new-password" required /></label>}
           <label className="tls-option"><input name="insecure_skip_verify" type="checkbox"/> {t("Skip TLS certificate verification")}</label>
+          {connectionError && <div className="connection-error" role="alert"><AlertTriangle size={18}/><div><strong>{t('Connection failed')}</strong><p>{connectionError}</p><span>{t('No cluster was saved. Correct the settings and retry.')}</span></div></div>}
           <div className="cluster-dialog-actions"><Dialog.Close render={<ShadcnButton type="button" variant="outline" disabled={testing}>{t('Cancel')}</ShadcnButton>} /><ShadcnButton type="submit" disabled={testing}>{testing ? t("Connecting…") : t("Test & connect")}</ShadcnButton></div>
         </form>
         <Dialog.Close className="dialog-close" aria-label={t('Close')}>×</Dialog.Close>

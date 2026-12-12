@@ -92,9 +92,9 @@ jobs:
       - name: Vet backend
         run: go vet ./internal/...
       - name: Build versioned single binary
-        run: go build -trimpath -ldflags '-s -w -X main.version=v1.1.0 -X github.com/sdevit/esinspector/internal/httpapi.Version=1.1.0' -o inspector .
+        run: go build -trimpath -ldflags '-s -w -X main.version=v1.1.0 -X github.com/sdevit/esinspector/internal/httpapi.Version=1.1.0' -o inspect .
       - name: Smoke test single binary
-        run: ./scripts/release-smoke.sh ./inspector 1.1.0
+        run: ./scripts/release-smoke.sh ./inspect 1.1.0
 
   build:
     name: Build ${{ matrix.goos }}-${{ matrix.goarch }}
@@ -151,14 +151,14 @@ jobs:
             echo "Release tag must start with v: $REF_NAME" >&2
             exit 1
           fi
-          NAME="esinspector_${VERSION}_${GOOS}_${GOARCH}"
+          NAME="inspect_${VERSION}_${GOOS}_${GOARCH}"
           mkdir -p "dist/${NAME}"
           EXT=""
           if [[ "$GOOS" == "windows" ]]; then EXT=".exe"; fi
           CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build \
             -trimpath \
             -ldflags "-s -w -X main.version=${REF_NAME} -X github.com/sdevit/esinspector/internal/httpapi.Version=${VERSION}" \
-            -o "dist/${NAME}/esinspector${EXT}" .
+            -o "dist/${NAME}/inspect${EXT}" .
           cp README.md "dist/${NAME}/README.md"
           cp docs/release-readiness-1.1.0.md "dist/${NAME}/RELEASE-READINESS.md"
           cp CHANGELOG.md "dist/${NAME}/CHANGELOG.md"
@@ -167,9 +167,9 @@ jobs:
             unzip -t "dist/${NAME}.zip"
           else
             tar -C dist -czf "dist/${NAME}.tar.gz" "${NAME}"
-            tar -tzf "dist/${NAME}.tar.gz" | grep -Fx "${NAME}/esinspector"
+            tar -tzf "dist/${NAME}.tar.gz" | grep -Fx "${NAME}/inspect"
           fi
-          BINARY="dist/${NAME}/esinspector${EXT}"
+          BINARY="dist/${NAME}/inspect${EXT}"
           DESCRIPTION=$(file "$BINARY")
           case "$GOOS/$GOARCH" in
             linux/amd64)  [[ "$DESCRIPTION" == *"ELF 64-bit"* && "$DESCRIPTION" == *"x86-64"* ]] ;;
