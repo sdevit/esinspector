@@ -962,5 +962,6 @@
   "Selected inspection records exported": "Selected inspection records exported",
   "All": "All",
   "Loading…": "Loading…",
-  "data sources failed to load": "data sources failed to load"
+  "data sources failed to load": "data sources failed to load",
+  "Showing cached results": "Showing cached results"
 }

@@ -37,6 +37,15 @@ describe('shared DataGrid state and server query contract',()=>{
     const second=renderHook(()=>useDataGridState({storageKey:'shards',initialState:{pageSize:10}}));
     expect(second.result.current.state).toMatchObject({pageIndex:3,pageSize:50,globalFilter:'logs',sorting:{id:'store',direction:'desc'},columnVisibility:{node:false},columnOrder:['store','node'],columnSizing:{store:240}});
   });
+  it('restores column layout after a full hook remount using browser localStorage',()=>{
+    const first=renderHook(()=>useDataGridState({storageKey:'indices:cluster-7'}));
+    act(()=>first.result.current.setState({columnVisibility:{health:false},columnOrder:['store_bytes','name'],columnSizing:{name:310,store_bytes:180}}));
+    first.unmount();
+    const reloaded=renderHook(()=>useDataGridState({storageKey:'indices:cluster-7'}));
+    expect(reloaded.result.current.state.columnVisibility).toEqual({health:false});
+    expect(reloaded.result.current.state.columnOrder).toEqual(['store_bytes','name']);
+    expect(reloaded.result.current.state.columnSizing).toEqual({name:310,store_bytes:180});
+  });
   it('keeps separate feature preferences isolated',()=>{
     const first=renderHook(()=>useDataGridState({storageKey:'indices'}));
     act(()=>first.result.current.setState({globalFilter:'orders'}));

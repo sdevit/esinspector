@@ -15,7 +15,7 @@ export function DataGridFilters({ definitions, values, onChange }: { definitions
 }
 
 export function DataGridRequestStatus({ loading, refreshing, error, partial, empty, onRetry, onRefresh }: { loading:boolean; refreshing?:boolean; error?:string|null; partial?:boolean; empty?:boolean; onRetry?:()=>void; onRefresh?:()=>void }) {
-  if (error) return <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"><span>{error}</span>{onRetry&&<button type="button" className="underline" onClick={onRetry}>{t('Retry')}</button>}</div>;
+  if (error) return <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"><span>{error}{partial&&<span className="ml-2 text-muted-foreground">{t('Showing cached results')}</span>}</span>{onRetry&&<button type="button" className="underline" onClick={onRetry}>{t('Retry')}</button>}</div>;
   if (loading) return <div role="status" className="p-6 text-center text-sm text-muted-foreground">{t('Loading…')}</div>;
   return <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">{partial?'Showing cached results while updating':empty?'No results':refreshing?'Updating…':'Up to date'}{onRefresh&&<button type="button" onClick={onRefresh} disabled={refreshing} className="underline">{t('Refresh')}</button>}</div>;
 }

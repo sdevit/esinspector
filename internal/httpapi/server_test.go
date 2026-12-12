@@ -429,6 +429,26 @@ func TestExplorerSummaryAndServerPaginatedShardRoutes(t *testing.T) {
 	if summary.Code != http.StatusOK || !strings.Contains(summary.Body.String(), `"shard_count":3`) || !strings.Contains(summary.Body.String(), `"unassigned_shards":1`) {
 		t.Fatalf("explorer summary: %d %s", summary.Code, summary.Body.String())
 	}
+	for _, path := range []string{
+		"/explorer/shards?filter.unknown.eq=x",
+		"/explorer/shards?filter.index.gte=logs",
+		"/explorer/shards?filter.docs.contains=1",
+		"/explorer/shards?filter.docs.gt=not-a-number",
+		"/explorer/shards?filter.state.exec=STARTED",
+		"/explorer/shards?filter.index.in=v0,v1,v2,v3,v4,v5,v6,v7,v8,v9,v10,v11,v12,v13,v14,v15,v16,v17,v18,v19,v20",
+	} {
+		before := shardRequests
+		res := request(path)
+		if res.Code != http.StatusBadRequest {
+			t.Errorf("%s: expected 400, got %d: %s", path, res.Code, res.Body.String())
+		}
+		if shardRequests != before {
+			t.Errorf("invalid filter reached upstream: %s", path)
+		}
+	}
+	if malformed := request("/explorer/shards?filter.index.eq.too=many"); malformed.Code != http.StatusBadRequest {
+		t.Errorf("malformed expression expected 400, got %d: %s", malformed.Code, malformed.Body.String())
+	}
 	first := request("/explorer/shards?page=1&page_size=1&state=STARTED&q=logs&sort=docs&order=desc")
 	if first.Code != http.StatusOK || !strings.Contains(first.Body.String(), `"total":2`) || !strings.Contains(first.Body.String(), `"docs":"300"`) {
 		t.Fatalf("first shard page: %d %s", first.Code, first.Body.String())

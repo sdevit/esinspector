@@ -2,7 +2,7 @@
 set -euo pipefail
 
 binary=${1:-./inspect}
-expected_version=${2:-1.1.0}
+expected_version=${2:-1.2.0}
 binary=$(cd "$(dirname "$binary")" && pwd)/$(basename "$binary")
 work=$(mktemp -d)
 pid=''

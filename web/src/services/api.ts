@@ -18,7 +18,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } });
   } catch (error) {
-    const message = error instanceof Error && error.name === 'AbortError' ? 'Request was cancelled' : 'Unable to reach the Inspect service. Check that it is running and try again.';
+    const message = (init?.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) ? 'Request was cancelled' : 'Unable to reach the Inspect service. Check that it is running and try again.';
     throw new ApiError(message);
   }
   const body = await response.json().catch(() => ({}));

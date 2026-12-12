@@ -81,6 +81,9 @@ jobs:
       - name: Test settings and GC session stores
         run: pnpm run test:stores
         working-directory: web
+      - name: Run complete frontend test suite
+        run: pnpm exec vitest run --config vitest.config.ts --maxWorkers=1
+        working-directory: web
       - name: Build frontend
         run: pnpm run build
         working-directory: web
