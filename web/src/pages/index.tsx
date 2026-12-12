@@ -1,6 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useWorkspaceStore } from '@/shared/store/workspace';
 import { Alert, Button, Card, Col, Form, Input, Modal, Progress, Row, Select, Space, Spin, Statistic, Switch, Table, Tag, Tooltip, Typography, message } from 'antd';
 import { AppWindow, ChevronLeft, ChevronRight, CircleGauge, Database, FileSearch, Layers3, Plus, RefreshCw, Settings, ShieldCheck, Zap } from 'lucide-react';
 import { api, type IndexInfo } from '@/services/api';
@@ -22,16 +21,14 @@ const { Title, Text } = Typography;
 
 export default function Home() {
   const queryClient = useQueryClient();
-  const clusterId = useWorkspaceStore(state => state.clusterId);
-  const setClusterId = useWorkspaceStore(state => state.setClusterId);
-  const active = useWorkspaceStore(state => state.activePage);
+  const [clusterId, setClusterId] = useState<number | undefined>();
+  const [active, setActive] = useState('overview');
   const themePreference = useSettingsStore(state => state.theme);
   const systemDark = typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
   const darkMode = themePreference === 'dark' || (themePreference === 'system' && systemDark);
   const layoutDensity = useSettingsStore(state => state.layout);
   const sidebarCollapsed = useSettingsStore(state => state.sidebarCollapsed);
   const setSidebarCollapsed = useSettingsStore(state => state.setSidebarCollapsed);
-  const setActive = useWorkspaceStore(state => state.setActivePage);
   const clustersQuery = useQuery({ queryKey: ['clusters'], queryFn: api.clusters });
   const clusters = clustersQuery.data ?? [];
   const overviewQuery = useQuery({ queryKey: ['cluster', clusterId, 'overview'], queryFn: () => api.overview(clusterId!), enabled: !!clusterId });
