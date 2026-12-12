@@ -1,18 +1,20 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWorkspaceStore } from '@/shared/store/workspace';
 import { Alert, Breadcrumb, Button, Card, Col, Form, Input, Layout, Menu, Modal, Progress, Row, Select, Space, Spin, Statistic, Switch, Table, Tag, Tooltip, Typography, message } from 'antd';
 import { AppstoreOutlined, ClusterOutlined, DatabaseOutlined, DashboardOutlined, FileSearchOutlined, MenuFoldOutlined, MenuUnfoldOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { api, type IndexInfo } from '@/services/api';
 import './style.less';
-import { IndexDetailPanel, IndexStorageMap } from '@/features/indices';
-import { ExplorerPanel } from '@/features/explorer';
-import { InspectionPanel } from '@/features/inspections';
-import { DiagnosticsPanel } from '@/features/diagnostics';
-import { DevToolsPanel } from '@/features/devtools';
-import { PerformancePanel } from '@/features/performance';
-import { OfflineAnalysisPanel } from '@/features/offline-analysis';
-import { SettingsPanel } from '@/features/settings';
+const IndexDetailPanel = lazy(() => import('@/features/indices').then(m => ({ default: m.IndexDetailPanel })));
+const IndexStorageMap = lazy(() => import('@/features/indices').then(m => ({ default: m.IndexStorageMap })));
+const ExplorerPanel = lazy(() => import('@/features/explorer').then(m => ({ default: m.ExplorerPanel })));
+const InspectionPanel = lazy(() => import('@/features/inspections').then(m => ({ default: m.InspectionPanel })));
+const DiagnosticsPanel = lazy(() => import('@/features/diagnostics').then(m => ({ default: m.DiagnosticsPanel })));
+const DevToolsPanel = lazy(() => import('@/features/devtools').then(m => ({ default: m.DevToolsPanel })));
+const PerformancePanel = lazy(() => import('@/features/performance').then(m => ({ default: m.PerformancePanel })));
+const OfflineAnalysisPanel = lazy(() => import('@/features/offline-analysis').then(m => ({ default: m.OfflineAnalysisPanel })));
+const SettingsPanel = lazy(() => import('@/features/settings').then(m => ({ default: m.SettingsPanel })));
+const FeatureFallback = () => <div className="feature-loading" role="status">Loading module…</div>;
 import { useSettingsStore } from '@/shared/store/settings';
 import { formatBytes, formatNumber } from '@/shared/lib/format';
 
@@ -150,21 +152,21 @@ export default function Home() {
             ['Nodes',overview?.nodes,'Cluster members'],['Indices',overview?.indices,'Open indices'],['Shards',overview?.shards,`${overview?.unassigned_shards || 0} unassigned`],['Documents',formatNumber(overview?.docs || 0),'Across all indices'],
           ].map(([label,value,hint])=><Col xs={24} sm={12} xl={6} key={String(label)}><Card className="stat-card"><Statistic title={String(label)} value={value as any} /><Text type="secondary">{hint}</Text></Card></Col>)}</Row>
           <Row gutter={[16,16]}><Col xs={24} xl={14}><Card title="Cluster health" extra={<Tag color={overview?.status==='green'?'success':overview?.status==='yellow'?'warning':'error'}>{overview?.status || 'unknown'}</Tag>}><Row gutter={16}><Col span={12}><div className="metric-label">JVM heap usage</div><Progress percent={overview?.heap_percent || 0} status={(overview?.heap_percent || 0)>=90?'exception':'normal'} strokeColor={(overview?.heap_percent || 0)>=80?'#d97706':undefined}/></Col><Col span={12}><div className="metric-label">Disk usage</div><Progress percent={overview?.disk_percent || 0} status={(overview?.disk_percent || 0)>=90?'exception':'normal'}/></Col></Row><div className="health-grid"><div><small>Active shards</small><b>{overview?.active_shards ?? '—'}</b></div><div><small>Relocating</small><b>{overview?.relocating_shards ?? '—'}</b></div><div><small>Initializing</small><b>{overview?.initializing_shards ?? '—'}</b></div><div><small>Data nodes</small><b>{overview?.data_nodes ?? '—'}</b></div></div></Card></Col><Col xs={24} xl={10}><Card title="Inspection quick start" className="inspection-card"><div className="quick-icon"><ThunderboltOutlined/></div><Title level={4}>Find the cause, not just the symptom.</Title><Text type="secondary">Run checks for JVM pressure, shard sizing, disk watermarks, cluster allocation and index hygiene.</Text><Button type="primary" block onClick={runInspection}>Run cluster inspection</Button></Card></Col></Row>
-          <IndexStorageMap clusterId={clusterId!} indices={indices}/>
+          <Suspense fallback={<FeatureFallback/>}><IndexStorageMap clusterId={clusterId!} indices={indices}/></Suspense>
           <Card title="Largest indices" className="table-card" extra={<Button type="link" onClick={()=>setActive('indices')}>View all indices →</Button>}><Table rowKey="name" size="middle" pagination={{pageSize:5}} dataSource={[...indices].sort((a,b)=>b.store_bytes-a.store_bytes).slice(0,5)} columns={columns.slice(0,6)} locale={{emptyText:'No index data'}}/></Card>
         </>}
         {active==='indices' && <>
-          <IndexStorageMap clusterId={clusterId!} indices={indices}/>
-          <Card className="table-card" title="Indices" extra={<Space><Input.Search placeholder="Filter indices" allowClear value={search} onChange={e=>setSearch(e.target.value)} style={{width:220}}/><Select mode="multiple" maxTagCount="responsive" value={visibleColumns} onChange={setVisibleColumns} style={{minWidth:210}} options={allColumns.map(c=>({label:c.title,value:c.key}))}/></Space>}><Table rowKey="name" dataSource={filteredIndices} columns={columns} scroll={{x:true}} pagination={{pageSize:20,showSizeChanger:true}} expandable={{expandedRowRender:(record:IndexInfo)=><IndexDetailPanel clusterId={clusterId!} name={record.name}/>}}/></Card>
+          <Suspense fallback={<FeatureFallback/>}><IndexStorageMap clusterId={clusterId!} indices={indices}/></Suspense>
+          <Card className="table-card" title="Indices" extra={<Space><Input.Search placeholder="Filter indices" allowClear value={search} onChange={e=>setSearch(e.target.value)} style={{width:220}}/><Select mode="multiple" maxTagCount="responsive" value={visibleColumns} onChange={setVisibleColumns} style={{minWidth:210}} options={allColumns.map(c=>({label:c.title,value:c.key}))}/></Space>}><Table rowKey="name" dataSource={filteredIndices} columns={columns} scroll={{x:true}} pagination={{pageSize:20,showSizeChanger:true}} expandable={{expandedRowRender:(record:IndexInfo)=><Suspense fallback={<FeatureFallback/>}><IndexDetailPanel clusterId={clusterId!} name={record.name}/></Suspense>}}/></Card>
         </>}
-        {active==='explorer' && <ExplorerPanel clusterId={clusterId!} mode="cluster"/>}
-        {active==='shards' && <ExplorerPanel clusterId={clusterId!} mode="shards"/>}
-        {active==='inspection' && <InspectionPanel clusterId={clusterId!} onRun={runInspection}/>}
-        {active==='diagnostics' && <DiagnosticsPanel clusterId={clusterId!}/> }
-        {active==='performance' && <PerformancePanel clusterId={clusterId!}/> }
-        {active==='offline-analysis' && currentCluster && <OfflineAnalysisPanel cluster={currentCluster}/>}
-        {active==='devtools' && <DevToolsPanel clusterId={clusterId!}/>}
-        {active==='settings' && <SettingsPanel/>}
+        {active==='explorer' && <Suspense fallback={<FeatureFallback/>}><ExplorerPanel clusterId={clusterId!} mode="cluster"/></Suspense>}
+        {active==='shards' && <Suspense fallback={<FeatureFallback/>}><ExplorerPanel clusterId={clusterId!} mode="shards"/></Suspense>}
+        {active==='inspection' && <Suspense fallback={<FeatureFallback/>}><InspectionPanel clusterId={clusterId!} onRun={runInspection}/></Suspense>}
+        {active==='diagnostics' && <Suspense fallback={<FeatureFallback/>}><DiagnosticsPanel clusterId={clusterId!}/></Suspense> }
+        {active==='performance' && <Suspense fallback={<FeatureFallback/>}><PerformancePanel clusterId={clusterId!}/></Suspense> }
+        {active==='offline-analysis' && currentCluster && <Suspense fallback={<FeatureFallback/>}><OfflineAnalysisPanel cluster={currentCluster}/></Suspense>}
+        {active==='devtools' && <Suspense fallback={<FeatureFallback/>}><DevToolsPanel clusterId={clusterId!}/></Suspense>}
+        {active==='settings' && <Suspense fallback={<FeatureFallback/>}><SettingsPanel/></Suspense>}
       </Spin>}
     </Content></Layout>
     <Modal title="Connect a cluster" open={wizardOpen} onCancel={()=>{setWizardOpen(false);}} onOk={submitWizard} okText="Test & connect" confirmLoading={testing} width={560} destroyOnClose>
