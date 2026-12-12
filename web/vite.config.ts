@@ -22,6 +22,8 @@ export default defineConfig({
     },
   },
   build: {
+    outDir: '.public',
+    emptyOutDir: true,
     target: 'es2022',
     sourcemap: false,
     chunkSizeWarningLimit: 700,
