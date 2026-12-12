@@ -15,7 +15,7 @@ The architecture is split into three responsibilities:
 | Package | Responsibility |
 | --- | --- |
 | `platform/config` | Product-neutral environment configuration with legacy `ESINSPECTOR_*` fallback |
-| `platform/httpclient` | Shared HTTP transport creation, proxy configuration and connection pools |
+| `platform/httpclient` | Shared HTTP transport creation, proxy configuration, authentication-aware request execution, bounded response reads and connection pools |
 | `platform/httpserver` | Fiber runtime, middleware and frontend/API routing |
 | `platform/engine` | Distribution identity, version and explicit engine override |
 
@@ -29,15 +29,15 @@ This override matters for Easysearch: its Elasticsearch API compatibility mode c
 
 ## Compatibility boundary and limitations
 
-`internal/engines/compat` owns the shared REST client and transport DTOs. Current collection uses common endpoints such as `/_cluster/health`, `/_cluster/stats`, `/_nodes/stats`, and `_cat` APIs. This is a compatibility baseline, not a claim that every endpoint, permission, field or version behaves identically across all distributions.
+`internal/engines/compat` currently owns the shared REST endpoint semantics and normalized response conversion. `platform/httpclient.Requester` now centralizes URL resolution, Basic/API-key authentication, HTTP execution, response-size limits and elapsed-time capture. Product adapters should own endpoint selection and response conversion; the platform requester must remain unaware of vendor API semantics. Current collection uses common endpoints such as `/_cluster/health`, `/_cluster/stats`, `/_nodes/stats`, and `_cat` APIs. This is a compatibility baseline, not a claim that every endpoint, permission, field or version behaves identically across all distributions.
 
-The application currently consumes this adapter directly in several use cases. The next architectural step is to define narrow ports for cluster overview, index inventory, shard inventory, node telemetry, allocation explanation and DevTools execution, then provide adapter implementations behind those ports. Product-specific capabilities should be advertised explicitly; unsupported operations should return a typed unsupported-capability result rather than silently failing or fabricating data.
+The application consumes the normalized `platform/engine.EngineAdapter` contract. The remaining adapter work is to split the current shared compatibility implementation into independently registered Elasticsearch, OpenSearch and Easysearch adapters, then move product-specific endpoint selection, response conversion and permission handling into those adapters. Product-specific capabilities should be advertised explicitly; unsupported operations should return a typed unsupported-capability result rather than silently failing or fabricating data.
 
 No live Elasticsearch/OpenSearch/Easysearch integration matrix is claimed by the unit tests. Before declaring a distribution/version supported, run the same contract suite against real instances and record endpoint coverage, permissions, response differences and unsupported features.
 
 ## Versioned adapter contract and capabilities
 
-`internal/platform/engine` owns the `Adapter` interface, normalized transport models, `Capabilities` and the adapter registry. Application services now obtain adapters through `engine.NewAdapter` and consume platform models rather than importing the compatibility client's concrete DTOs. `internal/engines/compat` registers the shared compatibility implementation for known distributions and for legacy clusters whose product identity was not persisted.
+`internal/platform/engine` owns the `Adapter` interface, normalized transport models, `Capabilities` and the adapter registry. Application services now obtain adapters through `engine.NewAdapter` and consume platform models rather than importing the compatibility client's concrete DTOs. `internal/engines/compat` currently registers the shared compatibility implementation for known distributions and for legacy clusters whose product identity was not persisted. This registration is transitional; it is not the intended final product-adapter topology.
 
 Capabilities describe the operations an adapter supports (health, node metrics, index/shard inventory, allocation explain, recovery, settings, performance samples and DevTools). They are explicit metadata; a registered adapter must not advertise a capability unless its implementation can perform it. The current compatibility adapter advertises the common API baseline for all three distributions. This registration is not a live compatibility certification.
 

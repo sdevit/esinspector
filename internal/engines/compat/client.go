@@ -1,12 +1,10 @@
 package compat
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"sort"
@@ -30,9 +28,10 @@ type Explorer = platformengine.Explorer
 type Node = platformengine.Node
 
 type Client struct {
-	Base    *url.URL
-	HTTP    *http.Client
-	Cluster domain.Cluster
+	Base      *url.URL
+	HTTP      *http.Client
+	Requester *platformhttp.Requester
+	Cluster   domain.Cluster
 }
 
 func New(c domain.Cluster) (*Client, error) {
@@ -40,40 +39,26 @@ func New(c domain.Cluster) (*Client, error) {
 	if e != nil || u.Scheme == "" || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, fmt.Errorf("endpoint must be an http or https URL")
 	}
-	return &Client{Base: u, HTTP: platformhttp.New(c.InsecureSkipVerify, 15*time.Second), Cluster: c}, nil
+	httpClient := platformhttp.New(c.InsecureSkipVerify, 15*time.Second)
+	requester, err := platformhttp.NewRequester(c.Endpoint, httpClient, platformhttp.Auth{Type: c.AuthType, Username: c.Username, Password: c.Password, APIKey: c.APIKey})
+	if err != nil {
+		return nil, err
+	}
+	return &Client{Base: u, HTTP: httpClient, Requester: requester, Cluster: c}, nil
 }
 func (c *Client) request(ctx context.Context, path string, out any) error {
-	u := *c.Base
-	rel, e := url.Parse(path)
-	if e != nil {
-		return e
+	response, err := c.Requester.Do(ctx, http.MethodGet, path, nil, 16<<20)
+	if err != nil {
+		return err
 	}
-	u.Path = strings.TrimRight(c.Base.Path, "/") + rel.Path
-	u.RawQuery = rel.RawQuery
-	req, e := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if e != nil {
-		return e
-	}
-	switch c.Cluster.AuthType {
-	case "basic":
-		req.SetBasicAuth(c.Cluster.Username, c.Cluster.Password)
-	case "api_key":
-		req.Header.Set("Authorization", "ApiKey "+c.Cluster.APIKey)
-	}
-	resp, e := c.HTTP.Do(req)
-	if e != nil {
-		return fmt.Errorf("cluster request failed: %w", e)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-		return fmt.Errorf("cluster returned %s: %s", resp.Status, strings.TrimSpace(string(b)))
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return fmt.Errorf("cluster returned %s: %s", response.Status, strings.TrimSpace(string(response.Body)))
 	}
 	if out == nil {
 		return nil
 	}
-	if e = json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(out); e != nil {
-		return fmt.Errorf("invalid cluster response: %w", e)
+	if err := json.Unmarshal(response.Body, out); err != nil {
+		return fmt.Errorf("invalid cluster response: %w", err)
 	}
 	return nil
 }
@@ -85,30 +70,15 @@ func (c *Client) AllocationExplain(ctx context.Context, index string, shard int,
 	if err != nil {
 		return AllocationExplain{}, err
 	}
-	u := *c.Base
-	u.Path = strings.TrimRight(c.Base.Path, "/") + "/_cluster/allocation/explain"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(payload))
-	if err != nil {
-		return AllocationExplain{}, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	switch c.Cluster.AuthType {
-	case "basic":
-		req.SetBasicAuth(c.Cluster.Username, c.Cluster.Password)
-	case "api_key":
-		req.Header.Set("Authorization", "ApiKey "+c.Cluster.APIKey)
-	}
-	resp, err := c.HTTP.Do(req)
+	response, err := c.Requester.Do(ctx, http.MethodPost, "/_cluster/allocation/explain", payload, 2<<20)
 	if err != nil {
 		return AllocationExplain{}, fmt.Errorf("allocation explain request failed: %w", err)
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-		return AllocationExplain{}, fmt.Errorf("allocation explain returned %s: %s", resp.Status, strings.TrimSpace(string(b)))
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return AllocationExplain{}, fmt.Errorf("allocation explain returned %s: %s", response.Status, strings.TrimSpace(string(response.Body)))
 	}
 	var result AllocationExplain
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&result); err != nil {
+	if err := json.Unmarshal(response.Body, &result); err != nil {
 		return AllocationExplain{}, fmt.Errorf("invalid allocation explain response: %w", err)
 	}
 	return result, nil
@@ -117,45 +87,12 @@ func (c *Client) AllocationExplain(ctx context.Context, index string, shard int,
 // Execute runs a guided DevTools request against this cluster. The caller is
 // responsible for applying the read-only endpoint policy before calling it.
 func (c *Client) Execute(ctx context.Context, method, path, body string) (int, string, time.Duration, error) {
-	start := time.Now()
-	rel, err := url.Parse(path)
-	if err != nil || rel.IsAbs() || rel.Host != "" || !strings.HasPrefix(rel.Path, "/") || strings.HasPrefix(rel.Path, "//") {
-		return 0, "", time.Since(start), fmt.Errorf("request path must be a cluster-relative API path")
-	}
-	u := *c.Base
-	u.Path = strings.TrimRight(c.Base.Path, "/") + rel.Path
-	u.RawQuery = rel.RawQuery
-	var payload io.Reader
+	var payload []byte
 	if body != "" {
-		payload = bytes.NewBufferString(body)
+		payload = []byte(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, u.String(), payload)
-	if err != nil {
-		return 0, "", time.Since(start), err
-	}
-	if body != "" {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	switch c.Cluster.AuthType {
-	case "basic":
-		req.SetBasicAuth(c.Cluster.Username, c.Cluster.Password)
-	case "api_key":
-		req.Header.Set("Authorization", "ApiKey "+c.Cluster.APIKey)
-	}
-	resp, err := c.HTTP.Do(req)
-	elapsed := time.Since(start)
-	if err != nil {
-		return 0, "", elapsed, fmt.Errorf("cluster request failed: %w", err)
-	}
-	defer resp.Body.Close()
-	data, readErr := io.ReadAll(io.LimitReader(resp.Body, 5<<20))
-	if readErr != nil {
-		return resp.StatusCode, string(data), time.Since(start), readErr
-	}
-	if len(data) >= 5<<20 {
-		return resp.StatusCode, string(data), time.Since(start), fmt.Errorf("response exceeded 5 MiB limit")
-	}
-	return resp.StatusCode, string(data), time.Since(start), nil
+	response, err := c.Requester.Do(ctx, method, path, payload, 5<<20)
+	return response.StatusCode, string(response.Body), response.Elapsed, err
 }
 
 func (c *Client) Test(ctx context.Context) (map[string]any, error) {
