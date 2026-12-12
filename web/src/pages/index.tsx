@@ -17,7 +17,7 @@ const FeatureFallback = () => <div className="feature-loading" role="status">Loa
 import { useSettingsStore } from '@/shared/store/settings';
 import { formatNumber } from '@/shared/lib/format';
 const VirtualIndexTable = lazy(() => import('@/shared/components/VirtualIndexTable').then(m => ({ default: m.VirtualIndexTable })));
-import * as Dialog from '@radix-ui/react-dialog';
+import { Dialog } from '@/components/ui/dialog';
 import { Input as ShadcnInput } from '@/components/ui/input';
 import { Button as ShadcnButton } from '@/components/ui/button';
 import { Card as UiCard, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -169,16 +169,16 @@ export default function Home() {
       </div>}
     </main></div>
     <Dialog.Root open={inspectionFindings !== null} onOpenChange={open => { if (!open) setInspectionFindings(null); }}>
-      <Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="cluster-dialog inspection-dialog">
+      <Dialog.Portal><Dialog.Backdrop className="dialog-overlay"/><Dialog.Popup className="cluster-dialog inspection-dialog">
         <Dialog.Title className="cluster-dialog-title">Inspection completed</Dialog.Title>
         <Dialog.Description className="wizard-intro">Findings from the latest cluster inspection.</Dialog.Description>
         <div className="inspection-findings">{(inspectionFindings || []).length ? inspectionFindings?.map((finding, index) => <div key={`${finding.title}-${index}`} className={`inspection-finding severity-${finding.severity || 'info'}`}><strong>{finding.title}</strong><p>{finding.detail}</p></div>) : <p>No findings were reported.</p>}</div>
         <div className="cluster-dialog-actions"><ShadcnButton onClick={() => setInspectionFindings(null)}>Close</ShadcnButton></div>
         <Dialog.Close className="dialog-close" aria-label="Close">×</Dialog.Close>
-      </Dialog.Content></Dialog.Portal>
+      </Dialog.Popup></Dialog.Portal>
     </Dialog.Root>
     <Dialog.Root open={wizardOpen} onOpenChange={open => { if (!testing) setWizardOpen(open); }}>
-      <Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="cluster-dialog">
+      <Dialog.Portal><Dialog.Backdrop className="dialog-overlay"/><Dialog.Popup className="cluster-dialog">
         <Dialog.Title className="cluster-dialog-title">Connect a cluster</Dialog.Title>
         <Dialog.Description className="wizard-intro">Connect to an Elasticsearch-compatible cluster. Credentials are stored locally in your SQLite database.</Dialog.Description>
         <form onSubmit={submitWizard} className="cluster-connect-form">
@@ -188,10 +188,10 @@ export default function Home() {
           {authType === 'basic' && <><label>Username<ShadcnInput name="username" autoComplete="off" required /></label><label>Password<ShadcnInput name="password" type="password" autoComplete="new-password" required /></label></>}
           {authType === 'api_key' && <label>API Key<ShadcnInput name="api_key" type="password" autoComplete="new-password" required /></label>}
           <label className="tls-option"><input name="insecure_skip_verify" type="checkbox"/> Skip TLS certificate verification</label>
-          <div className="cluster-dialog-actions"><Dialog.Close asChild><ShadcnButton type="button" variant="outline" disabled={testing}>Cancel</ShadcnButton></Dialog.Close><ShadcnButton type="submit" disabled={testing}>{testing ? 'Connecting…' : 'Test & connect'}</ShadcnButton></div>
+          <div className="cluster-dialog-actions"><Dialog.Close render={<ShadcnButton type="button" variant="outline" disabled={testing}>Cancel</ShadcnButton>} /><ShadcnButton type="submit" disabled={testing}>{testing ? 'Connecting…' : 'Test & connect'}</ShadcnButton></div>
         </form>
         <Dialog.Close className="dialog-close" aria-label="Close">×</Dialog.Close>
-      </Dialog.Content></Dialog.Portal>
+      </Dialog.Popup></Dialog.Portal>
     </Dialog.Root>
   </div>;
 }

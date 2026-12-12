@@ -44,6 +44,12 @@ jobs:
       - name: Type check
         run: npm run typecheck
         working-directory: web
+      - name: Verify legacy UI dependencies are removed
+        run: npm run check:no-legacy-ui
+        working-directory: web
+      - name: Test migrated UI safety and treemap behavior
+        run: npm run test:migration
+        working-directory: web
       - name: Test GC log parser
         run: npm run test:gc-parser
         working-directory: web

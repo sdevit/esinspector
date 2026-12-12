@@ -32,10 +32,8 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return;
           if (id.includes('@tanstack/react-table') || id.includes('@tanstack/table-core') || id.includes('@tanstack/react-virtual') || id.includes('@tanstack/virtual-core')) return 'tanstack-table';
-          if (id.includes('@tanstack')) return 'tanstack';
-          if (id.includes('antd') || id.includes('@ant-design')) return 'antd';
           if (id.includes('recharts') || id.includes('echarts')) return 'charts';
-          if (id.includes('react-dom') || id.includes('/react/')) return 'react-vendor';
+          if (id.includes('@tanstack') || id.includes('react-dom') || id.includes('/react/')) return 'framework-vendor';
         },
       },
     },

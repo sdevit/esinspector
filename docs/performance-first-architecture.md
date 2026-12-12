@@ -106,7 +106,7 @@ The stream must support reconnect/resume or a final snapshot fetch so transient 
 | Server state | TanStack Query |
 | Data-grid model | TanStack Table |
 | Virtualized rows/columns | TanStack Virtual |
-| UI primitives | shadcn/ui + Radix UI |
+| UI primitives | Project-owned shadcn-style components + Base UI (Radix removed) |
 | Styling and design tokens | Tailwind CSS 4 + CSS variables |
 | Icons | Lucide React |
 | Local UI state | React state/context; URL for shareable state |
@@ -119,9 +119,9 @@ Umi and Ant Design are not part of the target architecture. Zustand should be re
 
 TanStack Query is for remote/server state. It must not become a dumping ground for transient UI state. TanStack Router remains the only router; do not introduce a second routing system.
 
-### 3.2 shadcn/ui usage
+### 3.2 shadcn-style primitives and Base UI
 
-shadcn/ui components are project-owned source code, not a runtime framework. Use a small, consistent set of primitives and compose product-specific components from them. The design system should define:
+shadcn/ui components are project-owned source code, not a runtime framework. Use a small, consistent set of primitives and compose product-specific components from them. Base UI is the behavioral foundation for complex popup interactions (currently Dialog); keep simple layout and data presentation as semantic HTML with project-owned Tailwind styling. Adopt additional Base UI components when a real feature needs them rather than creating a broad compatibility layer. Base UI is unstyled and composable, so it fits the project's Tailwind token system. The design system should define:
 
 - semantic color tokens for light/dark themes;
 - typography, spacing, border, radius, and elevation tokens;
@@ -224,7 +224,7 @@ Migration is incremental. Existing user workflows and API contracts must remain 
 
 ### Phase 1 — Application shell
 
-- Replace Ant Design Layout/Menu/Breadcrumb/Modal/Message/Tooltip and icons in the shell with shadcn/ui/Radix primitives and Lucide.
+- Replace Ant Design Layout/Menu/Breadcrumb/Modal/Message/Tooltip and icons in the shell with project-owned primitives, Base UI where interaction primitives are needed, and Lucide.
 - Preserve responsive sidebar, cluster switcher, theme, density, and keyboard behavior.
 - Keep shell rendering independent from feature data loading.
 
@@ -268,7 +268,7 @@ Performance tests should avoid brittle absolute timing assertions on shared CI r
 ## 8. Non-goals and guardrails
 
 - Do not migrate to TanStack Start or add SSR solely for technology uniformity; ESInspector is a self-hosted SPA backed by Go.
-- Do not replace every UI component with a custom abstraction when a small shadcn/Radix primitive is sufficient.
+- Do not replace every UI component with a custom abstraction when a small project-owned or Base UI primitive is sufficient.
 - Do not virtualize tiny tables where it adds complexity without measurable benefit.
 - Do not load all cluster data into the browser just to make client-side tables convenient.
 - Do not run all inspection APIs concurrently without budgets.
@@ -278,19 +278,23 @@ Performance tests should avoid brittle absolute timing assertions on shared CI r
 
 ## 9. Current implementation status
 
-Status updated 2026-12-12. This is an implementation snapshot, not a claim that the full migration is complete.
+Status updated 2026-12-12. This is an implementation snapshot; completed frontend migration work is distinguished from remaining scalability and browser-performance work.
 
 - Umi has been replaced by Vite; Go continues to embed `web/.public` for single-binary deployment.
-- TanStack Router/Query, Tailwind CSS 4, and the shadcn/ui primitive foundation are present.
-- Major feature panels are lazy-loaded. The application shell, cluster connection dialog, Overview cards, and index table no longer import Ant Design.
-- The HTML entry and its module-preloaded JavaScript total **118.13 KiB gzip**, below the 150 KiB initial-JavaScript budget. The TanStack Table/Virtual code is loaded as a separate lazy chunk.
-- Ant Design remains in feature modules. Its current shared chunk is approximately **958.47 KB raw / 301.93 KB gzip**; it is not part of the initial HTML entry, but will still be downloaded when an Ant Design-backed feature is opened. Ant Design and its icon package have not been removed.
-- Zustand has been removed from dependencies and source. Settings now use a small `useSyncExternalStore`-based localStorage store; imported GC analyses use a lightweight in-memory external store.
-- Index rendering uses TanStack Table v8 + TanStack Virtual with a fixed row height and bounded overscan. Vitest structural tests verify that 10k and 50k datasets render no more than 40 table rows, and verify filtering behavior.
-- CI and release validation now run the 10k/50k virtual table tests and enforce the initial JavaScript gzip budget.
-- Shard-table virtualization, backend pagination/filtering, browser timing benchmarks, and migration of the remaining feature modules are still outstanding.
+- TanStack Router/Query, Tailwind CSS 4, and the project-owned shadcn-style primitive foundation are present.
+- All eight remaining Ant Design-backed feature modules have been migrated: Performance, DevTools, Offline Analysis, Diagnostics, Index Storage Map, Index Detail, Inspections, and Explorer. Settings and the application shell were migrated earlier.
+- `antd`, `@ant-design/icons`, and every `@radix-ui/*` package have been removed from dependencies and the lockfile. Source, styles, and Vite configuration contain no remaining Ant Design/Radix references. CI runs `check:no-legacy-ui` to prevent regressions.
+- Base UI 1.9 is installed. Dialog interactions in the application shell, Index Storage Map, and DevTools confirmations use Base UI. Simple layout, table, input, and status presentation use native semantic HTML and project-owned Tailwind components. This is a deliberate incremental Base UI adoption, not a blanket wrapper layer.
+- DevTools retains its operation-mode gate, separate confirmation for every mutating request, and SQLite audit logging. A regression test covers the read-only POST allowlist and mutating methods.
+- Offline Analysis retains the 50 MiB compressed-file and 64 MiB decompressed-file limits, local-only GC log parsing, gzip support, and AI evidence export. GC parser regression tests remain enabled.
+- The HTML entry and its module-preloaded JavaScript total **123.47 KiB gzip**, below the 150 KiB initial-JavaScript budget. No Ant Design chunk is emitted. Feature chunks are loaded on demand; their sizes are reported in the Vite build output.
+- Zustand has been removed from dependencies and source. Settings use a small `useSyncExternalStore`-based localStorage store; imported GC analyses use a lightweight in-memory external store.
+- Index rendering uses TanStack Table v8 + TanStack Virtual with bounded overscan. Structural tests verify 10k/50k index fixtures render no more than 40 rows. Index Storage Map uses byte-proportional treemap areas and has dedicated area-share tests.
+- Explorer's shard analyzer currently uses client-side filtering and bounded 20/50/100-row pagination. It is not yet virtualized or server-paginated; this is the next scalability phase.
+- CI/release validation runs TypeScript checks, migration safety tests, GC parser tests, 10k/50k index virtualization tests, state-store tests, the initial-JS budget, Go tests/vet, and the embedded single-binary build.
+- Shard-table virtualization, server-side pagination/filtering/sorting, and controlled real-browser scrolling/filtering benchmarks remain outstanding. Current Vitest/jsdom tests establish structural correctness, not browser timing or frame-rate acceptance.
 
-The implementation must continue to distinguish initial-shell size from feature-on-demand size. A lazy feature chunk is not removed from the product's dependency graph; it is only deferred until that feature is opened.
+The implementation must continue to distinguish initial-shell size from feature-on-demand size. The absence of Ant Design removes its feature chunk from the dependency graph; it does not mean all feature code is part of the initial entry. A lazy feature chunk is still downloaded when that feature is opened.
 
 ## 10. Decision
 

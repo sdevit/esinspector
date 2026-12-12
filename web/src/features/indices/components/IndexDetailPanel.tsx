@@ -1,26 +1,30 @@
 import React from 'react';
-import { Card, Col, Collapse, Empty, Row, Space, Spin, Statistic, Table, Tree, Typography, message } from 'antd';
-const { Text } = Typography;
 import { useIndexDetail } from '../hooks/useIndexDetail';
 import type { IndexDetailPanelProps } from '../types';
 import { formatBytes } from '@/shared/lib/format';
 
-export function IndexDetailPanel({clusterId,name}: IndexDetailPanelProps) {
- const detailQuery=useIndexDetail(clusterId,name);
- const detail=detailQuery.data; const busy=detailQuery.isFetching;
- React.useEffect(()=>{if(detailQuery.error)message.error(`Unable to load ${name}: ${detailQuery.error.message}`)},[detailQuery.error,name]);
- const treeData=(nodes:any[]):any[]=>nodes.map(n=>({title:<Space size={6}><Text strong>{n.name}</Text><Text type="secondary">{n.type}</Text><Text code type="secondary">{n.path}</Text></Space>,key:n.path,children:n.children?.length?treeData(n.children):undefined}));
- const stats=detail?.stats||{}; const prim=stats.primaries||{}; const docs=prim.docs||{}; const store=prim.store||{}; const indexing=prim.indexing||{}; const search=prim.search||{}; const segments=prim.segments||{};
- const typeRows=Object.entries(detail?.field_types||{}).map(([type,count])=>({type,count}));
- return <div className="index-detail">{busy?<Spin/>:detail?<>
-  <Row gutter={[12,12]} className="index-detail-stats">{[['Fields',detail.field_count],['Documents',docs.count??'—'],['Deleted docs',docs.deleted??'—'],['Primary store',formatBytes(store.size_in_bytes||0)],['Segments',segments.count??'—'],['Indexing ops',indexing.index_total??'—'],['Search queries',search.query_total??'—']].map(([label,value])=><Col xs={12} sm={8} lg={3} key={String(label)}><Card size="small"><Statistic title={String(label)} value={value as any}/></Card></Col>)}</Row>
-  <Collapse defaultActiveKey={['fields']} items={[
-   {key:'fields',label:`Field mapping · ${detail.field_count} fields`,children:<Row gutter={16}><Col xs={24} lg={16}><Tree showLine defaultExpandAll treeData={treeData(detail.fields||[])}/></Col><Col xs={24} lg={8}><Typography.Title level={5}>Field types</Typography.Title><Table size="small" rowKey="type" pagination={false} dataSource={typeRows} columns={[{title:'Type',dataIndex:'type'},{title:'Count',dataIndex:'count',align:'right'}]}/></Col></Row>},
-   {key:'settings',label:'Index settings',children:<pre className="index-json">{JSON.stringify(detail.settings,null,2)}</pre>},
-   {key:'aliases',label:`Aliases · ${Object.keys(detail.aliases||{}).length}`,children:Object.keys(detail.aliases||{}).length?<Table size="small" pagination={false} rowKey="name" dataSource={Object.entries(detail.aliases).map(([name,value])=>({name,definition:value}))} columns={[{title:'Alias',dataIndex:'name'},{title:'Definition',dataIndex:'definition',render:(v:any)=><pre className="index-json">{JSON.stringify(v,null,2)}</pre>}]} />:<Empty description="No aliases"/>},
-   {key:'stats',label:'Index statistics',children:<pre className="index-json">{JSON.stringify(stats,null,2)}</pre>},
-   {key:'mapping',label:'Raw mapping JSON',children:<pre className="index-json">{JSON.stringify(detail.mapping,null,2)}</pre>}
-  ]}/>
- </>:<Empty description="No index detail"/>}</div>;
+function JsonBlock({ value }: { value: unknown }) { return <pre className="index-json overflow-auto rounded-md bg-muted/50 p-3 text-xs">{JSON.stringify(value, null, 2)}</pre>; }
+function FieldTree({ nodes }: { nodes: any[] }) {
+  return <ul className="space-y-1">{nodes.map(node => <li key={node.path} className="pl-3"><div className="flex flex-wrap gap-2 text-sm"><strong>{node.name}</strong><span className="text-muted-foreground">{node.type}</span><code className="text-xs text-muted-foreground">{node.path}</code></div>{node.children?.length ? <div className="mt-1 border-l pl-3"><FieldTree nodes={node.children}/></div> : null}</li>)}</ul>;
 }
+function DataTable({ columns, rows }: { columns: string[]; rows: React.ReactNode[][] }) { return <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b text-xs text-muted-foreground">{columns.map(column => <th key={column} className="px-3 py-2">{column}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index} className="border-b last:border-0">{row.map((cell, cellIndex) => <td key={cellIndex} className="px-3 py-2 align-top">{cell}</td>)}</tr>)}</tbody></table></div>; }
 
+export function IndexDetailPanel({ clusterId, name }: IndexDetailPanelProps) {
+  const detailQuery = useIndexDetail(clusterId, name);
+  const detail = detailQuery.data;
+  const stats = detail?.stats || {}; const prim = stats.primaries || {}; const docs = prim.docs || {}; const store = prim.store || {}; const indexing = prim.indexing || {}; const search = prim.search || {}; const segments = prim.segments || {};
+  const typeRows = Object.entries(detail?.field_types || {}).map(([type, count]) => [type, String(count)]);
+  const statItems: [string, React.ReactNode][] = [['Fields', detail?.field_count ?? '—'], ['Documents', docs.count ?? '—'], ['Deleted docs', docs.deleted ?? '—'], ['Primary store', formatBytes(store.size_in_bytes || 0)], ['Segments', segments.count ?? '—'], ['Indexing ops', indexing.index_total ?? '—'], ['Search queries', search.query_total ?? '—']];
+  React.useEffect(() => { if (detailQuery.error) console.error(`Unable to load ${name}: ${detailQuery.error.message}`); }, [detailQuery.error, name]);
+  if (detailQuery.isLoading) return <div className="p-8 text-center text-sm text-muted-foreground" role="status">Loading index details…</div>;
+  if (!detail) return <div className="p-8 text-center text-sm text-muted-foreground">No index detail available.</div>;
+  return <div className="index-detail space-y-4">
+    {detailQuery.isFetching && <div className="text-xs text-muted-foreground">Refreshing…</div>}
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">{statItems.map(([label, value]) => <div key={label} className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 text-lg font-semibold tabular-nums">{value}</div></div>)}</div>
+    <details open className="rounded-lg border"><summary className="cursor-pointer px-4 py-3 font-medium">Field mapping · {detail.field_count} fields</summary><div className="grid gap-4 border-t p-4 lg:grid-cols-[2fr_1fr]"><div className="max-h-[28rem] overflow-auto"><FieldTree nodes={detail.fields || []}/></div><div><h4 className="mb-2 text-sm font-semibold">Field types</h4><DataTable columns={['Type', 'Count']} rows={typeRows}/></div></div></details>
+    <details className="rounded-lg border"><summary className="cursor-pointer px-4 py-3 font-medium">Index settings</summary><div className="border-t p-4"><JsonBlock value={detail.settings}/></div></details>
+    <details className="rounded-lg border"><summary className="cursor-pointer px-4 py-3 font-medium">Aliases · {Object.keys(detail.aliases || {}).length}</summary><div className="border-t p-4">{Object.keys(detail.aliases || {}).length ? <DataTable columns={['Alias', 'Definition']} rows={Object.entries(detail.aliases).map(([alias, value]) => [alias, <JsonBlock value={value}/>])}/> : <p className="text-sm text-muted-foreground">No aliases</p>}</div></details>
+    <details className="rounded-lg border"><summary className="cursor-pointer px-4 py-3 font-medium">Index statistics</summary><div className="border-t p-4"><JsonBlock value={stats}/></div></details>
+    <details className="rounded-lg border"><summary className="cursor-pointer px-4 py-3 font-medium">Raw mapping JSON</summary><div className="border-t p-4"><JsonBlock value={detail.mapping}/></div></details>
+  </div>;
+}

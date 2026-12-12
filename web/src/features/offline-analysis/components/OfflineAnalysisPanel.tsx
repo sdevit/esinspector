@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Button, Card, Col, Empty, Row, Space, Statistic, Table, Tag, Typography, Upload, message } from 'antd';
-import { CloudDownloadOutlined, FileSearchOutlined, InboxOutlined, DeleteOutlined } from '@ant-design/icons';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { CloudDownload, FileSearch, Trash2, UploadCloud } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import type { Cluster } from '@/services/api';
@@ -9,7 +10,6 @@ import { analyzeGCLog, type GCAnalysis } from '../lib/gc-parser';
 import './offline-analysis.less';
 import { useGCAnalysisStore } from '@/shared/store/gc-analysis';
 
-const { Text, Title, Paragraph } = Typography;
 const MAX_GC_LOG_BYTES = 50 * 1024 * 1024;
 const MAX_DECOMPRESSED_GC_LOG_BYTES = 64 * 1024 * 1024;
 
@@ -60,8 +60,8 @@ export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
 
   const importLog = async (file: File) => {
     if (file.size > MAX_GC_LOG_BYTES) {
-      message.error(`${file.name} exceeds the 50 MiB per-file limit`);
-      return Upload.LIST_IGNORE;
+      toast.error(`${file.name} exceeds the 50 MiB per-file limit`);
+      return;
     }
     try {
       const content = await readGCLogFile(file);
@@ -71,11 +71,11 @@ export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
         const displayName = duplicateCount ? `${file.name} (${duplicateCount + 1})` : file.name;
         return [...current, { ...result, file_name: displayName }];
       });
-      message.success(`${file.name}: parsed ${result.parsed_events.toLocaleString()} GC events`);
+      toast.success(`${file.name}: parsed ${result.parsed_events.toLocaleString()} GC events`);
     } catch (error) {
-      message.error(`Could not parse ${file.name}: ${error instanceof Error ? error.message : 'unknown error'}`);
+      toast.error(`Could not parse ${file.name}: ${error instanceof Error ? error.message : 'unknown error'}`);
     }
-    return Upload.LIST_IGNORE;
+    return;
   };
 
   const exportBundle = async () => {
@@ -168,9 +168,9 @@ export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
       anchor.click();
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      message.success('AI analysis package exported');
+      toast.success('AI analysis package exported');
     } catch (error) {
-      message.error(error instanceof Error ? error.message : 'Export failed');
+      toast.error(error instanceof Error ? error.message : 'Export failed');
     } finally {
       setExporting(false);
     }
@@ -180,60 +180,27 @@ export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
     key: `${analysis.file_name}-${event.line}-${index}`, file: analysis.file_name, ...event,
   }))).sort((a, b) => (b.pause_ms || 0) - (a.pause_ms || 0)).slice(0, 100);
 
-  return <div className="offline-analysis-page">
-    <div className="page-heading"><div><Title level={3}>Offline Analysis</Title><Text type="secondary">Export cluster evidence for AI-assisted investigation, or import JVM GC logs for local analysis.</Text></div><Button type="primary" icon={<CloudDownloadOutlined />} loading={exporting} onClick={exportBundle} disabled={[overviewQuery, indicesQuery, explorerQuery, nodesQuery, performanceQuery, diagnosticHistoryQuery, interventionsQuery, reviewsQuery, historyQuery].some(query => query.isLoading)}>Export AI analysis package</Button></div>
-    <Alert type="info" showIcon message="Designed for disconnected environments" description="The export is a self-contained JSON evidence package with an AI analysis guide. Credentials and connection endpoints are excluded, but internal node/index names, addresses, topology and review notes remain; review the package before sharing it externally." style={{ marginBottom: 16 }} />
-    <Card title="Cluster evidence" extra={<Tag color={failedSources ? 'warning' : readyCount === 9 ? 'success' : 'processing'}>{readyCount}/9 sources ready</Tag>}>
-      <Row gutter={[12, 12]}>
-        <Col xs={12} md={6}><Statistic title="Indices" value={indicesQuery.data?.length ?? '—'} /></Col>
-        <Col xs={12} md={6}><Statistic title="Cluster nodes" value={nodesQuery.data?.length ?? '—'} /></Col>
-        <Col xs={12} md={6}><Statistic title="Performance nodes" value={performanceQuery.data?.trends.length ?? '—'} /></Col>
-        <Col xs={12} md={6}><Statistic title="Diagnostic findings" value={diagnosticHistoryQuery.data?.[0]?.finding_count ?? '—'} /></Col>
-        <Col xs={12} md={6}><Statistic title="Inspection history" value={historyQuery.data?.length ?? '—'} /></Col>
-      </Row>
-      <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>Included sources: cluster overview, node inventory, cluster topology and shard placement, index inventory and sizes, up to 60 minutes of retained performance samples, latest diagnostic report, inspection history and imported GC log analyses. Failed sources are explicitly marked in the export instead of being silently treated as empty data.</Paragraph>
-      {failedSources > 0 && <Alert type="warning" showIcon style={{ marginTop: 12 }} message={`${failedSources} evidence source(s) could not be loaded`} description="You can still export the available data. The package records each source's availability status." />}
-    </Card>
-
-    <Card title={<Space><FileSearchOutlined />Import and analyze JVM GC logs</Space>} style={{ marginTop: 16 }}>
-      <Upload.Dragger accept=".log,.txt,.gc,.gz" multiple showUploadList={false} beforeUpload={importLog}>
-        <p className="ant-upload-drag-icon"><InboxOutlined /></p>
-        <p className="ant-upload-text">Click or drag GC log files here</p>
-        <p className="ant-upload-hint">Supports HotSpot unified logging (JDK 9+), legacy GC pause formats and gzip-compressed logs. Multiple files supported; maximum 50 MiB compressed / 64 MiB expanded per file. Files are parsed locally and are not uploaded.</p>
-      </Upload.Dragger>
-      {gcAnalyses.length > 0 && <>
-        <Row gutter={[12, 12]} style={{ marginTop: 16 }}>
-          <Col xs={12} md={6}><Card size="small"><Statistic title="GC events" value={formatNumber(totalGCEvents)} /></Card></Col>
-          <Col xs={12} md={6}><Card size="small"><Statistic title="Full GC" value={gcSummary.full} valueStyle={{ color: gcSummary.full ? '#cf1322' : undefined }} /></Card></Col>
-          <Col xs={12} md={6}><Card size="small"><Statistic title="Total pause time" value={(gcSummary.pauses / 1000).toFixed(2)} suffix="s" /></Card></Col>
-          <Col xs={12} md={6}><Card size="small"><Statistic title="Longest pause" value={gcSummary.max.toFixed(1)} suffix="ms" valueStyle={{ color: gcSummary.max > 1000 ? '#cf1322' : undefined }} /></Card></Col>
-        </Row>
-        <div style={{ marginTop: 16 }}>
-          {gcAnalyses.map(analysis => <Card size="small" key={analysis.file_name} style={{ marginBottom: 8 }} title={<Space wrap><Text strong>{analysis.file_name}</Text><Tag>{formatBytes(analysis.file_size_bytes)}</Tag><Tag color="blue">{formatNumber(analysis.parsed_events)} events</Tag></Space>} extra={<Button type="text" danger icon={<DeleteOutlined />} onClick={() => setGCAnalyses(cluster.id, current => current.filter(item => item.file_name !== analysis.file_name))}>Remove</Button>}>
-            <Row gutter={[12, 8]}><Col xs={12} md={6}>Young GC: <Text strong>{analysis.summary.young_count}</Text></Col><Col xs={12} md={6}>Mixed GC: <Text strong>{analysis.summary.mixed_count}</Text></Col><Col xs={12} md={6}>Full GC: <Text strong>{analysis.summary.full_count}</Text></Col><Col xs={12} md={6}>Concurrent: <Text strong>{analysis.summary.concurrent_count}</Text></Col><Col xs={12} md={6}>Average pause: <Text strong>{analysis.summary.average_pause_ms.toFixed(2)} ms</Text></Col><Col xs={12} md={6}>P95 / P99: <Text strong>{analysis.summary.p95_pause_ms.toFixed(1)} / {analysis.summary.p99_pause_ms.toFixed(1)} ms</Text></Col><Col xs={12} md={6}>Over 200 ms: <Text strong>{analysis.summary.pauses_over_200ms}</Text></Col><Col xs={12} md={6}>Over 1 s: <Text strong>{analysis.summary.pauses_over_1s}</Text></Col><Col xs={12} md={6}>Reclaimed: <Text strong>{formatBytes(analysis.summary.total_reclaimed_bytes)}</Text></Col><Col xs={12} md={6}>Est. allocation: <Text strong>{analysis.summary.estimated_allocation_rate_bytes_per_sec > 0 ? `${formatBytes(analysis.summary.estimated_allocation_rate_bytes_per_sec)}/s` : '—'}</Text></Col><Col xs={12} md={6}>Peak allocation: <Text strong>{analysis.summary.peak_allocation_rate_bytes_per_sec > 0 ? `${formatBytes(analysis.summary.peak_allocation_rate_bytes_per_sec)}/s` : '—'}</Text></Col></Row>
-            {analysis.warnings.map(warning => <Alert key={warning} type="warning" showIcon message={warning} style={{ marginTop: 8 }} />)}
-          </Card>)}
-        </div>
-        <Card size="small" title="Longest GC pauses · top 100 of retained events" style={{ marginTop: 12 }}>
-          <Table size="small" rowKey="key" dataSource={eventRows} pagination={{ pageSize: 10 }} scroll={{ x: true }} columns={[
-            { title: 'File', dataIndex: 'file', ellipsis: true }, { title: 'Line', dataIndex: 'line', width: 75 },
-            { title: 'Type', dataIndex: 'kind', width: 100, render: (value: string) => <Tag color={value === 'full' ? 'red' : value === 'young' ? 'blue' : 'default'}>{value}</Tag> },
-            { title: 'Pause', dataIndex: 'pause_ms', align: 'right', width: 110, render: (value: number) => `${value.toFixed(2)} ms` },
-            { title: 'Heap before → after', width: 180, render: (_: unknown, row: GCAnalysis['events'][number]) => row.heap_before_bytes !== undefined ? `${formatBytes(row.heap_before_bytes)} → ${formatBytes(row.heap_after_bytes || 0)}` : '—' },
-            { title: 'Timestamp / uptime', width: 190, render: (_: unknown, row: GCAnalysis['events'][number]) => row.timestamp || (row.uptime_seconds !== undefined ? `${row.uptime_seconds}s` : '—') },
-            { title: 'Cause', dataIndex: 'cause', ellipsis: true },
-          ]} />
-        </Card>
-      </>}
-      {!gcAnalyses.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No GC logs imported yet" style={{ marginTop: 16 }} />}
-    </Card>
-    <Card size="small" title="Offline workflow" style={{ marginTop: 16 }}>
-      <ol style={{ marginBottom: 0, paddingLeft: 20 }}>
-        <li>Load cluster evidence while connected, then export the AI analysis package.</li>
-        <li>Import the JVM GC log files from the affected data nodes; filenames should identify their source node where possible.</li>
-        <li>Export again to include parsed GC events, summaries and raw event lines.</li>
-        <li>Move the JSON package to the offline AI environment and ask it to follow the embedded analysis guide.</li>
-      </ol>
-    </Card>
+  const sources = [overviewQuery, indicesQuery, explorerQuery, nodesQuery, performanceQuery, diagnosticHistoryQuery, interventionsQuery, reviewsQuery, historyQuery];
+  const handleFiles = (files: FileList | File[]) => { for (const file of Array.from(files)) void importLog(file); };
+  return <div className="offline-analysis-page space-y-4">
+    <header className="page-heading flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">Offline Analysis</h2><p className="text-sm text-muted-foreground">Export cluster evidence for AI-assisted investigation, or import JVM GC logs for local analysis.</p></div><Button onClick={exportBundle} disabled={exporting || sources.some(query => query.isLoading)}><CloudDownload size={16}/>{exporting ? 'Exporting…' : 'Export AI analysis package'}</Button></header>
+    <div role="note" className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-3 text-sm"><strong>Designed for disconnected environments</strong><p className="mt-1 text-muted-foreground">The export is a self-contained JSON evidence package with an AI analysis guide. Credentials and connection endpoints are excluded, but internal node/index names, addresses, topology and review notes remain; review the package before sharing it externally.</p></div>
+    <section className="rounded-xl border bg-card p-4"><header className="mb-3 flex items-center justify-between"><h3 className="font-semibold">Cluster evidence</h3><span className={`rounded-full px-2 py-1 text-xs ${failedSources ? 'bg-amber-500/10 text-amber-600' : readyCount === 9 ? 'bg-emerald-500/10 text-emerald-600' : 'bg-blue-500/10 text-blue-600'}`}>{readyCount}/9 sources ready</span></header>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">{[['Indices',indicesQuery.data?.length ?? '—'],['Cluster nodes',nodesQuery.data?.length ?? '—'],['Performance nodes',performanceQuery.data?.trends.length ?? '—'],['Diagnostic findings',diagnosticHistoryQuery.data?.[0]?.finding_count ?? '—'],['Inspection history',historyQuery.data?.length ?? '—']].map(([label,value])=><div key={String(label)} className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 text-xl font-semibold">{value}</div></div>)}</div>
+      <p className="mt-3 text-sm text-muted-foreground">Included sources: cluster overview, node inventory, cluster topology and shard placement, index inventory and sizes, up to 60 minutes of retained performance samples, latest diagnostic report, inspection history and imported GC log analyses. Failed sources are explicitly marked in the export instead of being silently treated as empty data.</p>
+      {failedSources > 0 && <p role="alert" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">{failedSources} evidence source(s) could not be loaded. You can still export available data; each source's status is recorded.</p>}
+    </section>
+    <section className="rounded-xl border bg-card p-4"><h3 className="mb-3 flex items-center gap-2 font-semibold"><FileSearch size={17}/>Import and analyze JVM GC logs</h3>
+      <label className="flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-5 text-center transition-colors hover:border-primary hover:bg-muted/30" onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();handleFiles(event.dataTransfer.files);}}><UploadCloud size={28} className="mb-2 text-muted-foreground"/><span className="font-medium">Click or drag GC log files here</span><span className="mt-1 max-w-2xl text-xs text-muted-foreground">Supports HotSpot unified logging (JDK 9+), legacy GC pause formats and gzip-compressed logs. Multiple files supported; maximum 50 MiB compressed / 64 MiB expanded per file. Files are parsed locally and are not uploaded.</span><input className="sr-only" type="file" accept=".log,.txt,.gc,.gz" multiple onChange={event=>{if(event.target.files)handleFiles(event.target.files);event.currentTarget.value='';}}/></label>
+      {gcAnalyses.length > 0 ? <>
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">{[['GC events',formatNumber(totalGCEvents)],['Full GC',gcSummary.full],['Total pause time',`${(gcSummary.pauses/1000).toFixed(2)} s`],['Longest pause',`${gcSummary.max.toFixed(1)} ms`]].map(([label,value])=><div key={String(label)} className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 text-xl font-semibold">{value}</div></div>)}</div>
+        <div className="mt-4 space-y-2">{gcAnalyses.map(analysis=><article key={analysis.file_name} className="rounded-lg border p-3"><header className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><strong className="text-sm">{analysis.file_name}</strong><span className="rounded bg-muted px-2 py-0.5 text-xs">{formatBytes(analysis.file_size_bytes)}</span><span className="rounded bg-blue-500/10 px-2 py-0.5 text-xs text-blue-600">{formatNumber(analysis.parsed_events)} events</span></div><Button variant="ghost" size="sm" onClick={()=>setGCAnalyses(cluster.id,current=>current.filter(item=>item.file_name!==analysis.file_name))}><Trash2 size={14}/>Remove</Button></header>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 xl:grid-cols-5">{[['Young GC',analysis.summary.young_count],['Mixed GC',analysis.summary.mixed_count],['Full GC',analysis.summary.full_count],['Concurrent',analysis.summary.concurrent_count],['Average pause',`${analysis.summary.average_pause_ms.toFixed(2)} ms`],['P95 / P99',`${analysis.summary.p95_pause_ms.toFixed(1)} / ${analysis.summary.p99_pause_ms.toFixed(1)} ms`],['Over 200 ms',analysis.summary.pauses_over_200ms],['Over 1 s',analysis.summary.pauses_over_1s],['Reclaimed',formatBytes(analysis.summary.total_reclaimed_bytes)],['Est. allocation',analysis.summary.estimated_allocation_rate_bytes_per_sec>0?`${formatBytes(analysis.summary.estimated_allocation_rate_bytes_per_sec)}/s`:'—'],['Peak allocation',analysis.summary.peak_allocation_rate_bytes_per_sec>0?`${formatBytes(analysis.summary.peak_allocation_rate_bytes_per_sec)}/s`:'—']].map(([label,value])=><div key={String(label)}><span className="text-muted-foreground">{label}: </span><strong>{value}</strong></div>)}</div>
+          {analysis.warnings.map(warning=><p key={warning} role="alert" className="mt-2 rounded border border-amber-500/30 bg-amber-500/5 p-2 text-xs">{warning}</p>)}
+        </article>)}</div>
+        <section className="mt-4 rounded-lg border p-3"><h4 className="mb-2 font-medium">Longest GC pauses · top 100 of retained events</h4><div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="border-b text-muted-foreground">{['File','Line','Type','Pause','Heap before → after','Timestamp / uptime','Cause'].map(label=><th key={label} className="px-2 py-2">{label}</th>)}</tr></thead><tbody>{eventRows.map(row=><tr key={row.key} className="border-b last:border-0"><td className="max-w-40 truncate px-2 py-2">{row.file}</td><td className="px-2 py-2">{row.line}</td><td className="px-2 py-2">{row.kind}</td><td className="px-2 py-2 text-right">{row.pause_ms?.toFixed(2)} ms</td><td className="px-2 py-2">{row.heap_before_bytes!==undefined?`${formatBytes(row.heap_before_bytes)} → ${formatBytes(row.heap_after_bytes||0)}`:'—'}</td><td className="px-2 py-2">{row.timestamp||(row.uptime_seconds!==undefined?`${row.uptime_seconds}s`:'—')}</td><td className="px-2 py-2">{row.cause||'—'}</td></tr>)}</tbody></table></div></section>
+      </> : <p className="p-6 text-center text-sm text-muted-foreground">No GC logs imported yet</p>}
+    </section>
+    <section className="rounded-xl border bg-card p-4"><h3 className="mb-2 font-semibold">Offline workflow</h3><ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground"><li>Load cluster evidence while connected, then export the AI analysis package.</li><li>Import JVM GC log files from affected data nodes; filenames should identify their source node where possible.</li><li>Export again to include parsed GC events, summaries and raw event lines.</li><li>Move the JSON package to the offline AI environment and ask it to follow the embedded analysis guide.</li></ol></section>
   </div>;
 }
