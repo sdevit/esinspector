@@ -27,7 +27,7 @@ func AnalyzeRootCauses(report *domain.DiagnosticReport) {
 	add := func(spec rootCauseSpec, findingID, correlationID string, entityIDs []string, evidenceIDs []string) {
 		rc := groups[spec.key]
 		if rc == nil {
-			rc = &domain.DiagnosticRootCause{ID: "root-cause:" + spec.key, Kind: spec.kind, Title: spec.title, Description: spec.description, Causal: spec.causal, RelationshipType: spec.relationship,
+			rc = &domain.DiagnosticRootCause{MessageCode: rootCauseMessageCode(spec.key), MessageParams: rootCauseMessageParams(spec.key, report), ID: "root-cause:" + spec.key, Kind: spec.kind, Title: spec.title, Description: spec.description, Causal: spec.causal, RelationshipType: spec.relationship,
 				FindingIDs: []string{}, CorrelationIDs: []string{}, SupportingEvidenceIDs: []string{}, ContradictingEvidenceIDs: []string{}, Impact: []domain.DiagnosticImpact{}}
 			groups[spec.key], specs[spec.key] = rc, spec
 		}
@@ -438,7 +438,7 @@ func calculateConfidence(report *domain.DiagnosticReport, rc *domain.DiagnosticR
 	}
 }
 func recommendationFor(rc domain.DiagnosticRootCause, spec rootCauseSpec) domain.DiagnosticRecommendation {
-	r := domain.DiagnosticRecommendation{ID: "recommendation:" + strings.TrimPrefix(rc.ID, "root-cause:"), RootCauseIDs: []string{rc.ID}, FindingIDs: append([]string(nil), rc.FindingIDs...)}
+	r := domain.DiagnosticRecommendation{MessageCode: "RECOMMENDATION_" + strings.ToUpper(rc.Kind), MessageParams: map[string]any{"root_cause_code": rc.MessageCode}, ID: "recommendation:" + strings.TrimPrefix(rc.ID, "root-cause:"), RootCauseIDs: []string{rc.ID}, FindingIDs: append([]string(nil), rc.FindingIDs...)}
 	switch rc.Kind {
 	case "inferred":
 		r.Title = "Resolve the evidenced allocation blocker"
@@ -465,4 +465,79 @@ func recommendationFor(rc domain.DiagnosticRootCause, spec rootCauseSpec) domain
 	}
 	_ = spec
 	return r
+}
+
+// rootCauseMessageCode maps internal evidence-group identities to stable API message codes.
+// Dynamic index/node identifiers are deliberately excluded from the localization key.
+func rootCauseMessageCode(key string) string {
+	switch {
+	case strings.HasPrefix(key, "allocation:"):
+		return "ROOT_CAUSE_ALLOCATION_" + strings.ToUpper(strings.TrimPrefix(key, "allocation:"))
+	case key == "symptom:unassigned-shards":
+		return "ROOT_CAUSE_UNASSIGNED_SHARDS"
+	case strings.HasPrefix(key, "node:jvm-heap-pressure"):
+		return "ROOT_CAUSE_JVM_HEAP_PRESSURE"
+	case strings.HasPrefix(key, "cluster:thread-pool-rejections"):
+		return "ROOT_CAUSE_THREAD_POOL_REJECTIONS"
+	case strings.HasPrefix(key, "index:no-replicas:"):
+		return "ROOT_CAUSE_INDEX_NO_REPLICAS"
+	case strings.HasPrefix(key, "node:shard-placement-skew:"):
+		return "ROOT_CAUSE_SHARD_PLACEMENT_SKEW"
+	case strings.HasPrefix(key, "correlation:coincident-node-pressure:"):
+		return "ROOT_CAUSE_CONCURRENT_NODE_PRESSURE"
+	case strings.HasPrefix(key, "correlation:shard-concentration:"):
+		return "ROOT_CAUSE_SHARD_CONCENTRATION_CPU"
+	case strings.HasPrefix(key, "correlation:gc-service-time:"):
+		return "ROOT_CAUSE_GC_SERVICE_TIME"
+	case strings.HasPrefix(key, "correlation:old-gc-heap:"):
+		return "ROOT_CAUSE_OLD_GC_HIGH_HEAP"
+	case strings.HasPrefix(key, "correlation:allocation-heap:"):
+		return "ROOT_CAUSE_HEAP_GROWTH_GC"
+	case strings.HasPrefix(key, "trend:heap-occupancy-forecast:"):
+		return "ROOT_CAUSE_HEAP_FORECAST"
+	case strings.HasPrefix(key, "trend:heap-occupancy:"):
+		return "ROOT_CAUSE_HEAP_TREND"
+	case strings.HasPrefix(key, "correlation:index-hotspot:"):
+		return "ROOT_CAUSE_INDEX_NODE_HOTSPOT"
+	default:
+		return "ROOT_CAUSE_UNKNOWN"
+	}
+}
+
+func rootCauseMessageParams(key string, report *domain.DiagnosticReport) map[string]any {
+	params := map[string]any{}
+	if strings.HasPrefix(key, "index:no-replicas:") {
+		params["index"] = strings.TrimPrefix(key, "index:no-replicas:")
+	}
+	if strings.HasPrefix(key, "node:shard-placement-skew:") {
+		params["node"] = strings.TrimPrefix(key, "node:shard-placement-skew:")
+	}
+	if strings.HasPrefix(key, "correlation:index-hotspot:") {
+		parts := strings.SplitN(strings.TrimPrefix(key, "correlation:index-hotspot:"), ":", 2)
+		if len(parts) > 0 {
+			params["index"] = parts[0]
+		}
+	}
+	if strings.HasPrefix(key, "allocation:") {
+		kind := strings.TrimPrefix(key, "allocation:")
+		var deciders []string
+		for _, finding := range report.Findings {
+			if finding.Code != "SHARDS_UNASSIGNED" {
+				continue
+			}
+			for _, item := range finding.Evidence {
+				if values, ok := item.Values["blocking_deciders"].(map[string]int); ok {
+					for name := range values {
+						deciders = append(deciders, name)
+					}
+				}
+			}
+		}
+		sort.Strings(deciders)
+		params["allocation_kind"] = kind
+		if len(deciders) > 0 {
+			params["deciders"] = strings.Join(deciders, ", ")
+		}
+	}
+	return params
 }

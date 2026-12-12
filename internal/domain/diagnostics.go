@@ -65,6 +65,8 @@ type DiagnosticEvidenceGraph struct {
 }
 
 type DiagnosticFinding struct {
+	MessageCode    string               `json:"message_code,omitempty"`
+	MessageParams  map[string]any       `json:"message_params,omitempty"`
 	ID             string               `json:"id"`
 	Code           string               `json:"code"`
 	Category       string               `json:"category"`
@@ -85,6 +87,8 @@ type DiagnosticCollectionIssue struct {
 }
 
 type DiagnosticRootCause struct {
+	MessageCode              string                      `json:"message_code,omitempty"`
+	MessageParams            map[string]any              `json:"message_params,omitempty"`
 	ID                       string                      `json:"id"`
 	Kind                     string                      `json:"kind"`
 	Title                    string                      `json:"title"`
@@ -120,13 +124,15 @@ type DiagnosticImpact struct {
 }
 
 type DiagnosticRecommendation struct {
-	ID           string   `json:"id"`
-	RootCauseIDs []string `json:"root_cause_ids"`
-	FindingIDs   []string `json:"finding_ids"`
-	Title        string   `json:"title"`
-	Action       string   `json:"action"`
-	Risk         string   `json:"risk"`
-	Verification string   `json:"verification"`
+	MessageCode   string         `json:"message_code,omitempty"`
+	MessageParams map[string]any `json:"message_params,omitempty"`
+	ID            string         `json:"id"`
+	RootCauseIDs  []string       `json:"root_cause_ids"`
+	FindingIDs    []string       `json:"finding_ids"`
+	Title         string         `json:"title"`
+	Action        string         `json:"action"`
+	Risk          string         `json:"risk"`
+	Verification  string         `json:"verification"`
 }
 
 type DiagnosticReport struct {

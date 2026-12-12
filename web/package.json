@@ -16,7 +16,8 @@
     "test:explorer": "vitest run --config vitest.config.ts src/features/explorer/components/ExplorerPanel.test.tsx",
     "test:shards": "vitest run --config vitest.config.ts src/features/explorer/components/VirtualShardTable.test.tsx",
     "check:i18n": "node scripts/check-i18n.cjs",
-    "test:i18n": "vitest run --config vitest.config.ts src/shared/i18n/i18n.test.ts"
+    "test:i18n": "vitest run --config vitest.config.ts src/shared/i18n/i18n.test.ts",
+    "check:diagnostics-i18n": "node scripts/check-diagnostic-catalogs.cjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

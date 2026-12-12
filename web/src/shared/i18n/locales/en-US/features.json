@@ -587,5 +587,358 @@
   "Heap growth coincides with GC activity": "Heap growth coincides with GC activity",
   "Heap occupancy may reach a critical level": "Heap occupancy may reach a critical level",
   "Heap occupancy is trending upward": "Heap occupancy is trending upward",
-  "Index shard placement overlaps a pressured node": "Index shard placement overlaps a pressured node"
+  "Index shard placement overlaps a pressured node": "Index shard placement overlaps a pressured node",
+  "diagnostic": {
+    "finding": {
+      "CLUSTER_HEALTH_RED": {
+        "title": "Cluster health is RED",
+        "summary": "The cluster health API reports RED status.",
+        "root_cause": "One or more primary or replica shards are not allocated.",
+        "recommendation": "Inspect unassigned shard decisions and allocation constraints; restore primary availability before tuning replicas."
+      },
+      "CLUSTER_HEALTH_YELLOW": {
+        "title": "Cluster health is YELLOW",
+        "summary": "The cluster health API reports YELLOW status.",
+        "root_cause": "One or more replica shards are not allocated.",
+        "recommendation": "Inspect replica allocation, node capacity and disk watermarks; verify redundancy is restored."
+      },
+      "SHARDS_UNASSIGNED": {
+        "title": "Unassigned shards detected",
+        "summary": "{{count}} shards are unassigned ({{primaries}} primary, {{replicas}} replica).",
+        "root_cause": "Shard allocation is blocked or insufficient eligible nodes are available.",
+        "recommendation": "Inspect allocation explain and resolve the blocking deciders before changing allocation settings."
+      },
+      "JVM_HEAP_PRESSURE": {
+        "title": "JVM heap pressure",
+        "summary": "The highest observed node heap usage is {{heap_percent}}%.",
+        "root_cause": "One or more nodes are experiencing elevated JVM heap occupancy.",
+        "recommendation": "Correlate repeated heap samples with GC logs, allocation rate, fielddata and request cache before changing heap settings."
+      },
+      "THREAD_POOL_REJECTIONS": {
+        "title": "Thread-pool rejections detected",
+        "summary": "Thread-pool rejected task counters increased during the observation window.",
+        "root_cause": "A thread pool may be saturated or unable to keep up with incoming work.",
+        "recommendation": "Identify the affected pool and correlate queue depth, active workers and workload before changing concurrency."
+      },
+      "INDEX_WITHOUT_REPLICAS": {
+        "title": "Index has no replica copies",
+        "summary": "Index {{index}} has no configured replica copies.",
+        "root_cause": "The index has no replica redundancy.",
+        "recommendation": "Confirm whether this is intentional; otherwise plan replicas against eligible data-node capacity."
+      },
+      "SHARD_PLACEMENT_SKEW": {
+        "title": "Shard placement is skewed",
+        "summary": "Shard placement is concentrated on node {{node}}.",
+        "root_cause": "One node holds more shards than the observed cluster distribution suggests.",
+        "recommendation": "Compare node roles, shard counts and resource pressure before initiating rebalancing."
+      },
+      "INSPECTION_HISTORY_CONTEXT": {
+        "title": "Inspection history context",
+        "summary": "Previous inspection results provide additional context.",
+        "root_cause": "Historical observations may indicate a recurring condition.",
+        "recommendation": "Compare the current evidence with previous runs and verify whether the condition is persistent."
+      },
+      "INDEX_DELETED_DOCS_HIGH": {
+        "title": "High deleted-document ratio",
+        "summary": "Index {{index}} has {{deleted_docs}} deleted documents ({{ratio_percent}}% of its document count).",
+        "root_cause": "A high deleted-document ratio may increase segment and merge overhead.",
+        "recommendation": "Review merge activity and indexing/update patterns; assess force-merge only for read-only indices."
+      },
+      "PERFORMANCE_NODE_CPU_HIGH": {
+        "title": "Node CPU is critically high",
+        "summary": "Node {{node}} CPU usage is {{cpu_percent}}%.",
+        "recommendation": "Inspect hot threads, expensive searches and indexing load on this node."
+      },
+      "PERFORMANCE_NODE_CPU_ELEVATED": {
+        "title": "Node CPU is elevated",
+        "summary": "Node {{node}} CPU usage is {{cpu_percent}}%.",
+        "recommendation": "Review workload distribution and hot threads."
+      },
+      "PERFORMANCE_JVM_HEAP_HIGH": {
+        "title": "JVM heap usage is high",
+        "summary": "Node {{node}} JVM heap usage is {{heap_percent}}%.",
+        "recommendation": "Inspect allocation pressure, fielddata/request caches and GC logs."
+      },
+      "PERFORMANCE_THREAD_POOL_CONGESTION": {
+        "title": "Thread-pool congestion",
+        "summary": "Node {{node}} queue depth is {{queue}}; rejection rate is {{rejected_per_second}}/s.",
+        "recommendation": "Identify saturated pools and rebalance query/indexing concurrency."
+      },
+      "PERFORMANCE_GC_PRESSURE": {
+        "title": "GC pressure",
+        "summary": "Node {{node}} spent {{gc_seconds}} seconds in garbage collection during the selected window.",
+        "recommendation": "Inspect allocation rate and heap occupancy; correlate with GC logs."
+      },
+      "INDEX_PRIMARY_SHARD_LARGE": {
+        "title": "Primary shard size is large",
+        "summary": "Index {{index}} averages {{average_primary_shard_bytes}} bytes per primary shard.",
+        "recommendation": "Review rollover and target shard sizing for future indices; changing primary shard count requires a planned reindex or rollover strategy."
+      },
+      "INDEX_PRIMARY_SHARD_SMALL": {
+        "title": "Many documents are spread across small primary shards",
+        "summary": "Index {{index}} averages {{average_primary_shard_bytes}} bytes per primary shard.",
+        "recommendation": "Review rollover and target shard sizing; consider fewer primary shards on a future index generation."
+      }
+    },
+    "performance": {
+      "PERFORMANCE_NODE_CPU_HIGH": {
+        "title": "Node CPU is critically high",
+        "summary": "Node {{node}} CPU usage is {{cpu_percent}}%.",
+        "root_cause": "Sustained CPU saturation may affect request scheduling and throughput.",
+        "recommendation": "Inspect hot threads, expensive searches and indexing load on this node."
+      },
+      "PERFORMANCE_NODE_CPU_ELEVATED": {
+        "title": "Node CPU is elevated",
+        "summary": "Node {{node}} CPU usage is {{cpu_percent}}%.",
+        "root_cause": "Node CPU usage is elevated in the selected sample window.",
+        "recommendation": "Review workload distribution and hot threads."
+      },
+      "PERFORMANCE_JVM_HEAP_HIGH": {
+        "title": "JVM heap usage is high",
+        "summary": "Node {{node}} JVM heap usage is {{heap_percent}}%.",
+        "root_cause": "High heap occupancy may increase garbage-collection pressure.",
+        "recommendation": "Inspect allocation pressure, fielddata/request caches and GC logs."
+      },
+      "PERFORMANCE_THREAD_POOL_CONGESTION": {
+        "title": "Thread-pool congestion",
+        "summary": "Node {{node}} queue depth is {{queue}}; rejection rate is {{rejected_per_second}}/s.",
+        "root_cause": "Queued work and rejected tasks indicate possible thread-pool congestion.",
+        "recommendation": "Identify saturated pools and rebalance query/indexing concurrency."
+      },
+      "PERFORMANCE_GC_PRESSURE": {
+        "title": "GC pressure",
+        "summary": "Node {{node}} spent {{gc_seconds}} seconds in garbage collection during the selected window.",
+        "root_cause": "Elevated garbage-collection time may reduce available application time.",
+        "recommendation": "Inspect allocation rate and heap occupancy; correlate with GC logs."
+      }
+    },
+    "inspection": {
+      "CLUSTER_RED": {
+        "title": "Cluster health is red",
+        "summary": "At least one primary shard is unavailable or the cluster reports red health.",
+        "root_cause": "Primary shard availability is affected.",
+        "recommendation": "Inspect unassigned primary shards with allocation explain. Restore data availability before attempting replica or allocation tuning."
+      },
+      "CLUSTER_YELLOW": {
+        "title": "Cluster health is yellow",
+        "summary": "All primary shards may be available, but one or more replica shards are not allocated.",
+        "root_cause": "Replica redundancy is incomplete.",
+        "recommendation": "Inspect unassigned replicas, node capacity, allocation filters and disk watermarks."
+      },
+      "JVM_HEAP_HIGH": {
+        "title": "JVM heap usage is high",
+        "summary": "Average JVM heap usage across nodes is {{value}}%.",
+        "root_cause": "JVM heap occupancy is above the configured threshold.",
+        "recommendation": "Identify nodes with sustained heap pressure, inspect GC and hot threads, then correlate with shard count and caches."
+      },
+      "SHARDS_UNASSIGNED": {
+        "title": "Unassigned shards detected",
+        "summary": "The cluster has {{value}} unassigned shards.",
+        "root_cause": "One or more shards cannot be allocated.",
+        "recommendation": "Inspect allocation explain and resolve disk watermarks, allocation filters or node capacity."
+      },
+      "SHARD_COUNT_HIGH": {
+        "title": "High cluster shard count",
+        "summary": "The cluster reports {{value}} shards.",
+        "root_cause": "A high shard count increases cluster-state and per-node overhead.",
+        "recommendation": "Review shard sizing and per-node shard density; consolidate small indices where appropriate."
+      },
+      "INDEX_NO_REPLICAS": {
+        "title": "Open index has no replica copies",
+        "summary": "Index {{index}} has {{primaries}} primary shards and zero replicas.",
+        "root_cause": "A node failure can make this index data unavailable.",
+        "recommendation": "Confirm this is intentional; otherwise configure replicas according to eligible data-node capacity."
+      },
+      "SHARD_SIZE_LARGE": {
+        "title": "Primary shards are oversized",
+        "summary": "Index {{index}} averages {{average_primary_shard_bytes}} bytes per primary shard.",
+        "root_cause": "Large primary shards may increase recovery and relocation costs.",
+        "recommendation": "Review rollover policy and target shard size for future indices; plan any reindex carefully."
+      },
+      "SHARD_SIZE_SMALL": {
+        "title": "Many small primary shards",
+        "summary": "Index {{index}} has {{docs}} documents spread across small primary shards.",
+        "root_cause": "Excessive small shards can increase fixed per-shard overhead.",
+        "recommendation": "Consider fewer primary shards on the next rollover or a planned reindex; shard count cannot be changed in place."
+      },
+      "INDEX_DELETED_DOCS": {
+        "title": "High deleted-document ratio",
+        "summary": "Index {{index}} has {{deleted_docs}} deleted documents.",
+        "root_cause": "Deleted documents may contribute to segment and merge overhead.",
+        "recommendation": "Review update/delete patterns and merge activity; only consider force-merge for read-only indices."
+      },
+      "NO_FINDINGS": {
+        "title": "No threshold findings",
+        "summary": "The current baseline checks did not detect issues above their configured thresholds.",
+        "root_cause": "No enabled baseline rule crossed its configured threshold.",
+        "recommendation": "Continue monitoring and add scenario-specific inspection rules for your workload."
+      }
+    },
+    "rootCause": {
+      "ROOT_CAUSE_UNASSIGNED_SHARDS": {
+        "title": "Unassigned shards are present",
+        "description": "Unassigned shards are directly observed, but the available evidence does not identify a specific blocking cause."
+      },
+      "ROOT_CAUSE_JVM_HEAP_PRESSURE": {
+        "title": "JVM heap pressure",
+        "description": "High JVM heap utilization is directly reported. This identifies a pressure condition, not its upstream workload or allocation cause."
+      },
+      "ROOT_CAUSE_THREAD_POOL_REJECTIONS": {
+        "title": "Thread-pool rejections",
+        "description": "Cumulative thread-pool rejections are directly reported; the counter alone does not establish current saturation or its upstream cause."
+      },
+      "ROOT_CAUSE_INDEX_NO_REPLICAS": {
+        "title": "Index {{index}} has no replica copies",
+        "description": "The index {{index}} configuration reports zero replicas. This is a directly observed resilience risk, not proof of an active outage."
+      },
+      "ROOT_CAUSE_SHARD_PLACEMENT_SKEW": {
+        "title": "Shard placement is concentrated on {{node}}",
+        "description": "Shard placement evidence shows a node above the observed cluster average. This does not prove that skew caused a performance symptom."
+      },
+      "ROOT_CAUSE_CONCURRENT_NODE_PRESSURE": {
+        "title": "Concurrent CPU and JVM heap pressure",
+        "description": "CPU and heap pressure were observed on the same node within the configured time window. Temporal co-occurrence does not establish direction or causality."
+      },
+      "ROOT_CAUSE_SHARD_CONCENTRATION_CPU": {
+        "title": "CPU pressure coincides with shard concentration",
+        "description": "Elevated CPU and above-average shard placement were observed on the same node. This association does not prove shard count caused CPU pressure."
+      },
+      "ROOT_CAUSE_GC_SERVICE_TIME": {
+        "title": "GC pressure coincides with elevated operation service time",
+        "description": "Node-level GC time and Search or Indexing average service time worsened in the same sampling interval. This is temporal evidence, not client latency or proof of causality."
+      },
+      "ROOT_CAUSE_OLD_GC_HIGH_HEAP": {
+        "title": "Old-generation GC activity under high heap occupancy",
+        "description": "A recognized old-generation collector counter increased while sampled heap occupancy remained high. This does not prove a memory leak."
+      },
+      "ROOT_CAUSE_HEAP_GROWTH_GC": {
+        "title": "Heap growth coincides with GC activity",
+        "description": "Heap occupancy increased across an interval containing GC activity. Net heap growth is not a direct allocation-rate measurement."
+      },
+      "ROOT_CAUSE_HEAP_FORECAST": {
+        "title": "Heap occupancy may reach a critical level",
+        "description": "A short-window linear extrapolation crosses the configured high-occupancy level. This is a heuristic projection, not a probabilistic forecast."
+      },
+      "ROOT_CAUSE_HEAP_TREND": {
+        "title": "Heap occupancy is trending upward",
+        "description": "Sampled heap occupancy rose across the observation window. A post-GC floor trend requires synchronized GC events or post-collection measurements."
+      },
+      "ROOT_CAUSE_INDEX_NODE_HOTSPOT": {
+        "title": "Index shard placement overlaps a pressured node",
+        "description": "An index has multiple shards on a node with elevated CPU or queue pressure. This nominates a hotspot for investigation; it does not attribute all node load to that index."
+      },
+      "ROOT_CAUSE_ALLOCATION_DISK_WATERMARK": {
+        "title": "磁盘水位线阻止分片分配",
+        "description": "Allocation Explain 报告磁盘阈值决策器阻止分片分配。阻止分配的决策器：{{deciders}}。"
+      },
+      "ROOT_CAUSE_ALLOCATION_ALLOCATION_CONSTRAINTS": {
+        "title": "Allocation filters or awareness constraints block shard allocation",
+        "description": "Allocation Explain reported allocation filter or awareness deciders blocking shard allocation."
+      },
+      "ROOT_CAUSE_ALLOCATION_ALLOCATION_DISABLED": {
+        "title": "Shard allocation is disabled",
+        "description": "Allocation Explain reported a cluster setting that disables shard allocation."
+      },
+      "ROOT_CAUSE_ALLOCATION_SHARD_LIMIT": {
+        "title": "Shard placement limits block allocation",
+        "description": "Allocation Explain reported shard placement or shard-count limits blocking allocation."
+      },
+      "ROOT_CAUSE_ALLOCATION_ALLOCATION_DECIDER": {
+        "title": "Allocation Explain reports blocking allocation deciders",
+        "description": "Allocation Explain returned one or more blocking allocation decisions."
+      }
+    },
+    "recommendation": {
+      "RECOMMENDATION_INFERRED": {
+        "title": "Resolve the evidenced allocation blocker",
+        "action": "Inspect the named allocation decider and remediate the underlying disk, filter, awareness, allocation setting, or shard-limit condition. Do not change cluster-wide allocation settings without confirming the intended policy.",
+        "risk": "Cluster-wide allocation changes or forced shard movement can increase disk and network I/O and reduce availability.",
+        "verification": "Re-run allocation explain for affected shards and confirm the decision changes to yes/throttled as appropriate, then verify shard state and cluster health."
+      },
+      "RECOMMENDATION_OBSERVED_CONDITION": {
+        "title": "Validate the observed pressure or placement condition",
+        "action": "Collect repeated per-node telemetry and compare workload, GC, shard size, disk, and node-role distribution before changing capacity or placement.",
+        "risk": "Premature rebalancing or heap changes can increase recovery cost, GC pressure, and workload disruption.",
+        "verification": "Take follow-up samples and confirm pressure/imbalance trends improve without increasing rejections or unassigned shards."
+      },
+      "RECOMMENDATION_CONFIGURATION_RISK": {
+        "title": "Review index replica policy",
+        "action": "Confirm whether zero replicas is intentional; if not, plan replica configuration against eligible data-node capacity.",
+        "risk": "Adding replicas consumes disk, network and recovery bandwidth; insufficient eligible nodes can leave replicas unassigned.",
+        "verification": "Verify replica count, shard allocation and cluster health after the change."
+      },
+      "RECOMMENDATION_CORRELATED_CONDITION": {
+        "title": "Validate the correlated signals",
+        "action": "Collect synchronized repeated CPU, heap, GC, workload and shard-placement samples; treat the relationship as a hypothesis until controlled evidence supports causality.",
+        "risk": "Acting on correlation alone may trigger unnecessary shard movement or capacity changes.",
+        "verification": "Confirm the signals persist across multiple windows and test whether changes in the suspected factor precede corresponding metric changes."
+      }
+    },
+    "rule": {
+      "CLUSTER_HEALTH_RED": {
+        "title": "Cluster health is RED",
+        "description": "The cluster health API reports RED status."
+      },
+      "CLUSTER_HEALTH_YELLOW": {
+        "title": "Cluster health is YELLOW",
+        "description": "The cluster health API reports YELLOW status."
+      },
+      "SHARDS_UNASSIGNED": {
+        "title": "Unassigned shards detected",
+        "description": "{{count}} shards are unassigned ({{primaries}} primary, {{replicas}} replica)."
+      },
+      "JVM_HEAP_PRESSURE": {
+        "title": "JVM heap pressure",
+        "description": "The highest observed node heap usage is {{heap_percent}}%."
+      },
+      "THREAD_POOL_REJECTIONS": {
+        "title": "Thread-pool rejections detected",
+        "description": "Thread-pool rejected task counters increased during the observation window."
+      },
+      "INDEX_WITHOUT_REPLICAS": {
+        "title": "Index has no replica copies",
+        "description": "Index {{index}} has no configured replica copies."
+      },
+      "SHARD_PLACEMENT_SKEW": {
+        "title": "Shard placement is skewed",
+        "description": "Shard placement is concentrated on node {{node}}."
+      },
+      "INSPECTION_HISTORY_CONTEXT": {
+        "title": "Inspection history context",
+        "description": "Previous inspection results provide additional context."
+      },
+      "INDEX_DELETED_DOCS_HIGH": {
+        "title": "High deleted-document ratio",
+        "description": "Index {{index}} has {{deleted_docs}} deleted documents ({{ratio_percent}}% of its document count)."
+      },
+      "INDEX_PRIMARY_SHARD_LARGE": {
+        "title": "Large primary shards",
+        "description": "Flag indices whose average primary shard exceeds this size."
+      },
+      "INDEX_PRIMARY_SHARD_SMALL": {
+        "title": "Small primary shards",
+        "description": "Detect indices with many documents spread across small shards."
+      },
+      "PERFORMANCE_NODE_CPU_HIGH": {
+        "title": "Node CPU critical",
+        "description": "Detect nodes with sustained high CPU utilization."
+      },
+      "PERFORMANCE_NODE_CPU_ELEVATED": {
+        "title": "Node CPU elevated",
+        "description": "Detect nodes with elevated CPU utilization."
+      },
+      "PERFORMANCE_JVM_HEAP_HIGH": {
+        "title": "Performance JVM heap pressure",
+        "description": "Detect high heap usage using sampled telemetry."
+      },
+      "PERFORMANCE_THREAD_POOL_CONGESTION": {
+        "title": "Thread-pool congestion",
+        "description": "Detect queued work and rejected-task rate from sample deltas."
+      },
+      "PERFORMANCE_GC_PRESSURE": {
+        "title": "GC pressure",
+        "description": "Detect elevated GC time over the recent sample window."
+      }
+    }
+  }
 }

@@ -13,6 +13,12 @@ func TestDefaultEngineFindsIndependentIssues(t *testing.T) {
 	codes := map[string]bool{}
 	for _, f := range got {
 		codes[f.Code] = true
+		if f.MessageCode != f.Code {
+			t.Errorf("finding %s has unstable message code %q", f.Code, f.MessageCode)
+		}
+		if f.MessageParams == nil {
+			t.Errorf("finding %s has no message params", f.Code)
+		}
 	}
 	for _, code := range []string{"JVM_HEAP_HIGH", "SHARDS_UNASSIGNED", "SHARD_COUNT_HIGH", "INDEX_DELETED_DOCS", "CLUSTER_YELLOW", "INDEX_NO_REPLICAS"} {
 		if !codes[code] {

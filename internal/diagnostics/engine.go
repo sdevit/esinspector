@@ -4,6 +4,7 @@ package diagnostics
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -177,7 +178,37 @@ func finding(code, category string, severity domain.DiagnosticSeverity, title, s
 			break
 		}
 	}
-	return domain.DiagnosticFinding{ID: id, Code: code, Category: category, Severity: severity, Title: title, Summary: summary, RootCause: cause, Recommendation: recommendation, Confidence: confidence, Evidence: evidence}
+	params := map[string]any{}
+	for _, item := range evidence {
+		for key, value := range item.Values {
+			if _, exists := params[key]; !exists {
+				params[key] = value
+			}
+		}
+		if value, ok := item.Values["unassigned_shards"]; ok {
+			params["count"] = value
+		}
+		if value, ok := item.Values["unassigned_primaries"]; ok {
+			params["primaries"] = value
+		}
+		if value, ok := item.Values["unassigned_replicas"]; ok {
+			params["replicas"] = value
+		}
+		if value, ok := item.Values["max_heap_percent"]; ok {
+			params["heap_percent"] = value
+		}
+		if value, ok := item.Values["max_node"]; ok {
+			params["node"] = value
+		}
+		if value, ok := item.Values["deleted_docs"]; ok {
+			params["deleted_docs"] = value
+		}
+		if value, ok := item.Values["ratio"].(float64); ok {
+			params["ratio_percent"] = math.Round(value*1000) / 10
+		}
+
+	}
+	return domain.DiagnosticFinding{ID: id, Code: code, MessageCode: code, MessageParams: params, Category: category, Severity: severity, Title: title, Summary: summary, RootCause: cause, Recommendation: recommendation, Confidence: confidence, Evidence: evidence}
 }
 
 func evidence(source string, observedAt time.Time, values map[string]any) domain.DiagnosticEvidence {

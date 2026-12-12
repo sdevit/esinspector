@@ -121,6 +121,10 @@ Umi and Ant Design are not part of the target architecture. Zustand should be re
 
 TanStack Query is for remote/server state. It must not become a dumping ground for transient UI state. TanStack Router remains the only router; do not introduce a second routing system.
 
+### 3.1.1 Diagnostic message contract
+
+Diagnostic, root-cause, recommendation, inspection and performance responses expose stable `message_code` identifiers and structured `message_params`. The frontend resolves these identifiers against the lazy-loaded `features` locale catalog (`zh-CN` / `en-US`) and interpolates values such as node name, index name, CPU/heap percentage, shard counts and allocation deciders. It must never use backend English prose as a translation key. Existing `title`, `summary`, `root_cause`, `recommendation`, `description`, `action`, `risk` and `verification` fields remain populated for older clients and historical records; the new fields are additive. CI validates that both locale catalogs contain every required semantic message template.
+
 ### 3.2 shadcn-style primitives and Base UI
 
 shadcn/ui components are project-owned source code, not a runtime framework. Use a small, consistent set of primitives and compose product-specific components from them. Base UI is the behavioral foundation for complex popup interactions (currently Dialog); keep simple layout and data presentation as semantic HTML with project-owned Tailwind styling. Adopt additional Base UI components when a real feature needs them rather than creating a broad compatibility layer. Base UI is unstyled and composable, so it fits the project's Tailwind token system. The design system should define:

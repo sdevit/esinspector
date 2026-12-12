@@ -103,6 +103,8 @@ type PerformanceNodeTrend struct {
 	CounterReset               bool                `json:"counter_reset"`
 }
 type PerformanceFinding struct {
+	MessageCode    string             `json:"message_code,omitempty"`
+	MessageParams  map[string]any     `json:"message_params,omitempty"`
 	Code           string             `json:"code"`
 	Severity       DiagnosticSeverity `json:"severity"`
 	NodeID         string             `json:"node_id"`

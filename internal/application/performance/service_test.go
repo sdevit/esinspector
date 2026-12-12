@@ -188,3 +188,25 @@ func TestQueryDerivesSearchAndIndexingAverageLatencyFromCounterDeltas(t *testing
 		t.Fatalf("unexpected derived operation latency: %+v", trend)
 	}
 }
+
+func TestPerformanceFindingsExposeStableMessageCodesAndParameters(t *testing.T) {
+	now := time.Now().UTC()
+	repo := &sampleRepo{rows: []domain.PerformanceSample{
+		{ClusterID: 1, NodeID: "node-a", NodeName: "data-a", ObservedAt: now.Add(-20 * time.Second), CPUPercent: 40},
+		{ClusterID: 1, NodeID: "node-a", NodeName: "data-a", ObservedAt: now, CPUPercent: 96},
+	}}
+	result, err := New(clusterRepo{}, repo).Query(1, "5m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Findings) == 0 {
+		t.Fatal("expected CPU performance finding")
+	}
+	finding := result.Findings[0]
+	if finding.MessageCode != finding.Code {
+		t.Fatalf("message code %q does not match stable rule code %q", finding.MessageCode, finding.Code)
+	}
+	if finding.MessageParams["node"] != "data-a" || finding.MessageParams["cpu_percent"] != float64(96) {
+		t.Fatalf("missing structured parameters: %+v", finding.MessageParams)
+	}
+}

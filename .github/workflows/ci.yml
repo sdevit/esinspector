@@ -42,6 +42,9 @@ jobs:
       - name: Test language switching and persistence
         run: pnpm run test:i18n
         working-directory: web
+      - name: Check diagnostic message catalogs
+        run: pnpm run check:diagnostics-i18n
+        working-directory: web
       - name: Verify legacy UI dependencies are removed
         run: pnpm run check:no-legacy-ui
         working-directory: web

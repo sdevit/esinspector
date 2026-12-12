@@ -587,5 +587,358 @@
   "Heap growth coincides with GC activity": "堆内存增长与 GC 活动同时出现",
   "Heap occupancy may reach a critical level": "堆内存占用率可能达到严重阈值",
   "Heap occupancy is trending upward": "堆内存占用率呈上升趋势",
-  "Index shard placement overlaps a pressured node": "索引分片分布与高压力节点重叠"
+  "Index shard placement overlaps a pressured node": "索引分片分布与高压力节点重叠",
+  "diagnostic": {
+    "finding": {
+      "CLUSTER_HEALTH_RED": {
+        "title": "集群健康状态为 RED",
+        "summary": "集群健康检查报告 RED 状态。",
+        "root_cause": "一个或多个主分片或副本分片尚未分配。",
+        "recommendation": "检查未分配分片的分配决策和约束；优先恢复主分片可用性，再调整副本。"
+      },
+      "CLUSTER_HEALTH_YELLOW": {
+        "title": "集群健康状态为 YELLOW",
+        "summary": "集群健康检查报告 YELLOW 状态。",
+        "root_cause": "一个或多个副本分片尚未分配。",
+        "recommendation": "检查副本分配、节点容量和磁盘水位线，并确认副本冗余已恢复。"
+      },
+      "SHARDS_UNASSIGNED": {
+        "title": "检测到未分配分片",
+        "summary": "有 {{count}} 个分片未分配（主分片 {{primaries}} 个，副本分片 {{replicas}} 个）。",
+        "root_cause": "分片分配受到阻止，或可用的合格节点不足。",
+        "recommendation": "检查 allocation explain，在修改分配设置前先解决阻止分配的决策条件。"
+      },
+      "JVM_HEAP_PRESSURE": {
+        "title": "JVM 堆内存压力",
+        "summary": "观测到的节点最高 JVM 堆内存使用率为 {{heap_percent}}%。",
+        "root_cause": "一个或多个节点的 JVM 堆内存占用率偏高。",
+        "recommendation": "调整堆配置前，先结合 GC 日志、分配速率、fielddata 和 request cache 分析多次堆内存采样。"
+      },
+      "THREAD_POOL_REJECTIONS": {
+        "title": "检测到线程池拒绝",
+        "summary": "观测窗口内线程池拒绝任务计数增加。",
+        "root_cause": "线程池可能已饱和，或无法及时处理进入的任务。",
+        "recommendation": "先识别受影响的线程池，并结合队列深度、活跃线程和工作负载分析，再调整并发度。"
+      },
+      "INDEX_WITHOUT_REPLICAS": {
+        "title": "索引没有副本",
+        "summary": "索引 {{index}} 未配置副本。",
+        "root_cause": "该索引没有副本冗余。",
+        "recommendation": "确认这是有意配置；否则根据合格数据节点容量规划副本。"
+      },
+      "SHARD_PLACEMENT_SKEW": {
+        "title": "分片分布不均衡",
+        "summary": "分片集中分布在节点 {{node}}。",
+        "root_cause": "某个节点承载的分片数量高于集群观测分布所显示的水平。",
+        "recommendation": "启动重新均衡前，先比较节点角色、分片数量和资源压力。"
+      },
+      "INSPECTION_HISTORY_CONTEXT": {
+        "title": "巡检历史上下文",
+        "summary": "之前的巡检结果提供了额外上下文。",
+        "root_cause": "历史观测可能表明某个问题反复出现。",
+        "recommendation": "将当前证据与之前的巡检结果对比，确认问题是否持续存在。"
+      },
+      "INDEX_DELETED_DOCS_HIGH": {
+        "title": "已删除文档比例过高",
+        "summary": "索引 {{index}} 有 {{deleted_docs}} 个已删除文档（占文档总数的 {{ratio_percent}}%）。",
+        "root_cause": "较高的已删除文档比例可能增加段和合并开销。",
+        "recommendation": "检查合并活动和写入/更新模式；仅对只读索引评估 force-merge。"
+      },
+      "PERFORMANCE_NODE_CPU_HIGH": {
+        "title": "节点 CPU 使用率严重偏高",
+        "summary": "节点 {{node}} 的 CPU 使用率为 {{cpu_percent}}%。",
+        "recommendation": "检查该节点的 hot threads、耗时较高的搜索和写入负载。"
+      },
+      "PERFORMANCE_NODE_CPU_ELEVATED": {
+        "title": "节点 CPU 使用率偏高",
+        "summary": "节点 {{node}} 的 CPU 使用率为 {{cpu_percent}}%。",
+        "recommendation": "检查工作负载分布和 hot threads。"
+      },
+      "PERFORMANCE_JVM_HEAP_HIGH": {
+        "title": "JVM 堆内存使用率偏高",
+        "summary": "节点 {{node}} 的 JVM 堆内存使用率为 {{heap_percent}}%。",
+        "recommendation": "检查内存分配压力、fielddata/request cache 和 GC 日志。"
+      },
+      "PERFORMANCE_THREAD_POOL_CONGESTION": {
+        "title": "线程池拥塞",
+        "summary": "节点 {{node}} 的队列深度为 {{queue}}，拒绝速率为 {{rejected_per_second}}/秒。",
+        "recommendation": "识别饱和的线程池，并重新平衡查询/写入并发度。"
+      },
+      "PERFORMANCE_GC_PRESSURE": {
+        "title": "GC 压力",
+        "summary": "节点 {{node}} 在所选窗口内花费 {{gc_seconds}} 秒进行垃圾回收。",
+        "recommendation": "检查内存分配速率和堆内存占用，并结合 GC 日志分析。"
+      },
+      "INDEX_PRIMARY_SHARD_LARGE": {
+        "title": "主分片大小过大",
+        "summary": "索引 {{index}} 的主分片平均大小为 {{average_primary_shard_bytes}} 字节。",
+        "recommendation": "检查后续索引的 rollover 和目标分片大小；修改主分片数量需要规划 reindex 或 rollover。"
+      },
+      "INDEX_PRIMARY_SHARD_SMALL": {
+        "title": "大量文档分散在多个小主分片中",
+        "summary": "索引 {{index}} 的主分片平均大小为 {{average_primary_shard_bytes}} 字节。",
+        "recommendation": "检查 rollover 和目标分片大小；考虑在后续新建索引时减少主分片数量。"
+      }
+    },
+    "performance": {
+      "PERFORMANCE_NODE_CPU_HIGH": {
+        "title": "节点 CPU 使用率严重偏高",
+        "summary": "节点 {{node}} 的 CPU 使用率为 {{cpu_percent}}%。",
+        "root_cause": "持续的 CPU 饱和可能影响请求调度和吞吐量。",
+        "recommendation": "检查该节点的 hot threads、耗时较高的搜索和写入负载。"
+      },
+      "PERFORMANCE_NODE_CPU_ELEVATED": {
+        "title": "节点 CPU 使用率偏高",
+        "summary": "节点 {{node}} 的 CPU 使用率为 {{cpu_percent}}%。",
+        "root_cause": "所选采样窗口内节点 CPU 使用率偏高。",
+        "recommendation": "检查工作负载分布和 hot threads。"
+      },
+      "PERFORMANCE_JVM_HEAP_HIGH": {
+        "title": "JVM 堆内存使用率偏高",
+        "summary": "节点 {{node}} 的 JVM 堆内存使用率为 {{heap_percent}}%。",
+        "root_cause": "较高的堆内存占用可能增加垃圾回收压力。",
+        "recommendation": "检查内存分配压力、fielddata/request cache 和 GC 日志。"
+      },
+      "PERFORMANCE_THREAD_POOL_CONGESTION": {
+        "title": "线程池拥塞",
+        "summary": "节点 {{node}} 的队列深度为 {{queue}}，拒绝速率为 {{rejected_per_second}}/秒。",
+        "root_cause": "排队任务和拒绝任务表明线程池可能发生拥塞。",
+        "recommendation": "识别饱和的线程池，并重新平衡查询/写入并发度。"
+      },
+      "PERFORMANCE_GC_PRESSURE": {
+        "title": "GC 压力",
+        "summary": "节点 {{node}} 在所选窗口内花费 {{gc_seconds}} 秒进行垃圾回收。",
+        "root_cause": "较高的垃圾回收耗时可能减少应用程序可用时间。",
+        "recommendation": "检查内存分配速率和堆内存占用，并结合 GC 日志分析。"
+      }
+    },
+    "inspection": {
+      "CLUSTER_RED": {
+        "title": "集群健康状态为 RED",
+        "summary": "至少有一个主分片不可用，或集群健康状态为 RED。",
+        "root_cause": "主分片可用性受到影响。",
+        "recommendation": "使用 allocation explain 检查未分配的主分片。先恢复数据可用性，再调整副本或分配策略。"
+      },
+      "CLUSTER_YELLOW": {
+        "title": "集群健康状态为 YELLOW",
+        "summary": "主分片可能均可用，但一个或多个副本分片尚未分配。",
+        "root_cause": "副本冗余尚不完整。",
+        "recommendation": "检查未分配副本、节点容量、分配过滤器和磁盘水位线。"
+      },
+      "JVM_HEAP_HIGH": {
+        "title": "JVM 堆内存使用率偏高",
+        "summary": "所有节点的平均 JVM 堆内存使用率为 {{value}}%。",
+        "root_cause": "JVM 堆内存占用率超过配置阈值。",
+        "recommendation": "识别堆内存压力持续偏高的节点，检查 GC 和 hot threads，再结合分片数量和缓存进行分析。"
+      },
+      "SHARDS_UNASSIGNED": {
+        "title": "检测到未分配分片",
+        "summary": "集群有 {{value}} 个未分配分片。",
+        "root_cause": "一个或多个分片无法分配。",
+        "recommendation": "检查 allocation explain，并解决磁盘水位线、分配过滤器或节点容量问题。"
+      },
+      "SHARD_COUNT_HIGH": {
+        "title": "集群分片数量过高",
+        "summary": "集群报告有 {{value}} 个分片。",
+        "root_cause": "分片数量过高会增加集群状态和节点开销。",
+        "recommendation": "检查分片大小和单节点分片密度，适当合并小索引。"
+      },
+      "INDEX_NO_REPLICAS": {
+        "title": "开启的索引没有副本",
+        "summary": "索引 {{index}} 有 {{primaries}} 个主分片且没有副本。",
+        "root_cause": "节点故障可能导致该索引数据不可用。",
+        "recommendation": "确认这是有意配置；否则根据合格数据节点容量配置副本。"
+      },
+      "SHARD_SIZE_LARGE": {
+        "title": "主分片过大",
+        "summary": "索引 {{index}} 的主分片平均大小为 {{average_primary_shard_bytes}} 字节。",
+        "root_cause": "过大的主分片可能增加恢复和迁移成本。",
+        "recommendation": "检查后续索引的 rollover 策略和目标分片大小；谨慎规划 reindex。"
+      },
+      "SHARD_SIZE_SMALL": {
+        "title": "存在大量小主分片",
+        "summary": "索引 {{index}} 有 {{docs}} 个文档，分散在多个小主分片中。",
+        "root_cause": "过多的小分片会增加每个分片的固定开销。",
+        "recommendation": "考虑在下次 rollover 时减少主分片数量，或规划 reindex；不能原地修改分片数量。"
+      },
+      "INDEX_DELETED_DOCS": {
+        "title": "已删除文档比例过高",
+        "summary": "索引 {{index}} 有 {{deleted_docs}} 个已删除文档。",
+        "root_cause": "已删除文档可能增加段和合并开销。",
+        "recommendation": "检查更新/删除模式和合并活动；仅对只读索引考虑 force-merge。"
+      },
+      "NO_FINDINGS": {
+        "title": "没有超过阈值的发现",
+        "summary": "当前基线检查未发现超过配置阈值的问题。",
+        "root_cause": "没有启用的基线规则超过配置阈值。",
+        "recommendation": "继续监控，并根据工作负载添加场景化巡检规则。"
+      }
+    },
+    "rootCause": {
+      "ROOT_CAUSE_UNASSIGNED_SHARDS": {
+        "title": "存在未分配分片",
+        "description": "已直接观测到未分配分片，但现有证据尚未识别出具体的阻止分配原因。"
+      },
+      "ROOT_CAUSE_JVM_HEAP_PRESSURE": {
+        "title": "JVM 堆内存压力",
+        "description": "已直接报告 JVM 堆内存使用率偏高。这表明存在压力，但不能据此确定上游工作负载或内存分配原因。"
+      },
+      "ROOT_CAUSE_THREAD_POOL_REJECTIONS": {
+        "title": "线程池拒绝",
+        "description": "已直接报告线程池累计拒绝次数；仅凭计数器无法证明当前线程池饱和或确定其上游原因。"
+      },
+      "ROOT_CAUSE_INDEX_NO_REPLICAS": {
+        "title": "索引 {{index}} 没有副本",
+        "description": "索引 {{index}} 配置报告副本数为零。这是直接观测到的韧性风险，并不代表已经发生故障。"
+      },
+      "ROOT_CAUSE_SHARD_PLACEMENT_SKEW": {
+        "title": "分片集中分布在节点 {{node}}",
+        "description": "分片分布证据显示某节点高于集群观测平均值，但不能证明这种倾斜导致了性能问题。"
+      },
+      "ROOT_CAUSE_CONCURRENT_NODE_PRESSURE": {
+        "title": "CPU 与 JVM 堆内存压力同时出现",
+        "description": "在配置的时间窗口内，同一节点同时出现 CPU 和堆内存压力。时间上的共现不能证明方向或因果关系。"
+      },
+      "ROOT_CAUSE_SHARD_CONCENTRATION_CPU": {
+        "title": "CPU 压力与分片集中同时出现",
+        "description": "同一节点同时出现 CPU 偏高和分片数量高于平均值的情况。这种关联不能证明分片数量导致 CPU 压力。"
+      },
+      "ROOT_CAUSE_GC_SERVICE_TIME": {
+        "title": "GC 压力与操作服务时间上升同时出现",
+        "description": "同一采样区间内，节点级 GC 耗时以及 Search 或 Indexing 平均服务时间均恶化。这是时间相关证据，不代表客户端延迟，也不能证明因果关系。"
+      },
+      "ROOT_CAUSE_OLD_GC_HIGH_HEAP": {
+        "title": "高堆内存占用下出现老年代 GC 活动",
+        "description": "采样堆内存占用率持续偏高时，已识别的老年代收集器计数增加。这不能证明存在内存泄漏。"
+      },
+      "ROOT_CAUSE_HEAP_GROWTH_GC": {
+        "title": "堆内存增长与 GC 活动同时出现",
+        "description": "包含 GC 活动的区间内堆内存占用率有所上升。堆内存净增长并非直接的内存分配速率测量。"
+      },
+      "ROOT_CAUSE_HEAP_FORECAST": {
+        "title": "堆内存占用率可能达到严重阈值",
+        "description": "短窗口线性外推结果超过配置的高占用阈值。这是启发式预测，并非概率预测。"
+      },
+      "ROOT_CAUSE_HEAP_TREND": {
+        "title": "堆内存占用率呈上升趋势",
+        "description": "观测窗口内采样的堆内存占用率持续上升。判断 GC 后基线趋势需要同步 GC 事件或 GC 后测量数据。"
+      },
+      "ROOT_CAUSE_INDEX_NODE_HOTSPOT": {
+        "title": "索引分片分布与高压力节点重叠",
+        "description": "某索引的多个分片位于 CPU 或队列压力偏高的节点上。这提示了一个待调查的热点，但不能将节点全部负载归因于该索引。"
+      },
+      "ROOT_CAUSE_ALLOCATION_DISK_WATERMARK": {
+        "title": "磁盘水位线阻止分片分配",
+        "description": "Allocation Explain 报告磁盘阈值决策器阻止分片分配。阻止分配的决策器：{{deciders}}。"
+      },
+      "ROOT_CAUSE_ALLOCATION_ALLOCATION_CONSTRAINTS": {
+        "title": "分配过滤器或感知约束阻止分片分配",
+        "description": "Allocation Explain 报告分配过滤器或感知决策器阻止分片分配。"
+      },
+      "ROOT_CAUSE_ALLOCATION_ALLOCATION_DISABLED": {
+        "title": "分片分配已禁用",
+        "description": "Allocation Explain 报告集群设置禁用了分片分配。"
+      },
+      "ROOT_CAUSE_ALLOCATION_SHARD_LIMIT": {
+        "title": "分片放置限制阻止分配",
+        "description": "Allocation Explain 报告分片放置或分片数量限制阻止分配。"
+      },
+      "ROOT_CAUSE_ALLOCATION_ALLOCATION_DECIDER": {
+        "title": "Allocation Explain 报告存在阻止分配的决策器",
+        "description": "Allocation Explain 返回了一个或多个阻止分配的决策。"
+      }
+    },
+    "recommendation": {
+      "RECOMMENDATION_INFERRED": {
+        "title": "解决有证据支持的分配阻塞",
+        "action": "检查明确指出的分配决策条件，并修复磁盘、过滤器、感知策略、分配设置或分片限制问题。确认预期策略前，不要修改集群范围的分配设置。",
+        "risk": "集群范围的分配变更或强制分片迁移可能增加磁盘和网络 I/O，并降低可用性。",
+        "verification": "重新对受影响的分片运行 allocation explain，确认决策变为 yes 或符合预期的 throttled，然后验证分片状态和集群健康。"
+      },
+      "RECOMMENDATION_OBSERVED_CONDITION": {
+        "title": "验证观测到的压力或分布状况",
+        "action": "调整容量或分片分布前，重复采集节点遥测数据，并比较工作负载、GC、分片大小、磁盘和节点角色分布。",
+        "risk": "过早重新均衡或调整堆内存可能增加恢复成本、GC 压力和工作负载中断。",
+        "verification": "继续采样，确认压力或不均衡趋势改善，同时没有增加拒绝任务或未分配分片。"
+      },
+      "RECOMMENDATION_CONFIGURATION_RISK": {
+        "title": "检查索引副本策略",
+        "action": "确认副本数为零是否符合预期；如果不是，应根据合格数据节点容量规划副本配置。",
+        "risk": "增加副本会消耗磁盘、网络和恢复带宽；合格节点不足时可能导致副本无法分配。",
+        "verification": "变更后验证副本数量、分片分配和集群健康状态。"
+      },
+      "RECOMMENDATION_CORRELATED_CONDITION": {
+        "title": "验证相关信号",
+        "action": "同步重复采集 CPU、堆内存、GC、工作负载和分片分布数据；在受控证据支持因果关系之前，应将这种关系视为假设。",
+        "risk": "仅依据相关性采取行动可能导致不必要的分片迁移或容量调整。",
+        "verification": "确认这些信号在多个窗口内持续存在，并验证疑似因素的变化是否先于相关指标变化。"
+      }
+    },
+    "rule": {
+      "CLUSTER_HEALTH_RED": {
+        "title": "集群健康状态为 RED",
+        "description": "集群健康检查报告 RED 状态。"
+      },
+      "CLUSTER_HEALTH_YELLOW": {
+        "title": "集群健康状态为 YELLOW",
+        "description": "集群健康检查报告 YELLOW 状态。"
+      },
+      "SHARDS_UNASSIGNED": {
+        "title": "检测到未分配分片",
+        "description": "有 {{count}} 个分片未分配（主分片 {{primaries}} 个，副本分片 {{replicas}} 个）。"
+      },
+      "JVM_HEAP_PRESSURE": {
+        "title": "JVM 堆内存压力",
+        "description": "观测到的节点最高 JVM 堆内存使用率为 {{heap_percent}}%。"
+      },
+      "THREAD_POOL_REJECTIONS": {
+        "title": "检测到线程池拒绝",
+        "description": "观测窗口内线程池拒绝任务计数增加。"
+      },
+      "INDEX_WITHOUT_REPLICAS": {
+        "title": "索引没有副本",
+        "description": "索引 {{index}} 未配置副本。"
+      },
+      "SHARD_PLACEMENT_SKEW": {
+        "title": "分片分布不均衡",
+        "description": "分片集中分布在节点 {{node}}。"
+      },
+      "INSPECTION_HISTORY_CONTEXT": {
+        "title": "巡检历史上下文",
+        "description": "之前的巡检结果提供了额外上下文。"
+      },
+      "INDEX_DELETED_DOCS_HIGH": {
+        "title": "已删除文档比例过高",
+        "description": "索引 {{index}} 有 {{deleted_docs}} 个已删除文档（占文档总数的 {{ratio_percent}}%）。"
+      },
+      "INDEX_PRIMARY_SHARD_LARGE": {
+        "title": "主分片过大",
+        "description": "标记平均主分片大小超过此阈值的索引。"
+      },
+      "INDEX_PRIMARY_SHARD_SMALL": {
+        "title": "主分片过小",
+        "description": "检测大量文档分散在多个小分片中的索引。"
+      },
+      "PERFORMANCE_NODE_CPU_HIGH": {
+        "title": "节点 CPU 严重过高",
+        "description": "检测 CPU 使用率持续过高的节点。"
+      },
+      "PERFORMANCE_NODE_CPU_ELEVATED": {
+        "title": "节点 CPU 偏高",
+        "description": "检测 CPU 使用率偏高的节点。"
+      },
+      "PERFORMANCE_JVM_HEAP_HIGH": {
+        "title": "性能分析：JVM 堆内存压力",
+        "description": "根据采样遥测数据检测堆内存使用率过高。"
+      },
+      "PERFORMANCE_THREAD_POOL_CONGESTION": {
+        "title": "线程池拥塞",
+        "description": "根据采样差值检测排队任务和任务拒绝速率。"
+      },
+      "PERFORMANCE_GC_PRESSURE": {
+        "title": "GC 压力",
+        "description": "检测最近采样窗口内 GC 耗时是否过高。"
+      }
+    }
+  }
 }

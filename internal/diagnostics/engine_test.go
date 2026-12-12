@@ -470,6 +470,50 @@ func TestEvidenceGraphIdentifiersAndOrderingAreDeterministic(t *testing.T) {
 	}
 }
 
+func TestDiagnosticMessagesExposeStableCodesAndParameters(t *testing.T) {
+	report := Default().Evaluate(Snapshot{ClusterID: 7, CapturedAt: time.Now(), Overview: ClusterMetrics{Status: "red", UnassignedShards: 3}, Explorer: ExplorerMetrics{Nodes: []NodeMetrics{{Name: "data-a", HeapPercent: 95}}}})
+	findings := map[string]domain.DiagnosticFinding{}
+	for _, item := range report.Findings {
+		findings[item.Code] = item
+	}
+	for _, code := range []string{"CLUSTER_HEALTH_RED", "SHARDS_UNASSIGNED", "JVM_HEAP_PRESSURE"} {
+		item, ok := findings[code]
+		if !ok {
+			t.Fatalf("missing %s", code)
+		}
+		if item.MessageCode != code {
+			t.Errorf("%s message code = %q", code, item.MessageCode)
+		}
+		if item.MessageParams == nil {
+			t.Errorf("%s has no structured message params", code)
+		}
+	}
+	if got := findings["SHARDS_UNASSIGNED"].MessageParams["count"]; got != 3 {
+		t.Errorf("unassigned count param = %#v", got)
+	}
+	if got := findings["JVM_HEAP_PRESSURE"].MessageParams["node"]; got != "data-a" {
+		t.Errorf("heap node param = %#v", got)
+	}
+}
+
+func TestRootCauseAndRecommendationExposeStableMessageCodes(t *testing.T) {
+	report := Default().Evaluate(Snapshot{ClusterID: 31, CapturedAt: time.Now(), Overview: ClusterMetrics{Status: "red", UnassignedShards: 1}, Explorer: ExplorerMetrics{Shards: []ShardMetrics{{Index: "orders", Shard: "0", State: "UNASSIGNED", Primary: "p", AllocationExplain: map[string]any{"index": "orders", "can_allocate": "no", "node_allocation_decisions": []any{map[string]any{"deciders": []any{map[string]any{"decider": "disk_threshold", "decision": "NO"}}}}}}}}})
+	if len(report.RootCauses) == 0 || report.RootCauses[0].MessageCode != "ROOT_CAUSE_ALLOCATION_DISK_WATERMARK" {
+		t.Fatalf("root cause message code missing: %+v", report.RootCauses)
+	}
+	if len(report.Recommendations) == 0 || report.Recommendations[0].MessageCode != "RECOMMENDATION_INFERRED" {
+		t.Fatalf("recommendation message code missing: %+v", report.Recommendations)
+	}
+	if got := report.RootCauses[0].MessageParams["deciders"]; got != "disk_threshold" {
+		t.Fatalf("allocation decider parameter missing: %#v", got)
+	}
+	firstCode := rootCauseMessageCode("index:no-replicas:orders")
+	secondCode := rootCauseMessageCode("index:no-replicas:payments")
+	if firstCode != secondCode || firstCode != "ROOT_CAUSE_INDEX_NO_REPLICAS" {
+		t.Fatalf("entity-specific values leaked into localization code: %q %q", firstCode, secondCode)
+	}
+}
+
 func TestRootCauseAnalysisUsesAllocationEvidenceAndExpandsImpact(t *testing.T) {
 	now := time.Date(2026, 12, 11, 2, 0, 0, 0, time.UTC)
 	report := Default().Evaluate(Snapshot{ClusterID: 31, CapturedAt: now,

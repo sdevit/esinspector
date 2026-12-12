@@ -8,12 +8,14 @@ import (
 )
 
 type Finding struct {
-	Severity       string `json:"severity"`
-	Code           string `json:"code"`
-	Title          string `json:"title"`
-	Detail         string `json:"detail"`
-	Recommendation string `json:"recommendation"`
-	Evidence       any    `json:"evidence,omitempty"`
+	MessageCode    string         `json:"message_code,omitempty"`
+	MessageParams  map[string]any `json:"message_params,omitempty"`
+	Severity       string         `json:"severity"`
+	Code           string         `json:"code"`
+	Title          string         `json:"title"`
+	Detail         string         `json:"detail"`
+	Recommendation string         `json:"recommendation"`
+	Evidence       any            `json:"evidence,omitempty"`
 }
 type Snapshot struct {
 	Overview cluster.Overview
@@ -31,10 +33,41 @@ func (e *Engine) Run(s Snapshot) []Finding {
 	for _, r := range e.rules {
 		out = append(out, r.Evaluate(s)...)
 	}
+	for i := range out {
+		out[i].MessageCode = out[i].Code
+		if out[i].MessageParams == nil {
+			out[i].MessageParams = inspectionMessageParams(out[i].Evidence)
+		}
+	}
 	if len(out) == 0 {
 		out = append(out, Finding{Severity: "info", Code: "NO_FINDINGS", Title: "No threshold findings", Detail: "The current baseline checks did not detect issues above their configured thresholds.", Recommendation: "Continue monitoring and add scenario-specific inspection rules for your workload."})
 	}
+	for i := range out {
+		out[i].MessageCode = out[i].Code
+		if out[i].MessageParams == nil {
+			out[i].MessageParams = map[string]any{}
+		}
+	}
 	return out
+}
+
+func inspectionMessageParams(evidence any) map[string]any {
+	params := map[string]any{}
+	switch value := evidence.(type) {
+	case map[string]any:
+		for key, item := range value {
+			params[key] = item
+		}
+	case string:
+		params["status"] = value
+	case int:
+		params["value"] = value
+	case int64:
+		params["value"] = value
+	case float64:
+		params["value"] = value
+	}
+	return params
 }
 
 type ClusterHealthRule struct{}

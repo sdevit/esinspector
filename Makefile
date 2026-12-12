@@ -25,6 +25,7 @@ test-web:
 	cd web && $(PNPM) run typecheck
 	cd web && $(PNPM) run check:i18n
 	cd web && $(PNPM) run test:i18n
+	cd web && $(PNPM) run check:diagnostics-i18n
 
 run: build
 	./$(BINARY)
