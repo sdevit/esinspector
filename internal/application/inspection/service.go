@@ -189,7 +189,7 @@ func (s *Service) RunDiagnostics(ctx context.Context, id int64) (domain.Diagnost
 			}
 			for _, trend := range performanceReport.Trends {
 				for _, sample := range trend.Samples {
-					diagnosticSnapshot.Performance = append(diagnosticSnapshot.Performance, diagnostics.PerformanceMetrics{NodeID: sample.NodeID, NodeName: sample.NodeName, ObservedAt: sample.ObservedAt, CPUPercent: sample.CPUPercent, HeapPercent: sample.HeapUsedPercent, Queue: sumMetricMap(sample.ThreadPoolQueue)})
+					diagnosticSnapshot.Performance = append(diagnosticSnapshot.Performance, diagnostics.PerformanceMetrics{NodeID: sample.NodeID, NodeName: sample.NodeName, ObservedAt: sample.ObservedAt, CPUPercent: sample.CPUPercent, HeapPercent: sample.HeapUsedPercent, HeapUsedBytes: sample.HeapUsedBytes, HeapMaxBytes: sample.HeapMaxBytes, GCCount: sample.GCCount, GCTimeMillis: sample.GCTimeMillis, SearchQueryTotal: sample.SearchQueryTotal, SearchQueryTimeMillis: sample.SearchQueryTimeMillis, IndexingTotal: sample.IndexingTotal, IndexingTimeMillis: sample.IndexingTimeMillis, Queue: sumMetricMap(sample.ThreadPoolQueue)})
 				}
 			}
 			for _, item := range performanceReport.Findings {

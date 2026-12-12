@@ -96,6 +96,22 @@ func AnalyzeRootCauses(report *domain.DiagnosticReport) {
 			spec = rootCauseSpec{key: "correlation:coincident-node-pressure:" + strings.Join(c.EntityIDs, ","), kind: "correlated_condition", title: "Concurrent CPU and JVM heap pressure", description: "CPU and heap pressure were observed on the same node within the configured time window. Temporal co-occurrence does not establish direction or causality.", relationship: "temporal_correlation", causal: false}
 		case "node_pressure_with_shard_concentration":
 			spec = rootCauseSpec{key: "correlation:shard-concentration:" + strings.Join(c.EntityIDs, ","), kind: "correlated_condition", title: "CPU pressure coincides with shard concentration", description: "Elevated CPU and above-average shard placement were observed on the same node. This association does not prove shard count caused CPU pressure.", relationship: "indirect_correlation", causal: false}
+		case "gc_with_request_service_time_degradation":
+			spec = rootCauseSpec{key: "correlation:gc-service-time:" + strings.Join(c.EntityIDs, ","), kind: "correlated_condition", title: "GC pressure coincides with elevated operation service time", description: "Node-level GC time and Search or Indexing average service time worsened in the same sampling interval. This is temporal evidence, not client latency or proof of causality.", relationship: "temporal_correlation", causal: false}
+		case "old_gc_pressure_at_high_heap":
+			spec = rootCauseSpec{key: "correlation:old-gc-heap:" + strings.Join(c.EntityIDs, ","), kind: "correlated_condition", title: "Old-generation GC activity under high heap occupancy", description: "A recognized old-generation collector counter increased while sampled heap occupancy remained high. Collector naming varies by JVM; this does not prove a memory leak.", relationship: "temporal_correlation", causal: false}
+		case "allocation_pressure_with_heap_growth":
+			spec = rootCauseSpec{key: "correlation:allocation-heap:" + strings.Join(c.EntityIDs, ","), kind: "correlated_condition", title: "Heap growth coincides with GC activity", description: "Heap occupancy increased across an interval containing GC activity. Net heap growth is not a direct allocation-rate measurement.", relationship: "temporal_correlation", causal: false}
+		case "heap_occupancy_forecast_high":
+			spec = rootCauseSpec{key: "trend:heap-occupancy-forecast:" + strings.Join(c.EntityIDs, ","), kind: "observed_condition", title: "Heap occupancy may reach a critical level", description: "A short-window linear extrapolation crosses the configured high-occupancy level. This is a heuristic projection, not a probabilistic forecast.", relationship: "trend_projection", causal: false}
+		case "heap_occupancy_trending_up":
+			spec = rootCauseSpec{key: "trend:heap-occupancy:" + strings.Join(c.EntityIDs, ","), kind: "observed_condition", title: "Heap occupancy is trending upward", description: "Sampled heap occupancy rose across the observation window. A post-GC floor trend requires synchronized GC events or post-collection measurements.", relationship: "temporal_trend", causal: false}
+		case "index_shard_concentration_with_node_pressure":
+			index := "unknown"
+			if len(c.EntityIDs) > 0 {
+				index = strings.TrimPrefix(c.EntityIDs[0], "index:")
+			}
+			spec = rootCauseSpec{key: "correlation:index-hotspot:" + index + ":" + strings.Join(c.EntityIDs, ","), kind: "correlated_condition", title: "Index shard placement overlaps a pressured node", description: "An index has multiple shards on a node with elevated CPU or queue pressure. This nominates a hotspot for investigation; it does not attribute all node load to that index.", relationship: "indirect_correlation", causal: false}
 		default:
 			continue
 		}

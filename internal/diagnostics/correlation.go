@@ -22,13 +22,16 @@ const (
 
 // PerformanceMetrics is an adapter-neutral point-in-time node observation.
 type PerformanceMetrics struct {
-	NodeID, NodeName string
-	ObservedAt       time.Time
-	CPUPercent       float64
-	HeapPercent      float64
-	Queue            int64
-	RejectedPerSec   float64
-	GCTimeDeltaMS    int64
+	NodeID, NodeName                        string
+	ObservedAt                              time.Time
+	CPUPercent, HeapPercent                 float64
+	HeapUsedBytes, HeapMaxBytes             int64
+	GCCount, GCTimeMillis                   map[string]int64
+	SearchQueryTotal, SearchQueryTimeMillis map[string]int64
+	IndexingTotal, IndexingTimeMillis       map[string]int64
+	Queue                                   int64
+	RejectedPerSec                          float64
+	GCTimeDeltaMS                           int64
 }
 
 type CollectionState struct {
@@ -136,6 +139,24 @@ func BuildEvidenceGraph(s Snapshot, options CorrelationOptions) domain.Diagnosti
 			addEvidence(domain.DiagnosticEvidence{Source: "_cluster/allocation/explain", EntityID: shardID, ObservedAt: observedAt(s.ExplorerObservedAt, s.CapturedAt), Values: shard.AllocationExplain})
 		}
 	}
+	indexNodeShards := make(map[string]int)
+	for _, shard := range s.Explorer.Shards {
+		if shard.Node != "" && !strings.EqualFold(shard.State, "UNASSIGNED") {
+			indexNodeShards[shard.Index+"\x00"+shard.Node]++
+		}
+	}
+	placementKeys := make([]string, 0, len(indexNodeShards))
+	for key := range indexNodeShards {
+		placementKeys = append(placementKeys, key)
+	}
+	sort.Strings(placementKeys)
+	for _, key := range placementKeys {
+		parts := strings.SplitN(key, "\x00", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		addEvidence(domain.DiagnosticEvidence{Source: "_cat/shards/index_node_summary", EntityID: "index:" + parts[0], ObservedAt: observedAt(s.ExplorerObservedAt, s.CapturedAt), Strength: EvidenceIndirect, Values: map[string]any{"index": parts[0], "node": parts[1], "assigned_shards": indexNodeShards[key]}})
+	}
 	shardCounts := make(map[string]int)
 	for _, shard := range s.Explorer.Shards {
 		if shard.Node != "" && !strings.EqualFold(shard.State, "UNASSIGNED") {
@@ -163,7 +184,7 @@ func BuildEvidenceGraph(s Snapshot, options CorrelationOptions) domain.Diagnosti
 		}
 		addEntity(domain.DiagnosticEntity{ID: id, Type: "node", Name: point.NodeName, ParentID: clusterID})
 		addEdge(clusterID, id, "contains")
-		addEvidence(domain.DiagnosticEvidence{Source: "performance_samples", EntityID: id, ObservedAt: point.ObservedAt, Values: map[string]any{"cpu_percent": point.CPUPercent, "heap_percent": point.HeapPercent, "thread_pool_queue": point.Queue, "rejected_per_second": point.RejectedPerSec, "gc_time_delta_ms": point.GCTimeDeltaMS}})
+		addEvidence(domain.DiagnosticEvidence{Source: "performance_samples", EntityID: id, ObservedAt: point.ObservedAt, Values: map[string]any{"node_id": point.NodeID, "cpu_percent": point.CPUPercent, "heap_percent": point.HeapPercent, "heap_used_bytes": point.HeapUsedBytes, "heap_max_bytes": point.HeapMaxBytes, "thread_pool_queue": point.Queue, "rejected_per_second": point.RejectedPerSec, "gc_time_delta_ms": point.GCTimeDeltaMS, "gc_count": point.GCCount, "gc_time_millis": point.GCTimeMillis, "search_query_total": point.SearchQueryTotal, "search_query_time_millis": point.SearchQueryTimeMillis, "indexing_total": point.IndexingTotal, "indexing_time_millis": point.IndexingTimeMillis}})
 	}
 	for _, state := range s.Collection {
 		status := state.Status
@@ -198,6 +219,8 @@ func BuildEvidenceGraph(s Snapshot, options CorrelationOptions) domain.Diagnosti
 		}
 	}
 	graph.Correlations = correlateEvidence(graph, options.TemporalWindow)
+	graph.Correlations = append(graph.Correlations, correlateTelemetry(graph, options.TemporalWindow)...)
+	sort.Slice(graph.Correlations, func(i, j int) bool { return graph.Correlations[i].ID < graph.Correlations[j].ID })
 	sort.Slice(graph.Entities, func(i, j int) bool { return graph.Entities[i].ID < graph.Entities[j].ID })
 	sort.Slice(graph.Edges, func(i, j int) bool {
 		if graph.Edges[i].From != graph.Edges[j].From {

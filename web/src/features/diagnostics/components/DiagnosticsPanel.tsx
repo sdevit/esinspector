@@ -83,6 +83,18 @@ function RootCauseAnalysis({ report, clusterId, onInterventionSaved }: { report:
         </Card>;
       })}
     </Space>}
+    {!!report.evidence_graph?.correlations?.length && <>
+      <Divider style={{ margin: '16px 0' }} />
+      <Title level={5}>Cross-signal correlations</Title>
+      <Alert type="info" showIcon message="Temporal and structural associations are not causal proof. Search/Indexing values are node-level interval averages, not client p95/p99 latency." style={{ marginBottom: 8 }} />
+      <Table size="small" pagination={{ pageSize: 6 }} rowKey="id" dataSource={report.evidence_graph.correlations} columns={[
+        { title: 'Signal', dataIndex: 'kind', render: (value: string) => <Tag>{value.replaceAll('_', ' ')}</Tag> },
+        { title: 'Entities', dataIndex: 'entity_ids', render: (value: string[]) => value?.join(' · ') },
+        { title: 'Observation window', render: (_: unknown, item: any) => item.window_start && item.window_end ? `${new Date(item.window_start).toLocaleString()} – ${new Date(item.window_end).toLocaleString()}` : '—' },
+        { title: 'Relationship', dataIndex: 'strength', render: (value: string, item: any) => <Tag color={item.causal ? 'green' : 'blue'}>{item.causal ? 'Causal evidence' : value}</Tag> },
+        { title: 'Interpretation', dataIndex: 'explanation', render: (value: string) => <Text>{value}</Text> },
+      ]} />
+    </>}
     <Divider style={{ margin: '16px 0' }} />
     <Title level={5}>Historical validation</Title>
     <Alert type="info" showIcon message="Historical confidence is an evidence-coverage adjustment, not a statistical probability. Intervention comparisons are observational and do not independently prove causality." style={{ marginBottom: 8 }} />
