@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { VirtualIndexTable } from './VirtualIndexTable';
 import type { IndexInfo } from '@/services/api';
+import i18n from '@/shared/i18n';
 
 function makeIndices(count: number): IndexInfo[] {
   return Array.from({ length: count }, (_, i) => ({
@@ -13,6 +14,16 @@ function makeIndices(count: number): IndexInfo[] {
 }
 
 describe('VirtualIndexTable', () => {
+  afterEach(async () => { await i18n.changeLanguage('en-US'); });
+
+  it('translates table controls and column headers', async () => {
+    await i18n.changeLanguage('zh-CN');
+    const { container } = render(<VirtualIndexTable data={makeIndices(10)} />);
+    expect(container.querySelector('section')?.getAttribute('aria-label')).toBe('索引表格');
+    expect(screen.getByRole('textbox', { name: '筛选索引' })).toBeTruthy();
+    expect(container.querySelector('thead')?.textContent).toContain('健康状态');
+    expect(container.querySelector('summary')?.textContent).toBe('列显示');
+  });
   it.each([10_000, 50_000])('keeps the rendered row count bounded for %i records', async count => {
     const { container } = render(<VirtualIndexTable data={makeIndices(count)} />);
     expect(screen.getByText(`${count.toLocaleString('en-US')} indices`)).toBeTruthy();

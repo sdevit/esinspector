@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import { VirtualShardTable } from './VirtualShardTable';
 import type { ExplorerShard } from '@/services/api';
+import i18n from '@/shared/i18n';
 
 function makeShards(count: number): ExplorerShard[] {
   return Array.from({ length: count }, (_, index) => ({
@@ -12,6 +13,14 @@ function makeShards(count: number): ExplorerShard[] {
 }
 
 describe('VirtualShardTable', () => {
+  it('translates table headers when the application language changes', async () => {
+    await i18n.changeLanguage('zh-CN');
+    const { container } = render(<VirtualShardTable data={makeShards(10)} total={10} height={480}/>);
+    await waitFor(() => expect([...container.querySelectorAll('thead th')].map(cell => cell.textContent)).toContain('索引'));
+    expect(container.querySelector('thead')?.textContent).toContain('分片');
+    expect(container.querySelector('tbody')?.textContent).toContain('主分片');
+  });
+
   it.each([200, 10_000])('bounds rendered DOM rows for %i shard records', async count => {
     const { container } = render(<VirtualShardTable data={makeShards(count)} total={50_000} height={480}/>);
     await waitFor(() => {

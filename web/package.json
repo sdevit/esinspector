@@ -14,7 +14,9 @@
     "check:no-legacy-ui": "node scripts/check-no-legacy-ui.cjs",
     "test:migration": "vitest run --config vitest.config.ts src/features/devtools/components/DevToolsPanel.test.ts src/features/indices/lib/treemap.test.ts",
     "test:explorer": "vitest run --config vitest.config.ts src/features/explorer/components/ExplorerPanel.test.tsx",
-    "test:shards": "vitest run --config vitest.config.ts src/features/explorer/components/VirtualShardTable.test.tsx"
+    "test:shards": "vitest run --config vitest.config.ts src/features/explorer/components/VirtualShardTable.test.tsx",
+    "check:i18n": "node scripts/check-i18n.cjs",
+    "test:i18n": "vitest run --config vitest.config.ts src/shared/i18n/i18n.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -24,9 +26,11 @@
     "@tanstack/react-virtual": "^3.14.34",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "i18next": "^25.10.10",
     "lucide-react": "^1.90.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-i18next": "^16.6.6",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.3"
   },
@@ -44,5 +48,11 @@
     "typescript": "^5.9.3",
     "vite": "^7.3.8",
     "vitest": "^5.1.2"
+  },
+  "packageManager": "pnpm@10.32.1",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
   }
 }

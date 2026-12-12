@@ -109,6 +109,8 @@ The stream must support reconnect/resume or a final snapshot fetch so transient 
 | UI primitives | Project-owned shadcn-style components + Base UI (Radix removed) |
 | Styling and design tokens | Tailwind CSS 4 + CSS variables |
 | Icons | Lucide React |
+| Package manager | pnpm 10.32.1 with `web/pnpm-lock.yaml` and frozen-lockfile CI/release installs |
+| Internationalization | i18next + react-i18next (`zh-CN`, `en-US`), browser-local language preference, lazy feature catalogs |
 | Local UI state | React state/context; URL for shareable state |
 
 Umi and Ant Design are not part of the target architecture. Zustand should be removed after its three current responsibilities have been migrated:
@@ -287,7 +289,7 @@ Status updated 2026-12-12. This is an implementation snapshot; completed fronten
 - Base UI 1.9 is installed. Dialog interactions in the application shell, Index Storage Map, and DevTools confirmations use Base UI. Simple layout, table, input, and status presentation use native semantic HTML and project-owned Tailwind components. This is a deliberate incremental Base UI adoption, not a blanket wrapper layer.
 - DevTools retains its operation-mode gate, separate confirmation for every mutating request, and SQLite audit logging. A regression test covers the read-only POST allowlist and mutating methods.
 - Offline Analysis retains the 50 MiB compressed-file and 64 MiB decompressed-file limits, local-only GC log parsing, gzip support, and AI evidence export. GC parser regression tests remain enabled.
-- The HTML entry and its module-preloaded JavaScript total **123.56 KiB gzip**, below the 150 KiB initial-JavaScript budget. No Ant Design chunk is emitted. Feature chunks are loaded on demand; their sizes are reported in the Vite build output.
+- The HTML entry and its module-preloaded JavaScript total **144.06 KiB gzip**, below the 150 KiB initial-JavaScript budget. No Ant Design chunk is emitted. Feature chunks are loaded on demand; their sizes are reported in the Vite build output.
 - Zustand has been removed from dependencies and source. Settings use a small `useSyncExternalStore`-based localStorage store; imported GC analyses use a lightweight in-memory external store.
 - Index rendering uses TanStack Table v8 + TanStack Virtual with bounded overscan. Structural tests verify 10k/50k index fixtures render no more than 40 rows. Index Storage Map uses byte-proportional treemap areas and has dedicated area-share tests.
 - Explorer now has a server-side summary endpoint and a server-side shard query endpoint with state/text filtering, stable sorting, and bounded pagination (maximum 200 rows). A 15-second per-cluster snapshot cache plus per-cluster request serialization lets summary and page requests share one `_cat/shards` collection. The shard page itself is rendered with TanStack Table + TanStack Virtual; tests cover 200-row and 10k-row fixtures with bounded DOM rows.

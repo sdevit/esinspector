@@ -19,11 +19,11 @@ ESInspector is a local-first inspection and operations console for Elasticsearch
 - DevTools request history persisted in SQLite; guided mode allows GET and an explicit allowlist of read-only POST APIs.
 - Explicit 15-minute operation mode for mutating DevTools requests, with a warning before enabling and a separate per-request confirmation.
 - SQLite operation audit log records mutation attempts, request payloads, HTTP status, duration, outcome and confirmation state.
-- Single-binary distribution: Umi builds into `.public`, then Go embeds the frontend at compile time.
+- Single-binary distribution: Vite builds into `web/.public`, then Go embeds the frontend at compile time.
 
 ## Releases and dependency updates
 
-- Dependabot checks GitHub Actions, Go modules and npm dependencies weekly, grouping related updates into pull requests.
+- Dependabot checks GitHub Actions, Go modules and pnpm-locked frontend dependencies weekly, grouping related updates into pull requests.
 - Pushing a `v*` tag runs the release pipeline: frontend/backend validation, cross-compilation and GitHub Release publication.
 - Release archives are provided for Linux (amd64/arm64), macOS (amd64/arm64) and Windows (amd64), with a `SHA256SUMS` file.
 - To rebuild an existing tagged release, run the **Release** workflow manually and provide its tag.
@@ -37,7 +37,7 @@ git push origin v1.0.0
 
 ## Development
 
-Requirements: Go 1.27.5, Node.js 22, npm.
+Requirements: Go 1.27.5, Node.js 22, Corepack and pnpm 10.32.1 (pinned in `web/package.json`).
 
 ```bash
 make web
@@ -51,8 +51,10 @@ The default listener is `127.0.0.1:8080` and the default database is `~/.esinspe
 ## Stack
 
 - Backend: Go 1.27.5, Fiber v2, SQLite (`modernc.org/sqlite`).
-- Frontend: Umi Max, React, TypeScript, Ant Design.
-- Distribution: Umi output `.public/`, embedded by `static.go`.
+- Frontend: React, TypeScript, Vite 7, TanStack Router/Query/Table/Virtual, Base UI, Tailwind CSS 4, Lucide React.
+- Package management: pnpm 10.32.1 with the committed `web/pnpm-lock.yaml`; use frozen-lockfile installs.
+- Internationalization: i18next + react-i18next with Simplified Chinese (`zh-CN`) and English (`en-US`); browser locale is used on first launch and the language preference is saved locally.
+- Distribution: Vite output `web/.public/`, embedded by `static.go`.
 
 ## Architecture
 
@@ -86,6 +88,6 @@ The repository is organized as a Go backend and an independently buildable front
 └── static.go                    # Embeds web/.public into the Go binary
 ```
 
-The frontend is built from `web/` (`make web`, `make dev`, `make test-web`). Its generated `web/.public` directory is embedded by Go, preserving the single-binary deployment model. Frontend server state is managed by TanStack Query (query caching, refetching and invalidation); cross-feature workspace state is managed by Zustand; transient form, editor and panel state stays local to each feature. The HTTP runtime is Fiber v2 with recovery, request ID, access logging and compression middleware. Existing API handlers are adapted at the transport boundary during the migration, keeping API semantics stable while allowing route handlers and domain services to be migrated incrementally.
+The frontend is built from `web/` (`make web`, `make dev`, `make test-web`). Its generated `web/.public` directory is embedded by Go, preserving the single-binary deployment model. Frontend server state is managed by TanStack Query (query caching, refetching and invalidation); persisted browser preferences and the in-memory GC analysis session use small `useSyncExternalStore` stores; transient form, editor and panel state stays local to each feature. UI copy is translated through paired `zh-CN`/`en-US` catalogs; feature catalogs are loaded with their lazy feature chunks to protect the initial JavaScript budget. The HTTP runtime is Fiber v2 with recovery, request ID, access logging and compression middleware. Existing API handlers are adapted at the transport boundary during the migration, keeping API semantics stable while allowing route handlers and domain services to be migrated incrementally.
 
 Backend dependencies point inward: domain models and repository ports do not depend on SQLite or HTTP. Application use cases are split by business capability; `infrastructure/persistence/sqlite` is the concrete repository adapter, `cluster` owns Elasticsearch-compatible API access, and `diagnostics` evaluates immutable snapshots without knowing how telemetry was collected. `GET /api/clusters/{id}/diagnostics` assembles timestamped observations and prior inspection evidence into a diagnostic report. Feature UI code belongs under `web/src/features/<feature>` rather than growing the application page into a monolith.
