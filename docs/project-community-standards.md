@@ -49,8 +49,10 @@ Apache-2.0 is the project license. `LICENSE` contains the canonical license text
 
 ## Open items
 
-- Decide whether to enable GitHub Discussions and whether to maintain a public roadmap.
+- Discussions remain disabled until the project has enough maintainers to moderate them; Issues and PRs are the canonical channels.
+- The repository `docs/` directory is the documentation source of truth; disabling the GitHub Wiki is pending repository-admin access.
 - Confirm the project copyright notice wording in `NOTICE` if the project adopts a formal legal entity or registered copyright holder.
 - Configure repository rulesets / branch protection (required CI, required review, stale approval dismissal and blocked force-push/deletion) after confirming the maintainer/reviewer roster and GitHub plan capabilities.
-- Repository metadata updates (description/topics/wiki) still require repository administration permission; the current automation identity received HTTP 403.
+- Repository description and topics are documented in `GOVERNANCE.md` but remain unapplied; repository administration access is required.
+- Main branch protection policy is documented in `GOVERNANCE.md` but remains unenforced until a repository administrator applies and verifies the ruleset.
 - Add commit-message enforcement only if maintainers want to require the current Conventional Commit-style convention.

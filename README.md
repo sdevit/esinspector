@@ -3,6 +3,7 @@
 [![CI](https://github.com/sdevit/esinspector/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sdevit/esinspector/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/sdevit/esinspector)](https://github.com/sdevit/esinspector/releases/latest)
 [![GitHub Issues](https://img.shields.io/github/issues/sdevit/esinspector)](https://github.com/sdevit/esinspector/issues)
+[![License](https://img.shields.io/github/license/sdevit/esinspector)](LICENSE)
 
 **Current release:** [v1.2.0](https://github.com/sdevit/esinspector/releases/tag/v1.2.0)
 
