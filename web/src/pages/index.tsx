@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWorkspaceStore } from '@/shared/store/workspace';
-import { Alert, Button, Card, Col, Form, Input, Layout, Menu, Modal, Progress, Row, Select, Space, Spin, Statistic, Switch, Table, Tag, Typography, message } from 'antd';
-import { AppstoreOutlined, ClusterOutlined, DatabaseOutlined, DashboardOutlined, FileSearchOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { Alert, Breadcrumb, Button, Card, Col, Form, Input, Layout, Menu, Modal, Progress, Row, Select, Space, Spin, Statistic, Switch, Table, Tag, Tooltip, Typography, message } from 'antd';
+import { AppstoreOutlined, ClusterOutlined, DatabaseOutlined, DashboardOutlined, FileSearchOutlined, MenuFoldOutlined, MenuUnfoldOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { api, type IndexInfo } from '@/services/api';
 import './style.less';
 import { IndexDetailPanel, IndexStorageMap } from '@/features/indices';
@@ -29,6 +29,7 @@ export default function Home() {
   const darkMode = themePreference === 'dark' || (themePreference === 'system' && systemDark);
   const layoutDensity = useSettingsStore(state => state.layout);
   const sidebarCollapsed = useSettingsStore(state => state.sidebarCollapsed);
+  const setSidebarCollapsed = useSettingsStore(state => state.setSidebarCollapsed);
   const setActive = useWorkspaceStore(state => state.setActivePage);
   const clustersQuery = useQuery({ queryKey: ['clusters'], queryFn: api.clusters });
   const clusters = clustersQuery.data ?? [];
@@ -88,12 +89,17 @@ export default function Home() {
   ];
   const columns = allColumns.filter(c => visibleColumns.includes(c.key));
   const currentCluster = clusters.find(c => c.id === clusterId);
+  const pageLabels: Record<string, string> = { overview: 'Overview', indices: 'Indices', explorer: 'Cluster Explorer', shards: 'Shard Analyzer', inspection: 'Inspections', diagnostics: 'Diagnostics', performance: 'Performance Analyzer', 'offline-analysis': 'Offline Analysis', devtools: 'DevTools', settings: 'Global Settings' };
+  const currentPageLabel = pageLabels[active] || 'Overview';
 
   return <Layout className={`app-shell ${layoutDensity === 'compact' ? 'layout-compact' : ''} ${darkMode ? 'theme-dark' : ''}`}>
-    <Sider width={sidebarCollapsed ? 76 : 244} collapsed={sidebarCollapsed} theme="light" className="app-sider">
-      <div className="brand"><div className="brand-mark"><SafetyCertificateOutlined /></div><div><b>ESInspector</b><small>Cluster observability</small></div></div>
-      <div className="side-label">WORKSPACE</div>
-      <Menu mode="inline" selectedKeys={[active]} onClick={({key}) => setActive(key)} items={[
+    <Sider width={sidebarCollapsed ? 72 : 248} collapsed={sidebarCollapsed} collapsedWidth={72} theme="light" className={`app-sider ${sidebarCollapsed ? 'is-collapsed' : ''}`} trigger={null}>
+      <div className={`brand ${sidebarCollapsed ? 'brand-collapsed' : ''}`}>
+        <div className="brand-mark"><SafetyCertificateOutlined /></div>
+        {!sidebarCollapsed && <div><b>ESInspector</b><small>Cluster observability</small></div>}
+      </div>
+      <div className="side-label">{sidebarCollapsed ? 'MENU' : 'WORKSPACE'}</div>
+      <Menu className="app-menu" mode="inline" inlineCollapsed={sidebarCollapsed} selectedKeys={[active]} onClick={({key}) => setActive(key)} items={[
         {key:'overview', icon:<DashboardOutlined/>, label:'Overview'},
         {key:'indices', icon:<DatabaseOutlined/>, label:'Indices'},
         {key:'explorer', icon:<ClusterOutlined/>, label:'Cluster Explorer'},
@@ -105,14 +111,40 @@ export default function Home() {
         {key:'devtools', icon:<SettingOutlined/>, label:'DevTools'},
         {key:'settings', icon:<SettingOutlined/>, label:'Settings'},
       ]}/>
-      <div className="side-label cluster-label">CONNECTIONS <Button type="text" size="small" icon={<PlusOutlined/>} onClick={() => {form.resetFields();setWizardOpen(true);}} /></div>
-      <div className="cluster-list">{clusters.map(c => <div key={c.id} className={`cluster-item ${clusterId===c.id?'selected':''}`} onClick={() => {setClusterId(c.id);setActive('overview')}}><span className="cluster-dot"/><span className="cluster-name">{c.name}</span><span className="cluster-version">{c.version || ''}</span></div>)}{!clusters.length && <Text type="secondary" className="empty-hint">No clusters connected</Text>}</div>
-      <div className="sider-bottom"><SettingOutlined/> <span className="settings-shortcut" onClick={()=>setActive('settings')}>Settings</span><span className="version">v1.0.0 · main</span></div>
+      {!sidebarCollapsed && <>
+        <div className="side-label cluster-label">CONNECTIONS <Button type="text" size="small" icon={<PlusOutlined/>} onClick={() => {form.resetFields();setWizardOpen(true);}} /></div>
+        <div className="cluster-list">{clusters.map(c => <div key={c.id} className={`cluster-item ${clusterId===c.id?'selected':''}`} onClick={() => {setClusterId(c.id);setActive('overview')}}><span className="cluster-dot"/><span className="cluster-name">{c.name}</span><span className="cluster-version">{c.version || ''}</span></div>)}{!clusters.length && <Text type="secondary" className="empty-hint">No clusters connected</Text>}</div>
+      </>}
+      <div className={`sider-bottom ${sidebarCollapsed ? 'sider-bottom-collapsed' : ''}`}>
+        <Tooltip title={sidebarCollapsed ? 'Settings' : undefined}><SettingOutlined onClick={()=>setActive('settings')} /></Tooltip>
+        {!sidebarCollapsed && <span className="settings-shortcut" onClick={()=>setActive('settings')}>Settings</span>}
+        <Tooltip title={`© ${new Date().getFullYear()} ESInspector. All rights reserved.`}><span className="copyright">{sidebarCollapsed ? '©' : `© ${new Date().getFullYear()} ESInspector`}</span></Tooltip>
+      </div>
     </Sider>
-    <Layout><div className="topbar"><div><Text type="secondary">Workspace</Text><span className="crumb"> / </span><Text strong>{active==='overview'?'Overview':active==='indices'?'Indices':active==='explorer'?'Cluster Explorer':active==='shards'?'Shard Analyzer':active==='inspection'?'Inspections':active==='diagnostics'?'Diagnostics':active==='performance'?'Performance Analyzer':active==='offline-analysis'?'Offline Analysis':active==='settings'?'Global Settings':'DevTools'}</Text></div><Space><Tag color="green">LOCAL MODE</Tag><Button icon={<ReloadOutlined/>} onClick={() => {refreshClusters(); if(clusterId) {queryClient.invalidateQueries({queryKey:['cluster',clusterId]});}}}>Refresh</Button><Button type="primary" icon={<PlusOutlined/>} onClick={() => setWizardOpen(true)}>Add cluster</Button></Space></div>
+    <Layout>
+      <div className="topbar">
+        <div className="topbar-navigation">
+          <Tooltip title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+            <Button type="text" className="sidebar-toggle" icon={sidebarCollapsed ? <MenuUnfoldOutlined/> : <MenuFoldOutlined/>} onClick={() => setSidebarCollapsed(!sidebarCollapsed)} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} />
+          </Tooltip>
+          <Breadcrumb items={[
+            { title: <span className="breadcrumb-root" onClick={() => setActive('overview')}>Workspace</span> },
+            ...(active === 'settings' ? [] : [{ title: currentCluster?.name || 'Cluster' }]),
+            { title: currentPageLabel },
+          ]} />
+        </div>
+        <div className="topbar-actions">
+          {currentCluster ? <div className="cluster-context">
+            <span className="cluster-context-dot" />
+            <div className="cluster-context-copy"><b>{currentCluster.name}</b><span>{currentCluster.distribution || 'Elasticsearch'}{currentCluster.version ? ` · ${currentCluster.version}` : ''}</span></div>
+          </div> : <Tag className="connection-state">NO CLUSTER</Tag>}
+          <Button className="topbar-refresh" icon={<ReloadOutlined/>} onClick={() => {refreshClusters(); if(clusterId) {queryClient.invalidateQueries({queryKey:['cluster',clusterId]});}}}>Refresh</Button>
+          <Button type="primary" icon={<PlusOutlined/>} onClick={() => setWizardOpen(true)}>Add cluster</Button>
+        </div>
+      </div>
     <Content className="main-content">
       {!clusters.length && active !== 'settings' ? <div className="welcome"><div className="welcome-icon"><AppstoreOutlined/></div><Title level={2}>Your clusters, understood.</Title><Text type="secondary">Connect an Elasticsearch, OpenSearch, or Easysearch cluster to begin inspecting its health and performance.</Text><Button type="primary" size="large" icon={<PlusOutlined/>} onClick={() => setWizardOpen(true)}>Connect your first cluster</Button></div> : <Spin spinning={loading}>
-        <div className="page-heading"><div><Title level={2}>{active==='overview'?'Cluster overview':active==='indices'?'Index explorer':active==='explorer'?'Cluster Explorer':active==='shards'?'Shard Analyzer':active==='inspection'?'Cluster inspections':active==='diagnostics'?'Cluster diagnostics':active==='performance'?'Cluster performance':active==='offline-analysis'?'Export evidence and analyze GC logs':'Guided DevTools'}</Title><Text type="secondary">{currentCluster?.name} <span className="crumb">·</span> {overview?.distribution || currentCluster?.distribution || 'Elasticsearch'} {overview?.version || currentCluster?.version ? ` ${overview?.version || currentCluster?.version}` : ''}</Text></div>{active==='inspection' && <Button type="primary" icon={<ThunderboltOutlined/>} onClick={runInspection}>Run inspection</Button>}</div>
+        <div className="page-heading"><div><Title level={2}>{active==='overview'?'Cluster overview':active==='indices'?'Index explorer':active==='explorer'?'Cluster Explorer':active==='shards'?'Shard Analyzer':active==='inspection'?'Cluster inspections':active==='diagnostics'?'Cluster diagnostics':active==='performance'?'Cluster performance':active==='offline-analysis'?'Export evidence and analyze GC logs':'Guided DevTools'}</Title><Text type="secondary">{active === 'settings' ? 'Application preferences and connection defaults' : (overview?.distribution || currentCluster?.distribution || 'Elasticsearch')} workspace</Text></div>{active==='inspection' && <Button type="primary" icon={<ThunderboltOutlined/>} onClick={runInspection}>Run inspection</Button>}</div>
         {active==='overview' && <>
           <Row gutter={[16,16]} className="stat-row">{[
             ['Nodes',overview?.nodes,'Cluster members'],['Indices',overview?.indices,'Open indices'],['Shards',overview?.shards,`${overview?.unassigned_shards || 0} unassigned`],['Documents',formatNumber(overview?.docs || 0),'Across all indices'],
