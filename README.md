@@ -1,6 +1,6 @@
 # ESInspector
 
-**Target release:** 1.1.0 (not yet published)
+**Release line:** 1.1.x · **Current target:** 1.1.0
 
 Inspector is a local-first inspection and operations console for Elasticsearch, OpenSearch and Easysearch.
 
