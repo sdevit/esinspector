@@ -53,7 +53,7 @@ This document is the release gate and evidence record for 1.1.0. A checked item 
 
 | Gate | Result | Evidence |
 |---|---|---|
-| CI | Pending | Awaiting pushed readiness commit |
+| CI | Pass | https://github.com/sdevit/esinspector/actions/runs/48961445242 — commit `263720bebbf0ad170e83de2b907f367cce20eaf6` |
 | Native binary smoke | Pass (local Linux/amd64) | `scripts/release-smoke.sh /tmp/esinspector-1.1.0 1.1.0` |
 | v1.0.0 database upgrade | Pass (schema-derived fixture) | `TestUpgradeFromV100PreservesOperationalDataAndRestrictsDatabaseMode` |
 | Linux amd64 archive | Pass (local cross-build) | `/tmp/esinspector-release-check/esinspector_1.1.0_linux_amd64`; archive integrity and executable architecture verified |
