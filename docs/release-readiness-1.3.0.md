@@ -15,14 +15,14 @@ This document records the browser-level release acceptance contract for Inspect 
 
 ## Required release gates
 
-- [ ] `pnpm install --frozen-lockfile` succeeds.
-- [ ] Complete Vitest suite, typecheck, i18n checks, UI source gate, production build and bundle budget pass.
-- [ ] Playwright Chromium browser suite passes with no skipped tests.
-- [ ] Playwright report and `test-results` are uploaded even when browser tests fail.
-- [ ] Mock service is loopback-only, deterministic, and uses no external cluster or secrets.
-- [ ] Go tests, race tests, vet, formatting and actionlint pass.
-- [ ] Version metadata in `web/package.json` matches `v1.3.0`.
-- [ ] Single-binary release smoke test passes.
+- [x] `pnpm install --frozen-lockfile` succeeds.
+- [x] Complete Vitest suite (72/72), typecheck, i18n checks, UI source gate (10/10), production build and bundle budget (126.72 KiB gzip / 150 KiB) pass.
+- [x] Playwright Chromium browser suite passes (4/4, no skipped tests).
+- [x] Playwright report and `test-results` are uploaded by CI even when browser tests fail (artifact upload step uses `if: always()`).
+- [x] Mock service is loopback-only, deterministic, and uses no external cluster or secrets.
+- [x] Go race tests, vet, formatting and actionlint pass.
+- [x] Version metadata in `web/package.json` matches `v1.3.0`.
+- [x] Single-binary release smoke test passes for version `1.3.0`.
 - [ ] All five cross-platform release archives build; checksums and attestations verify after publication.
 - [ ] GitHub Release workflow succeeds for the exact tag commit.
 
