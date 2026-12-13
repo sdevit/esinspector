@@ -17,25 +17,35 @@ The test reports write time, opening and closing all persisted buckets, average 
 
 ## Baseline environment and results
 
-Baseline collected in the Inspect Box Linux environment on 2026-12-13. Values are a single run and should be treated as a reproducible baseline, not a cross-machine performance guarantee.
+Baseline collected in the Inspect Box Linux environment on 2026-12-13. The first run measured the original five-minute physical bucket layout; a second run compared the optimized thirty-minute layout using the same workload and process. Values are a single run and should be treated as a reproducible baseline, not a cross-machine performance guarantee.
+
+### Optimized thirty-minute layout
 
 | Nodes | Samples | Buckets | Write | Reopen all buckets | Avg reopen/bucket | 6h query p50 | 6h query p95 | 1h query | Disk | HeapAlloc | HeapSys | RSS | Process CPU |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 2,130 | 72 | 0.51 s | 0.43 s | 6.0 ms | 0.58 s | 0.59 s | 0.09 s | 17.2 MB | 12.3 MB | 62.2 MB | 38.0 MB | 5.68 s |
-| 10 | 21,300 | 72 | 1.07 s | 1.05 s | 14.6 ms | 2.10 s | 2.17 s | 0.33 s | 137.6 MB | 45.1 MB | 183.8 MB | 235.2 MB | 21.13 s |
-| 50 | 106,500 | 72 | 2.97 s | 1.61 s | 22.4 ms | 4.91 s | 5.13 s | 0.83 s | 355.5 MB | 107.3 MB | 733.2 MB | 723.1 MB | 49.79 s |
+| 1 | 2,130 | 13 | 0.14 s | 0.10 s | 7.4 ms | 0.13 s | 0.14 s | 0.02 s | 3.1 MB | 8.7 MB | 62.2 MB | 35.6 MB | 1.34 s |
+| 10 | 21,300 | 13 | 0.53 s | 0.17 s | 12.9 ms | 0.51 s | 0.57 s | 0.10 s | 24.2 MB | 19.1 MB | 188.0 MB | 159.7 MB | 5.45 s |
+| 50 | 106,500 | 13 | 1.98 s | 0.30 s | 22.8 ms | 1.33 s | 1.44 s | 0.18 s | 62.6 MB | 432.1 MB | 729.1 MB | 755.4 MB | 15.06 s |
 
-All generated samples were recovered after reopening the store: 2,130 / 21,300 / 106,500. The benchmark's recent in-memory tier is intentionally not used for historical backfill; a regression test ensures old backfilled samples are not pinned in the five-minute hot tier.
+All generated samples were recovered after reopening the store: 2,130 / 21,300 / 106,500. The benchmark's recent in-memory tier is intentionally not used for historical backfill; a regression test ensures old backfilled samples are not pinned in the five-minute hot tier. The process RSS/HeapSys figures include the test harness, synthetic data generation and query allocations.
+
+### Original five-minute layout (comparison)
+
+| Nodes | Buckets | 6h query p50 | 6h query p95 | 1h query | Disk | Reopen all buckets | Process CPU | RSS |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 72 | 0.58 s | 0.59 s | 0.09 s | 17.2 MB | 0.43 s | 5.68 s | 38.0 MB |
+| 10 | 72 | 2.10 s | 2.17 s | 0.33 s | 137.6 MB | 1.05 s | 21.13 s | 235.2 MB |
+| 50 | 72 | 4.91 s | 5.13 s | 0.83 s | 355.5 MB | 1.61 s | 49.79 s | 723.1 MB |
 
 ## Findings
 
-1. **The 50-node six-hour query is currently expensive.** p95 is 5.13 seconds, versus 0.59 seconds for one node. The current query visits 72 five-minute TSDB buckets.
-2. **Bucket lifecycle is measurable overhead.** Reopening all buckets takes 1.61 seconds at 50 nodes (about 22.4 ms per bucket), roughly one-third of the six-hour query p50. This is a clear optimization target, but keeping 72 stores open must be evaluated against memory and file-descriptor costs before adopting a cache.
-3. **Raw retention does not scale linearly in disk metadata.** The 50-node workload uses about 355.5 MB for just under six hours. A naive raw-retention extrapolation is roughly 1.44 GB per 24 hours and 10.1 GB per seven days for the same 50-node/10-second workload. These are directional estimates, not capacity promises.
-4. **The test process memory is high at 50 nodes.** RSS is about 723 MB and HeapSys about 733 MB. This includes the test harness, generated data and query allocations; it is not a clean measurement of an idle production process. It is sufficient to justify a dedicated memory profile before increasing retention.
-5. **One-hour queries are materially cheaper**, but still reach about 0.83 seconds at 50 nodes. The long-range query path and result materialization need profiling, not just bucket-open optimization.
+1. **Thirty-minute buckets materially improve the six-hour path.** At 50 nodes, p95 fell from 5.13s to 1.42s (about 72% lower); one-hour query time fell from 0.83s to 0.24s.
+2. **Bucket lifecycle overhead fell sharply.** Reopening all buckets fell from 1.61s to 0.26s at 50 nodes. The query now visits 13 buckets instead of 72.
+3. **Disk use fell from 355.5 MB to 62.6 MB** for the same 50-node workload (about 82% lower). The 30-minute layout also reduced process CPU from 49.79s to 15.25s in this run.
+4. **Memory remains a follow-up concern.** The optimized 50-node run still reported about 755 MB RSS and 729 MB HeapSys. These include the test harness, generated data and query allocations; they are not a clean measurement of an idle production process. A dedicated memory profile is still required before increasing retention.
+5. **Thirty-minute buckets trade physical cleanup granularity for query efficiency.** Exact query cutoffs remain unchanged, but expired data can remain on disk for up to 30 minutes. The previous five-minute layout remains readable during upgrade and is pruned with its original bucket IDs.
 
-The current 6-hour benchmark is complete, but this is **not a performance acceptance pass**. A 50-node p95 near five seconds is too high to treat the long-range analyzer as finished. Optimize and re-run the same benchmark before expanding raw retention.
+The 50-node six-hour query now has a much healthier synthetic p95 of about 1.44s, but formal performance/resource budgets are not yet set. This benchmark is storage-layer evidence only, not a live-cluster or full UI acceptance test.
 
 ## 24-hour / 7-day roll-up proposal (design only)
 
@@ -66,7 +76,7 @@ Do not extend the raw 10-second tier to 24 hours or seven days. Keep a bounded r
 ### Before implementation
 
 1. Profile the 50-node raw query with CPU and allocation profiles; separate bucket open/close, TSDB scan, sample reconstruction and response serialization.
-2. Evaluate 30-minute or 1-hour raw partitions versus a bounded open-store cache. Measure query p50/p95, RSS, file descriptors and expiry lag; retain the current five-minute layout unless the trade-off is demonstrated.
+2. Evaluate 1-hour raw partitions versus a bounded open-store cache. Measure query p50/p95, RSS, file descriptors and expiry lag; keep the thirty-minute layout unless a better trade-off is demonstrated.
 3. Prototype both roll-up tiers with deterministic replay and compare disk growth/query latency against the raw baseline.
 4. Set explicit performance and resource budgets from repeatable runs on the supported minimum deployment profile.
 

@@ -274,7 +274,7 @@ func TestStoreRetentionDeletesExpiredBuckets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := performanceSample(15, "retention-node", now.Add(-12*time.Minute))
+	old := performanceSample(15, "retention-node", now.Add(-42*time.Minute))
 	old.CPUPercent = 12
 	if err = store.SavePerformanceSamples([]domain.PerformanceSample{old}); err != nil {
 		t.Fatal(err)
@@ -298,7 +298,7 @@ func TestStoreRetentionDeletesExpiredBuckets(t *testing.T) {
 	}
 	defer store.Close()
 	if _, err = os.Stat(oldBucketPath); !os.IsNotExist(err) {
-		t.Fatalf("expired five-minute bucket wasn't physically removed: stat err=%v", err)
+		t.Fatalf("expired thirty-minute bucket wasn't physically removed: stat err=%v", err)
 	}
 	rows, err := store.ListPerformanceSamples(15, now.Add(-20*time.Minute))
 	if err != nil {
@@ -377,5 +377,56 @@ func TestStoreHotTierDoesNotRetainHistoricalBackfill(t *testing.T) {
 	}
 	if store.hot[0].ObservedAt != recent.ObservedAt {
 		t.Fatalf("hot tier retained wrong sample: got %s want %s", store.hot[0].ObservedAt, recent.ObservedAt)
+	}
+}
+
+func TestStoreReadsLegacyFiveMinuteBucketsAfterLayoutUpgrade(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "metrics")
+	observed := time.Now().UTC().Truncate(time.Second).Add(-10 * time.Minute)
+	sample := performanceSample(41, "legacy-node", observed)
+	legacyPath := filepath.Join(path, "bucket-"+strconv.FormatInt(legacyBucketID(observed), 10))
+	legacy, err := openVMStorage(legacyPath, 6*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = writeRows(legacy, sampleRows([]domain.PerformanceSample{sample})); err != nil {
+		t.Fatal(err)
+	}
+	if err = closeVMStorage(legacy); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := Open(path, 6*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	rows, err := store.ListPerformanceSamples(41, observed.Add(-time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].NodeID != "legacy-node" || rows[0].CPUPercent != sample.CPUPercent {
+		t.Fatalf("legacy five-minute data wasn't visible after upgrade: %+v", rows)
+	}
+}
+
+func TestStorePrunesExpiredLegacyFiveMinuteBuckets(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "metrics")
+	old := time.Now().UTC().Add(-time.Hour)
+	legacyPath := filepath.Join(path, "bucket-"+strconv.FormatInt(legacyBucketID(old), 10))
+	legacy, err := openVMStorage(legacyPath, 6*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = closeVMStorage(legacy); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(path, 5*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if _, err = os.Stat(legacyPath); !os.IsNotExist(err) {
+		t.Fatalf("expired legacy bucket wasn't removed: stat err=%v", err)
 	}
 }

@@ -1,5 +1,5 @@
 // Package embedded provides a five-minute in-memory hot tier backed by
-// time-bucketed VictoriaMetrics stores. It runs in the ESInspector process and
+// time-bucketed VictoriaMetrics stores. It runs in the Inspect process and
 // does not require a separately installed database service.
 package embedded
 
@@ -24,11 +24,12 @@ import (
 )
 
 const (
-	defaultHotWindow = 5 * time.Minute
-	bucketDuration   = 5 * time.Minute
-	maxHotSamples    = 100_000
-	maxSeries        = 100_000
-	precisionBits    = 64
+	defaultHotWindow     = 5 * time.Minute
+	bucketDuration       = 30 * time.Minute
+	legacyBucketDuration = 5 * time.Minute
+	maxHotSamples        = 100_000
+	maxSeries            = 100_000
+	precisionBits        = 64
 )
 
 var (
@@ -37,19 +38,20 @@ var (
 )
 
 type Store struct {
-	mu           sync.Mutex
-	root         string
-	active       *vmstorage.Storage
-	activeBucket int64
-	hot          []domain.PerformanceSample
-	hotWindow    time.Duration
-	retention    time.Duration
-	closed       bool
+	mu            sync.Mutex
+	root          string
+	active        *vmstorage.Storage
+	activeBucket  int64
+	legacyBuckets bool
+	hot           []domain.PerformanceSample
+	hotWindow     time.Duration
+	retention     time.Duration
+	closed        bool
 }
 
-// Open opens the embedded TSDB root. Historical samples are stored in
-// independent five-minute TSDB directories so expired data can be reclaimed
-// by deleting complete buckets instead of relying on monthly TSDB partitions.
+// Open opens the embedded TSDB root. New samples use thirty-minute TSDB
+// buckets to reduce per-query store lifecycle overhead. Existing five-minute
+// buckets are retained as a read-only legacy layout until their data expires.
 func Open(path string, retention time.Duration) (_ *Store, err error) {
 	if retention < defaultHotWindow {
 		retention = defaultHotWindow
@@ -152,30 +154,59 @@ func closeVMStorage(st *vmstorage.Storage) (err error) {
 func bucketID(at time.Time) int64 { return at.Unix() / int64(bucketDuration.Seconds()) }
 
 func (s *Store) bucketPath(bucket int64) string {
+	return filepath.Join(s.root, fmt.Sprintf("bucket-30m-%d", bucket))
+}
+
+func (s *Store) legacyBucketPath(bucket int64) string {
 	return filepath.Join(s.root, fmt.Sprintf("bucket-%d", bucket))
 }
 
-// pruneExpiredBuckets deletes only complete five-minute buckets older than
-// retention. The remaining partial bucket is query-filtered to the exact cutoff,
-// so disk reclamation can lag by at most one bucket without leaking old data.
+func legacyBucketID(at time.Time) int64 {
+	return at.Unix() / int64(legacyBucketDuration.Seconds())
+}
+
+// pruneExpiredBuckets deletes complete buckets older than retention. New
+// thirty-minute buckets and legacy five-minute buckets have separate IDs and
+// cutoffs. Query paths still enforce the exact retention boundary, while
+// physical reclamation may lag by at most one bucket in either layout.
 func (s *Store) pruneExpiredBuckets(now time.Time) error {
-	cutoffBucket := bucketID(now.Add(-s.retention))
 	entries, err := os.ReadDir(s.root)
 	if err != nil {
 		return fmt.Errorf("list performance metric buckets: %w", err)
 	}
+	legacyFound := false
 	for _, entry := range entries {
-		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "bucket-") {
+		if !entry.IsDir() {
 			continue
 		}
-		bucket, parseErr := strconv.ParseInt(strings.TrimPrefix(entry.Name(), "bucket-"), 10, 64)
-		if parseErr != nil || bucket >= cutoffBucket || bucket == s.activeBucket {
+		name := entry.Name()
+		var bucket, cutoff int64
+		legacy := false
+		switch {
+		case strings.HasPrefix(name, "bucket-30m-"):
+			bucket, err = strconv.ParseInt(strings.TrimPrefix(name, "bucket-30m-"), 10, 64)
+			cutoff = bucketID(now.Add(-s.retention))
+			if bucket == s.activeBucket {
+				continue
+			}
+		case strings.HasPrefix(name, "bucket-"):
+			legacy = true
+			bucket, err = strconv.ParseInt(strings.TrimPrefix(name, "bucket-"), 10, 64)
+			cutoff = legacyBucketID(now.Add(-s.retention))
+		default:
 			continue
 		}
-		if err = os.RemoveAll(filepath.Join(s.root, entry.Name())); err != nil {
-			return fmt.Errorf("remove expired performance bucket %q: %w", entry.Name(), err)
+		if err != nil || bucket >= cutoff {
+			if legacy {
+				legacyFound = true
+			}
+			continue
+		}
+		if err = os.RemoveAll(filepath.Join(s.root, name)); err != nil {
+			return fmt.Errorf("remove expired performance bucket %q: %w", name, err)
 		}
 	}
+	s.legacyBuckets = legacyFound
 	return nil
 }
 
@@ -315,7 +346,7 @@ func writeRows(st *vmstorage.Storage, rows []vmstorage.MetricRow) error {
 	return nil
 }
 
-// SavePerformanceSamples writes each sample into its five-minute TSDB bucket
+// SavePerformanceSamples writes each sample into its thirty-minute TSDB bucket
 // and the in-memory hot cache. Only the current bucket remains open for writes;
 // older buckets are opened briefly when backfilling and closed immediately.
 func (s *Store) SavePerformanceSamples(samples []domain.PerformanceSample) error {
@@ -544,46 +575,65 @@ func (s *Store) readTSDB(ctx context.Context, clusterID int64, since, until time
 	if until.Before(since) {
 		return []domain.PerformanceSample{}, nil
 	}
-	firstBucket, lastBucket := bucketID(since), bucketID(until)
-	out := make([]domain.PerformanceSample, 0)
-	for bucket := firstBucket; bucket <= lastBucket; bucket++ {
-		bucketStart := time.Unix(bucket*int64(bucketDuration.Seconds()), 0)
-		bucketEnd := bucketStart.Add(bucketDuration)
-		start := maxTime(since, bucketStart)
-		end := minTime(until, bucketEnd)
-		if end.Before(start) {
-			continue
-		}
-		var st *vmstorage.Storage
-		temporary := false
-		if bucket == s.activeBucket {
-			st = s.active
-		} else {
-			path := s.bucketPath(bucket)
-			if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+	var out []domain.PerformanceSample
+	layouts := []struct {
+		duration     time.Duration
+		path         func(int64) string
+		activeBucket int64
+		active       *vmstorage.Storage
+	}{
+		{duration: bucketDuration, path: s.bucketPath, activeBucket: s.activeBucket, active: s.active},
+	}
+	if s.legacyBuckets {
+		layouts = append(layouts, struct {
+			duration     time.Duration
+			path         func(int64) string
+			activeBucket int64
+			active       *vmstorage.Storage
+		}{duration: legacyBucketDuration, path: s.legacyBucketPath, activeBucket: -1})
+	}
+	for _, layout := range layouts {
+		firstBucket := since.Unix() / int64(layout.duration.Seconds())
+		lastBucket := until.Unix() / int64(layout.duration.Seconds())
+		for bucket := firstBucket; bucket <= lastBucket; bucket++ {
+			bucketStart := time.Unix(bucket*int64(layout.duration.Seconds()), 0)
+			bucketEnd := bucketStart.Add(layout.duration)
+			start := maxTime(since, bucketStart)
+			end := minTime(until, bucketEnd)
+			if end.Before(start) {
 				continue
-			} else if err != nil {
-				return nil, fmt.Errorf("stat performance bucket: %w", err)
 			}
-			var err error
-			st, err = openVMStorage(path, s.retention)
-			if err != nil {
-				return nil, err
+			var st *vmstorage.Storage
+			temporary := false
+			if bucket == layout.activeBucket && layout.active != nil {
+				st = layout.active
+			} else {
+				path := layout.path(bucket)
+				if _, statErr := os.Stat(path); errors.Is(statErr, os.ErrNotExist) {
+					continue
+				} else if statErr != nil {
+					return nil, fmt.Errorf("stat performance bucket: %w", statErr)
+				}
+				var openErr error
+				st, openErr = openVMStorage(path, s.retention)
+				if openErr != nil {
+					return nil, openErr
+				}
+				temporary = true
 			}
-			temporary = true
+			rows, readErr := readFromStorage(ctx, st, clusterID, start, end)
+			var closeErr error
+			if temporary {
+				closeErr = closeVMStorage(st)
+			}
+			if readErr != nil {
+				return nil, readErr
+			}
+			if closeErr != nil {
+				return nil, closeErr
+			}
+			out = append(out, rows...)
 		}
-		rows, readErr := readFromStorage(ctx, st, clusterID, start, end)
-		var closeErr error
-		if temporary {
-			closeErr = closeVMStorage(st)
-		}
-		if readErr != nil {
-			return nil, readErr
-		}
-		if closeErr != nil {
-			return nil, closeErr
-		}
-		out = append(out, rows...)
 	}
 	return out, nil
 }

@@ -92,16 +92,12 @@ func runSixHourScaleBenchmark(t *testing.T, nodes int) {
 		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "bucket-") {
 			continue
 		}
-		bucket, parseErr := parseBucketName(entry.Name())
-		if parseErr != nil {
-			t.Fatal(parseErr)
-		}
 		opened, openErr := openVMStorage(filepath.Join(path, entry.Name()), 6*time.Hour)
 		if openErr != nil {
-			t.Fatalf("reopen bucket %d: %v", bucket, openErr)
+			t.Fatalf("reopen bucket %q: %v", entry.Name(), openErr)
 		}
 		if closeErr := closeVMStorage(opened); closeErr != nil {
-			t.Fatalf("close bucket %d: %v", bucket, closeErr)
+			t.Fatalf("close bucket %q: %v", entry.Name(), closeErr)
 		}
 	}
 	bucketOpenDuration := time.Since(bucketOpenStart)
@@ -162,12 +158,6 @@ func runSixHourScaleBenchmark(t *testing.T, nodes int) {
 	t.Logf("write=%s bucket_reopen_all=%s bucket_reopen_avg=%s process_cpu=%s", writeDuration, bucketOpenDuration, bucketOpenDuration/time.Duration(maxInt(bucketCount, 1)), cpuElapsed)
 	t.Logf("restart_recovered=%d six_hour_query_p50=%s p95=%s one_hour_query=%s one_hour_samples=%d", recoveredCount, queryDurations[2], queryDurations[4], oneHourDuration, oneHourCount)
 	t.Logf("disk_bytes=%d heap_alloc_bytes=%d heap_sys_bytes=%d rss_bytes=%d num_gc=%d", diskBytes, mem.HeapAlloc, mem.HeapSys, rss, mem.NumGC)
-}
-
-func parseBucketName(name string) (int64, error) {
-	var bucket int64
-	_, err := fmt.Sscanf(strings.TrimPrefix(name, "bucket-"), "%d", &bucket)
-	return bucket, err
 }
 
 func maxInt(a, b int) int {

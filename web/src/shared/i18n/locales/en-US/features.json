@@ -712,6 +712,12 @@
         "summary": "Node {{node}} spent {{gc_seconds}} seconds in garbage collection during the selected window.",
         "root_cause": "Elevated garbage-collection time may reduce available application time.",
         "recommendation": "Inspect allocation rate and heap occupancy; correlate with GC logs."
+      },
+      "PERFORMANCE_THREAD_POOL_HOTSPOT": {
+        "title": "Thread-pool hotspot",
+        "summary": "Node {{node}} thread pool {{pool}} has queue depth {{queue}} and {{rejected_per_second}} rejections/s.",
+        "root_cause": "A single pool can be saturated even when the node-wide queue is moderate.",
+        "recommendation": "Inspect workload targeting this pool, worker saturation and rejection trends before changing thread-pool settings."
       }
     },
     "inspection": {
@@ -965,5 +971,18 @@
   "All": "All",
   "Loading…": "Loading…",
   "data sources failed to load": "data sources failed to load",
-  "Showing cached results": "Showing cached results"
+  "Showing cached results": "Showing cached results",
+  "CPU average / peak": "CPU average / peak",
+  "Heap average / peak": "Heap average / peak",
+  "percentage points across window": "percentage points across window",
+  "Thread-pool hotspots · ranked by rejection rate and queue depth": "Thread-pool hotspots · ranked by rejection rate and queue depth",
+  "rejections/s": "rejections/s",
+  "Queue": "Queue",
+  "Active": "Active",
+  "Peak queue": "Peak queue",
+  "Average queue": "Average queue",
+  "Rejected delta": "Rejected delta",
+  "Sample coverage": "Sample coverage",
+  "expected samples": "expected samples",
+  "gaps": "gaps"
 }

@@ -24,9 +24,11 @@ Move Inspect from cluster visibility toward continuous, explainable operational 
 - [x] Verify exact six-hour retention behavior across separate five-minute TSDB buckets.
 - [x] Add a reproducible synthetic 6-hour storage benchmark for 1, 10 and 50 nodes, including bucket reopen cost, query p50/p95, process CPU, RSS/heap, disk growth and restart recovery. Baseline: 50-node 6h query p95 5.13s, 355.5 MB disk, 723 MB test-process RSS; this is measured, not an acceptance pass.
 - [x] Document a 1m/24h and 5m/7d roll-up design with gauge/counter aggregation, coverage, reset, replay and recovery contracts; implementation remains pending.
-- [ ] Optimize the 50-node 6-hour query path and establish resource budgets before increasing raw retention.
+- [x] Reduce 6-hour bucket lifecycle overhead by moving new writes to 30-minute buckets while preserving read/expiry compatibility for existing five-minute buckets; 50-node query p95 improved from 5.13s to 1.44s and disk use from 355.5 MB to 62.6 MB in the synthetic benchmark.
+- [ ] Profile remaining 50-node memory use and establish formal query/resource budgets before increasing raw retention.
 - [ ] Implement and test the 24-hour/7-day roll-up tiers; do not create hundreds/thousands of tiny TSDB directories or raise raw retention blindly.
-- [ ] Add trend comparisons and per-node/per-pool anomaly context with explicit sample coverage and counter-reset handling.
+- [x] Add per-node CPU/heap average, peak and window delta comparisons, sample coverage/gap estimates, CPU-peak hotspot ordering, and per-thread-pool queue/rejection ranking with pool-local counter-reset handling. Hotspot thresholds are investigation heuristics, not universal product limits.
+- [ ] Add cross-node baseline comparisons and richer anomaly context with explicit sample coverage and counter-reset handling.
 
 ### P1 — Continuous diagnostics and alert delivery
 

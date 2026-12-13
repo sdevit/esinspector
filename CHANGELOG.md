@@ -70,6 +70,8 @@
 - Keep historical backfill samples out of the five-minute in-memory hot tier; only recent observations are retained there.
 
 ### Changed
+- Write new performance history into thirty-minute TSDB buckets for lower query and disk overhead while retaining read/expiry compatibility with existing five-minute bucket data.
+- Performance trends now compare node CPU/heap averages, peaks and deltas, expose sample coverage and gaps, and rank thread-pool hotspots with pool-local reset handling.
 - README now reflects Inspect 1.2.0 and links to the current contribution, release, installation and troubleshooting documentation.
 - CI and Release workflows enforce actionlint, Go formatting, full Go validation and the complete frontend test suite.
 - Dependabot now monitors the frontend lockfile under `/web`.

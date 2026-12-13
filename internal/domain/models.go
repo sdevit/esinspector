@@ -80,28 +80,55 @@ type PerformanceSample struct {
 	FSAvailable           bool             `json:"fs_available"`
 }
 
+type PerformanceThreadPoolTrend struct {
+	Name              string  `json:"name"`
+	Queue             int64   `json:"queue"`
+	QueueAvailable    bool    `json:"queue_available"`
+	Active            int64   `json:"active"`
+	ActiveAvailable   bool    `json:"active_available"`
+	RejectedAvailable bool    `json:"rejected_available"`
+	RejectedDelta     int64   `json:"rejected_delta"`
+	RejectedPerSecond float64 `json:"rejected_per_second"`
+	AverageQueue      float64 `json:"average_queue"`
+	PeakQueue         int64   `json:"peak_queue"`
+	CounterReset      bool    `json:"counter_reset"`
+}
+
 type PerformanceNodeTrend struct {
-	NodeID                     string              `json:"node_id"`
-	NodeName                   string              `json:"node_name"`
-	Samples                    []PerformanceSample `json:"samples"`
-	RejectedDelta              int64               `json:"rejected_delta"`
-	RejectedPerSecond          float64             `json:"rejected_per_second"`
-	FSReadBytesDelta           int64               `json:"fs_read_bytes_delta"`
-	FSWriteBytesDelta          int64               `json:"fs_write_bytes_delta"`
-	FSReadOperationsDelta      int64               `json:"fs_read_operations_delta"`
-	FSWriteOperationsDelta     int64               `json:"fs_write_operations_delta"`
-	GCCountDelta               int64               `json:"gc_count_delta"`
-	GCTimeDeltaMillis          int64               `json:"gc_time_delta_millis"`
-	SearchQueryCountDelta      int64               `json:"search_query_count_delta"`
-	SearchQueryTimeDeltaMillis int64               `json:"search_query_time_delta_millis"`
-	SearchAvgLatencyMillis     float64             `json:"search_avg_latency_millis"`
-	IndexingCountDelta         int64               `json:"indexing_count_delta"`
-	IndexingTimeDeltaMillis    int64               `json:"indexing_time_delta_millis"`
-	IndexingAvgLatencyMillis   float64             `json:"indexing_avg_latency_millis"`
-	GCAvailable                bool                `json:"gc_available"`
-	ThreadPoolAvailable        bool                `json:"thread_pool_available"`
-	FSIOAvailable              bool                `json:"fs_io_available"`
-	CounterReset               bool                `json:"counter_reset"`
+	ObservedSamples            int                          `json:"observed_samples"`
+	ExpectedSamples            int                          `json:"expected_samples"`
+	SampleCoveragePercent      float64                      `json:"sample_coverage_percent"`
+	GapCount                   int                          `json:"gap_count"`
+	NodeID                     string                       `json:"node_id"`
+	NodeName                   string                       `json:"node_name"`
+	Samples                    []PerformanceSample          `json:"samples"`
+	CPUAvailable               bool                         `json:"cpu_available"`
+	HeapAvailable              bool                         `json:"heap_available"`
+	CPUAveragePercent          float64                      `json:"cpu_average_percent"`
+	CPUPeakPercent             float64                      `json:"cpu_peak_percent"`
+	CPUChangePP                float64                      `json:"cpu_change_pp"`
+	HeapAveragePercent         float64                      `json:"heap_average_percent"`
+	HeapPeakPercent            float64                      `json:"heap_peak_percent"`
+	HeapChangePP               float64                      `json:"heap_change_pp"`
+	ThreadPools                []PerformanceThreadPoolTrend `json:"thread_pools"`
+	RejectedDelta              int64                        `json:"rejected_delta"`
+	RejectedPerSecond          float64                      `json:"rejected_per_second"`
+	FSReadBytesDelta           int64                        `json:"fs_read_bytes_delta"`
+	FSWriteBytesDelta          int64                        `json:"fs_write_bytes_delta"`
+	FSReadOperationsDelta      int64                        `json:"fs_read_operations_delta"`
+	FSWriteOperationsDelta     int64                        `json:"fs_write_operations_delta"`
+	GCCountDelta               int64                        `json:"gc_count_delta"`
+	GCTimeDeltaMillis          int64                        `json:"gc_time_delta_millis"`
+	SearchQueryCountDelta      int64                        `json:"search_query_count_delta"`
+	SearchQueryTimeDeltaMillis int64                        `json:"search_query_time_delta_millis"`
+	SearchAvgLatencyMillis     float64                      `json:"search_avg_latency_millis"`
+	IndexingCountDelta         int64                        `json:"indexing_count_delta"`
+	IndexingTimeDeltaMillis    int64                        `json:"indexing_time_delta_millis"`
+	IndexingAvgLatencyMillis   float64                      `json:"indexing_avg_latency_millis"`
+	GCAvailable                bool                         `json:"gc_available"`
+	ThreadPoolAvailable        bool                         `json:"thread_pool_available"`
+	FSIOAvailable              bool                         `json:"fs_io_available"`
+	CounterReset               bool                         `json:"counter_reset"`
 }
 type PerformanceFinding struct {
 	MessageCode    string             `json:"message_code,omitempty"`

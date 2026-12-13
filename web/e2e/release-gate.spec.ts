@@ -139,9 +139,43 @@ test('dialog dismissal by Escape, outside click and scroll-safe input', async ({
 });
 
 
-test('extended performance retention windows and offline evidence export', async ({ page }) => {
+test('extended performance retention windows, trend comparisons and offline evidence export', async ({ page }) => {
   await connectMock(page);
+  const observedAt = new Date().toISOString();
+  const sample = (cpu: number, heap: number) => ({
+    cluster_id: 1, node_id: 'mock-node-1', node_name: 'mock-node-1', observed_at: observedAt,
+    cpu_percent: cpu, heap_used_percent: heap, heap_used_bytes: 5_000_000_000, heap_max_bytes: 8_000_000_000,
+    gc_count: { young: 120 }, gc_time_millis: { young: 2400 }, search_query_total: { all: 500 }, search_query_time_millis: { all: 900 },
+    indexing_total: { all: 200 }, indexing_time_millis: { all: 600 }, thread_pool_queue: { search: 60, write: 2 },
+    thread_pool_active: { search: 8, write: 2 }, thread_pool_rejected: { search: 80, write: 3 },
+    fs_read_operations: 100, fs_read_bytes: 1000000, fs_write_operations: 50, fs_write_bytes: 500000,
+    fs_available_bytes: 10000000000, fs_io_available: true, fs_available: true,
+  });
+  await page.route('**/api/clusters/*/performance?range=*', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({
+      cluster_id: 1, range: '5m', retention_minutes: 360, hot_window_minutes: 5, generated_at: observedAt,
+      trends: [{
+        observed_samples: 3, expected_samples: 3, sample_coverage_percent: 100, gap_count: 0,
+        node_id: 'mock-node-1', node_name: 'mock-node-1', samples: [sample(30, 50), sample(55, 60), sample(92, 85)],
+        cpu_available: true, heap_available: true, cpu_average_percent: 59, cpu_peak_percent: 92, cpu_change_pp: 62,
+        heap_average_percent: 65, heap_peak_percent: 85, heap_change_pp: 35,
+        thread_pools: [{ name: 'search', queue: 60, queue_available: true, active: 8, active_available: true, rejected_available: true, rejected_delta: 40, rejected_per_second: 2, average_queue: 23, peak_queue: 60, counter_reset: false }],
+        rejected_delta: 40, rejected_per_second: 2, fs_read_bytes_delta: 1000, fs_write_bytes_delta: 500,
+        fs_read_operations_delta: 10, fs_write_operations_delta: 5, gc_count_delta: 10, gc_time_delta_millis: 300,
+        search_query_count_delta: 100, search_query_time_delta_millis: 200, search_avg_latency_millis: 2,
+        indexing_count_delta: 50, indexing_time_delta_millis: 100, indexing_avg_latency_millis: 2,
+        gc_available: true, thread_pool_available: true, fs_io_available: true, counter_reset: false,
+      }],
+      findings: [{ code: 'PERFORMANCE_THREAD_POOL_HOTSPOT', message_code: 'PERFORMANCE_THREAD_POOL_HOTSPOT',
+        message_params: { node: 'mock-node-1', pool: 'search', queue: 60, rejected_per_second: 2 }, severity: 'warning',
+        node_id: 'mock-node-1', node_name: 'mock-node-1', summary: 'search pool is hot',
+        recommendation: 'Inspect search workload.', observed_at: observedAt }],
+    }),
+  }));
   await page.getByRole('button', { name: /Performance/i }).click();
+  await expect(page.getByText(/Sample coverage/i)).toBeVisible();
+  await expect(page.getByText(/Thread-pool hotspots/i)).toBeVisible();
+  await expect(page.getByText(/PERFORMANCE_THREAD_POOL_HOTSPOT/i)).toBeVisible();
   await expect(page.getByLabel(/Time range/i)).toBeVisible();
   await page.getByLabel(/Time range/i).click();
   await expect(page.getByRole('option', { name: /Last 2 hours/i })).toBeVisible();

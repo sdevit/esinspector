@@ -712,6 +712,12 @@
         "summary": "节点 {{node}} 在所选窗口内花费 {{gc_seconds}} 秒进行垃圾回收。",
         "root_cause": "较高的垃圾回收耗时可能减少应用程序可用时间。",
         "recommendation": "检查内存分配速率和堆内存占用，并结合 GC 日志分析。"
+      },
+      "PERFORMANCE_THREAD_POOL_HOTSPOT": {
+        "title": "线程池热点",
+        "summary": "节点 {{node}} 的 {{pool}} 线程池队列深度为 {{queue}}，拒绝速率为 {{rejected_per_second}} 次/秒。",
+        "root_cause": "即使节点整体队列不高，单个线程池也可能已经饱和。",
+        "recommendation": "在调整线程池配置前，先检查该线程池承载的工作负载、工作线程饱和情况和拒绝趋势。"
       }
     },
     "inspection": {
@@ -965,5 +971,18 @@
   "All": "全部",
   "Loading…": "加载中…",
   "data sources failed to load": "个数据源加载失败",
-  "Showing cached results": "正在显示缓存结果"
+  "Showing cached results": "正在显示缓存结果",
+  "CPU average / peak": "CPU 平均值 / 峰值",
+  "Heap average / peak": "堆内存平均值 / 峰值",
+  "percentage points across window": "窗口内百分点变化",
+  "Thread-pool hotspots · ranked by rejection rate and queue depth": "线程池热点 · 按拒绝速率和队列深度排序",
+  "rejections/s": "次拒绝/秒",
+  "Queue": "排队数",
+  "Active": "活动线程",
+  "Peak queue": "队列峰值",
+  "Average queue": "平均队列",
+  "Rejected delta": "拒绝增量",
+  "Sample coverage": "采样覆盖率",
+  "expected samples": "预期样本",
+  "gaps": "处缺口"
 }

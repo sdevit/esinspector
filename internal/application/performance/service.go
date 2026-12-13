@@ -100,7 +100,9 @@ func rangeDuration(value string) (time.Duration, error) {
 func sum(values map[string]int64) int64 {
 	var n int64
 	for _, v := range values {
-		n += v
+		if v >= 0 {
+			n += v
+		}
 	}
 	return n
 }
@@ -179,6 +181,101 @@ func scalarDeltaAcross(samples []domain.PerformanceSample, value func(domain.Per
 	return total
 }
 
+func buildThreadPoolTrends(samples []domain.PerformanceSample) []domain.PerformanceThreadPoolTrend {
+	if len(samples) == 0 {
+		return []domain.PerformanceThreadPoolTrend{}
+	}
+	pools := make(map[string]struct{})
+	for _, sample := range samples {
+		for name := range sample.ThreadPoolQueue {
+			pools[name] = struct{}{}
+		}
+		for name := range sample.ThreadPoolActive {
+			pools[name] = struct{}{}
+		}
+		for name := range sample.ThreadPoolRejected {
+			pools[name] = struct{}{}
+		}
+	}
+	out := make([]domain.PerformanceThreadPoolTrend, 0, len(pools))
+	elapsed := samples[len(samples)-1].ObservedAt.Sub(samples[0].ObservedAt).Seconds()
+	for name := range pools {
+		item := domain.PerformanceThreadPoolTrend{Name: name}
+		var queueTotal float64
+		var queueCount int
+		for _, sample := range samples {
+			if queue, ok := sample.ThreadPoolQueue[name]; ok && queue >= 0 {
+				queueTotal += float64(queue)
+				queueCount++
+				if queue > item.PeakQueue {
+					item.PeakQueue = queue
+				}
+			}
+		}
+		if queueCount > 0 {
+			item.AverageQueue = queueTotal / float64(queueCount)
+		}
+		last := samples[len(samples)-1]
+		item.Queue, item.QueueAvailable = last.ThreadPoolQueue[name]
+		item.Active, item.ActiveAvailable = last.ThreadPoolActive[name]
+		for i := 1; i < len(samples); i++ {
+			before, beforeOK := samples[i-1].ThreadPoolRejected[name]
+			after, afterOK := samples[i].ThreadPoolRejected[name]
+			if !beforeOK || !afterOK {
+				continue
+			}
+			item.RejectedAvailable = true
+			change, reset := scalarDelta(before, after)
+			if reset {
+				item.CounterReset = true
+				continue
+			}
+			item.RejectedDelta += change
+		}
+		if item.RejectedAvailable && !item.CounterReset && elapsed > 0 {
+			item.RejectedPerSecond = float64(item.RejectedDelta) / elapsed
+		}
+		out = append(out, item)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].RejectedPerSecond != out[j].RejectedPerSecond {
+			return out[i].RejectedPerSecond > out[j].RejectedPerSecond
+		}
+		if out[i].Queue != out[j].Queue {
+			return out[i].Queue > out[j].Queue
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out
+}
+
+func summarizeGauge(samples []domain.PerformanceSample, value func(domain.PerformanceSample) float64) (average, peak, change float64, available bool) {
+	var total float64
+	count := 0
+	first, last := 0.0, 0.0
+	for _, sample := range samples {
+		v := value(sample)
+		if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+			continue
+		}
+		if !available {
+			first = v
+			peak = v
+		}
+		last = v
+		if v > peak {
+			peak = v
+		}
+		total += v
+		count++
+		available = true
+	}
+	if count == 0 {
+		return 0, 0, 0, false
+	}
+	return total / float64(count), peak, last - first, true
+}
+
 func (s *Service) Query(clusterID int64, rangeName string) (domain.PerformanceResponse, error) {
 	if s.samples == nil {
 		return domain.PerformanceResponse{}, fmt.Errorf("performance sample storage is unavailable")
@@ -207,6 +304,21 @@ func (s *Service) Query(clusterID int64, rangeName string) (domain.PerformanceRe
 		}
 		sort.Slice(items, func(i, j int) bool { return items[i].ObservedAt.Before(items[j].ObservedAt) })
 		trend := domain.PerformanceNodeTrend{NodeID: nodeID, NodeName: items[len(items)-1].NodeName, Samples: items}
+		trend.ObservedSamples = len(items)
+		trend.ExpectedSamples = int(duration/s.interval) + 1
+		if len(items) > 1 {
+			for i := 1; i < len(items); i++ {
+				if items[i].ObservedAt.Sub(items[i-1].ObservedAt) > 15*time.Second {
+					trend.GapCount++
+				}
+			}
+		}
+		if trend.ExpectedSamples > 0 {
+			trend.SampleCoveragePercent = math.Min(100, float64(trend.ObservedSamples)/float64(trend.ExpectedSamples)*100)
+		}
+		trend.CPUAveragePercent, trend.CPUPeakPercent, trend.CPUChangePP, trend.CPUAvailable = summarizeGauge(items, func(sample domain.PerformanceSample) float64 { return sample.CPUPercent })
+		trend.HeapAveragePercent, trend.HeapPeakPercent, trend.HeapChangePP, trend.HeapAvailable = summarizeGauge(items, func(sample domain.PerformanceSample) float64 { return sample.HeapUsedPercent })
+		trend.ThreadPools = buildThreadPoolTrends(items)
 		for _, sample := range items {
 			trend.GCAvailable = trend.GCAvailable || len(sample.GCCount) > 0 || len(sample.GCTimeMillis) > 0
 			trend.ThreadPoolAvailable = trend.ThreadPoolAvailable || len(sample.ThreadPoolQueue) > 0 || len(sample.ThreadPoolActive) > 0 || len(sample.ThreadPoolRejected) > 0
@@ -249,6 +361,20 @@ func (s *Service) Query(clusterID int64, rangeName string) (domain.PerformanceRe
 		if latest.HeapUsedPercent >= 90 {
 			response.Findings = append(response.Findings, domain.PerformanceFinding{Code: "PERFORMANCE_JVM_HEAP_HIGH", MessageCode: "PERFORMANCE_JVM_HEAP_HIGH", MessageParams: map[string]any{"node": latest.NodeName, "heap_percent": math.Round(latest.HeapUsedPercent)}, Severity: domain.DiagnosticCritical, NodeID: nodeID, NodeName: latest.NodeName, Summary: fmt.Sprintf("JVM heap is %.0f%%", latest.HeapUsedPercent), Recommendation: "Inspect allocation pressure, fielddata/request caches and GC logs.", ObservedAt: latest.ObservedAt})
 		}
+		for _, pool := range trend.ThreadPools {
+			// These are investigation thresholds, not product-specific hard limits.
+			// Expose the measured pool and evidence so operators can validate context.
+			if (pool.QueueAvailable && pool.Queue >= 50) || (pool.RejectedAvailable && !pool.CounterReset && pool.RejectedPerSecond >= 0.5) {
+				var queueValue any = "unavailable"
+				queueSummary := "queue unavailable"
+				if pool.QueueAvailable {
+					queueValue = pool.Queue
+					queueSummary = fmt.Sprintf("queue %d", pool.Queue)
+				}
+				rejectedRate := math.Round(pool.RejectedPerSecond*100) / 100
+				response.Findings = append(response.Findings, domain.PerformanceFinding{Code: "PERFORMANCE_THREAD_POOL_HOTSPOT", MessageCode: "PERFORMANCE_THREAD_POOL_HOTSPOT", MessageParams: map[string]any{"node": latest.NodeName, "pool": pool.Name, "queue": queueValue, "rejected_per_second": rejectedRate}, Severity: domain.DiagnosticWarning, NodeID: nodeID, NodeName: latest.NodeName, Summary: fmt.Sprintf("Thread pool %s has %s and %.2f rejections/s", pool.Name, queueSummary, pool.RejectedPerSecond), Recommendation: "Inspect workload targeting this pool, worker saturation and rejection trends before changing thread-pool settings.", ObservedAt: latest.ObservedAt})
+			}
+		}
 		if sum(latest.ThreadPoolQueue) >= 100 || trend.RejectedPerSecond >= 1 {
 			response.Findings = append(response.Findings, domain.PerformanceFinding{Code: "PERFORMANCE_THREAD_POOL_CONGESTION", MessageCode: "PERFORMANCE_THREAD_POOL_CONGESTION", MessageParams: map[string]any{"node": latest.NodeName, "queue": sum(latest.ThreadPoolQueue), "rejected_per_second": trend.RejectedPerSecond}, Severity: domain.DiagnosticWarning, NodeID: nodeID, NodeName: latest.NodeName, Summary: fmt.Sprintf("Thread-pool queue is %d; rejection rate %.2f/s", sum(latest.ThreadPoolQueue), trend.RejectedPerSecond), Recommendation: "Identify saturated pools and rebalance query/indexing concurrency.", ObservedAt: latest.ObservedAt})
 		}
@@ -261,6 +387,14 @@ func (s *Service) Query(clusterID int64, rangeName string) (domain.PerformanceRe
 		trend.Samples = downsample(trend.Samples, 240)
 		response.Trends = append(response.Trends, trend)
 	}
-	sort.Slice(response.Trends, func(i, j int) bool { return response.Trends[i].NodeName < response.Trends[j].NodeName })
+	sort.Slice(response.Trends, func(i, j int) bool {
+		if response.Trends[i].CPUPeakPercent != response.Trends[j].CPUPeakPercent {
+			return response.Trends[i].CPUPeakPercent > response.Trends[j].CPUPeakPercent
+		}
+		if response.Trends[i].RejectedPerSecond != response.Trends[j].RejectedPerSecond {
+			return response.Trends[i].RejectedPerSecond > response.Trends[j].RejectedPerSecond
+		}
+		return response.Trends[i].NodeName < response.Trends[j].NodeName
+	})
 	return response, nil
 }

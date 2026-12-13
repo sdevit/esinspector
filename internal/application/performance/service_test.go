@@ -1,6 +1,7 @@
 package performance
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -212,5 +213,92 @@ func TestPerformanceFindingsExposeStableMessageCodesAndParameters(t *testing.T) 
 	}
 	if finding.MessageParams["node"] != "data-a" || finding.MessageParams["cpu_percent"] != float64(96) {
 		t.Fatalf("missing structured parameters: %+v", finding.MessageParams)
+	}
+}
+
+func TestPerformanceTrendComparesNodeGaugesAndRanksThreadPoolHotspots(t *testing.T) {
+	now := time.Now().UTC()
+	repo := &sampleRepo{rows: []domain.PerformanceSample{
+		{ClusterID: 1, NodeID: "node-a", NodeName: "data-1", ObservedAt: now.Add(-20 * time.Second), CPUPercent: 30, HeapUsedPercent: 50, ThreadPoolQueue: map[string]int64{"search": 2, "write": 5}, ThreadPoolActive: map[string]int64{"search": 2, "write": 1}, ThreadPoolRejected: map[string]int64{"search": 10, "write": 2}},
+		{ClusterID: 1, NodeID: "node-a", NodeName: "data-1", ObservedAt: now.Add(-10 * time.Second), CPUPercent: 45, HeapUsedPercent: 55, ThreadPoolQueue: map[string]int64{"search": 8, "write": 10}, ThreadPoolActive: map[string]int64{"search": 4, "write": 2}, ThreadPoolRejected: map[string]int64{"search": 15, "write": 3}},
+		{ClusterID: 1, NodeID: "node-a", NodeName: "data-1", ObservedAt: now, CPUPercent: 70, HeapUsedPercent: 65, ThreadPoolQueue: map[string]int64{"search": 60, "write": 12}, ThreadPoolActive: map[string]int64{"search": 8, "write": 3}, ThreadPoolRejected: map[string]int64{"search": 40, "write": 4}},
+	}}
+	result, err := New(clusterRepo{}, repo).Query(1, "5m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	trend := result.Trends[0]
+	if !trend.CPUAvailable || !trend.HeapAvailable || trend.CPUAveragePercent != (30+45+70)/3.0 || trend.CPUPeakPercent != 70 || trend.CPUChangePP != 40 {
+		t.Fatalf("unexpected CPU trend summary: %+v", trend)
+	}
+	if trend.HeapAveragePercent != (50+55+65)/3.0 || trend.HeapPeakPercent != 65 || trend.HeapChangePP != 15 {
+		t.Fatalf("unexpected heap trend summary: %+v", trend)
+	}
+	if trend.ObservedSamples != 3 || trend.ExpectedSamples != 31 || math.Abs(trend.SampleCoveragePercent-(3.0/31.0*100)) > 0.001 || trend.GapCount != 0 {
+		t.Fatalf("unexpected sample coverage: %+v", trend)
+	}
+	if len(trend.ThreadPools) != 2 || trend.ThreadPools[0].Name != "search" || trend.ThreadPools[0].Queue != 60 || trend.ThreadPools[0].RejectedDelta != 30 {
+		t.Fatalf("thread-pool hotspots were not ranked: %+v", trend.ThreadPools)
+	}
+	found := false
+	for _, finding := range result.Findings {
+		if finding.Code == "PERFORMANCE_THREAD_POOL_HOTSPOT" && finding.MessageParams["pool"] == "search" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected search-pool hotspot finding: %+v", result.Findings)
+	}
+}
+
+func TestThreadPoolCounterResetIsIsolatedToItsPool(t *testing.T) {
+	now := time.Now().UTC()
+	samples := []domain.PerformanceSample{
+		{ObservedAt: now.Add(-10 * time.Second), ThreadPoolRejected: map[string]int64{"search": 100, "write": 10}},
+		{ObservedAt: now, ThreadPoolRejected: map[string]int64{"search": 2, "write": 15}},
+	}
+	pools := buildThreadPoolTrends(samples)
+	if len(pools) != 2 {
+		t.Fatalf("got %d pools", len(pools))
+	}
+	byName := map[string]domain.PerformanceThreadPoolTrend{}
+	for _, pool := range pools {
+		byName[pool.Name] = pool
+	}
+	if !byName["search"].CounterReset || byName["search"].RejectedPerSecond != 0 {
+		t.Fatalf("search reset not isolated: %+v", byName["search"])
+	}
+	if byName["write"].CounterReset || !byName["write"].RejectedAvailable || byName["write"].RejectedDelta != 5 || byName["write"].RejectedPerSecond <= 0 {
+		t.Fatalf("write counter lost due to unrelated reset: %+v", byName["write"])
+	}
+}
+
+func TestPerformanceCoverageReportsGapsWithoutInventingSamples(t *testing.T) {
+	now := time.Now().UTC()
+	repo := &sampleRepo{rows: []domain.PerformanceSample{
+		{ClusterID: 1, NodeID: "node-a", NodeName: "data-1", ObservedAt: now.Add(-40 * time.Second), CPUPercent: 20},
+		{ClusterID: 1, NodeID: "node-a", NodeName: "data-1", ObservedAt: now.Add(-10 * time.Second), CPUPercent: 30},
+	}}
+	result, err := New(clusterRepo{}, repo).Query(1, "5m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	trend := result.Trends[0]
+	if trend.ObservedSamples != 2 || trend.ExpectedSamples != 31 || math.Abs(trend.SampleCoveragePercent-(2.0/31.0*100)) > 0.001 || trend.GapCount != 1 {
+		t.Fatalf("unexpected sparse coverage: %+v", trend)
+	}
+}
+
+func TestThreadPoolMissingLatestGaugeIsUnavailableNotZero(t *testing.T) {
+	now := time.Now().UTC()
+	pools := buildThreadPoolTrends([]domain.PerformanceSample{
+		{ObservedAt: now.Add(-10 * time.Second), ThreadPoolQueue: map[string]int64{"search": 8}, ThreadPoolActive: map[string]int64{"search": 4}, ThreadPoolRejected: map[string]int64{"search": 10}},
+		{ObservedAt: now, ThreadPoolQueue: map[string]int64{}, ThreadPoolActive: map[string]int64{}, ThreadPoolRejected: map[string]int64{}},
+	})
+	if len(pools) != 1 {
+		t.Fatalf("got %d pools", len(pools))
+	}
+	if pools[0].QueueAvailable || pools[0].ActiveAvailable || pools[0].RejectedAvailable {
+		t.Fatalf("missing latest pool telemetry was presented as zero: %+v", pools[0])
 	}
 }
