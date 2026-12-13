@@ -1,0 +1,84 @@
+# Inspect 1.4.0 Roadmap — Cluster Intelligence & Operations
+
+## Product objective
+
+Move Inspect from cluster visibility toward continuous, explainable operational intelligence. The release must help an operator understand what changed, which nodes/indices/shards are affected, what evidence supports a diagnosis, and what a proposed action may impact. Avoid adding write operations until the preview, confirmation and audit contract is complete.
+
+## Principles and release constraints
+
+- Preserve the v1.3.0 Playwright release gate, failure screenshots, trace, HTML report and JUnit artifacts. Expand browser coverage as features land.
+- Keep Elasticsearch, OpenSearch and Easysearch evidence levels separate: adapter implemented, fixture verified and live verified are not interchangeable.
+- No fabricated telemetry: missing, stale, reset or failed data remains unavailable.
+- Correlation and diagnostic confidence are hypotheses, not causal proof. Human review remains explicit.
+- Performance samples stay in embedded VictoriaMetrics storage, never SQLite. Long retention must be measured for startup, disk growth, query latency and memory before increasing defaults.
+- Keep remote access security limitation explicit: the web UI does not provide application login/authorization.
+
+## Workstreams and priorities
+
+### P0 — Performance history and trend analysis
+
+- [x] Extend embedded metric retention ceiling to 6 hours while retaining the 60-minute default for upgrade compatibility.
+- [x] Add 2-hour and 6-hour query windows and expose them only when configured retention permits.
+- [x] Include up to 6 hours of retained samples in Offline Analysis export.
+- [x] Extend Playwright with 6-hour configuration, range selector and offline-export coverage (5/5 browser suites pass).
+- [x] Verify exact six-hour retention behavior across separate five-minute TSDB buckets.
+- [ ] Benchmark 6-hour queries across 1, 10 and 50 nodes; measure bucket-open overhead, query p50/p95, CPU, RSS, disk growth and restart recovery.
+- [ ] Add 24-hour/7-day history only after designing and testing a roll-up tier; do not create hundreds/thousands of tiny TSDB directories or raise retention blindly.
+- [ ] Add trend comparisons and per-node/per-pool anomaly context with explicit sample coverage and counter-reset handling.
+
+### P1 — Continuous diagnostics and alert delivery
+
+- [ ] Add an opt-in, bounded diagnostic schedule per cluster. Keep the existing 10-second metrics sampler separate from expensive full diagnostics and allocation explain calls.
+- [ ] Define concurrency, timeout, jitter, backoff, cancellation, cluster removal and shutdown semantics. Never let overlapping runs accumulate.
+- [ ] Persist alert state transitions (firing/resolved), deduplicate by cluster/rule/entity, and retain evidence references.
+- [ ] Add webhook delivery with secret-safe configuration, retry/backoff, delivery history and a test-notification action.
+- [ ] Alert payloads must include severity, affected entities, observed window, data-quality status and recommended verification; no root-cause certainty claims.
+
+### P1 — Slow-log investigation
+
+- [ ] Add local/offline import for Elasticsearch/OpenSearch/Easysearch slow logs with format/version-aware parsers.
+- [ ] Normalize node, timestamp, index, shard, operation, took time, source event ID and sanitized query summary.
+- [ ] Redact credentials and configurable sensitive query literals before persistence/export.
+- [ ] Correlate imported slow logs with node telemetry and GC events only when node identity and timestamps align; show unmatched coverage.
+- [ ] Bound file size, decompression ratio, event count, memory, retention and export size; parser warnings must be visible.
+
+### P2 — Cluster topology and capacity intelligence
+
+- [ ] Add node ↔ shard ↔ index drill-down with stable identifiers and clear ownership/replica semantics.
+- [ ] Add shard skew, allocation pressure, disk watermarks, recovery backlog and index growth trend views.
+- [ ] Add capacity estimates only when sample coverage and assumptions are visible; distinguish observed facts from projections.
+- [ ] Add repeatable 10k/50k/100k shard browser/API benchmarks and regression budgets.
+
+### P2 — Safe operations
+
+- [ ] Create a typed operation catalog with product capability and permission requirements.
+- [ ] Add preview/dry-run showing exact request, target scope, affected shards/indices/nodes, risk and reversibility.
+- [ ] Require explicit confirmation for every mutation, with stronger confirmation for destructive or cluster-wide operations.
+- [ ] Persist immutable audit records including actor/session context where available, request digest, outcome, response summary and timestamps; never store credentials.
+- [ ] Start with low-risk, reversible operations. Destructive operations remain out of scope until tested against real product/version matrices.
+
+### P2 — Product compatibility certification
+
+- [ ] Capture sanitized response fixtures from supported Elasticsearch, OpenSearch and Easysearch versions.
+- [ ] Build a read-only contract suite covering identity, health, nodes, indices, mappings, shards, allocation explain, recovery, settings and performance.
+- [ ] Record product/version/security-role permission matrix and unsupported API behavior.
+- [ ] Keep live certification opt-in and isolated; synthetic mocks must never be presented as live verification.
+
+## Proposed milestone order
+
+1. **1.4.0-A Performance history** — finish 6h query/storage benchmarks and UI, then define a roll-up design for longer history.
+2. **1.4.0-B Slow-log analysis** — local parser, normalized event model, privacy controls, export and GC/performance correlation.
+3. **1.4.0-C Diagnostic scheduling** — opt-in schedule, bounded collection, persistent state transitions and webhook delivery.
+4. **1.4.0-D Safe operations preview** — operation catalog, impact preview, confirmation and audit without broadening write access prematurely.
+5. **1.4.0 release candidate** — extend Playwright, mock contract tests, performance regression checks, upgrade/rollback checks, cross-platform packaging and provenance verification.
+
+## Definition of done
+
+- User-facing feature is documented in Chinese and English and has empty/loading/error/partial states.
+- Go unit, race and API tests pass; frontend typecheck, full Vitest, i18n, UI quality, build and bundle budget pass.
+- Playwright covers primary user journeys, keyboard/focus behavior, narrow viewport and relevant light/dark themes.
+- Failure artifacts are uploaded even when tests fail.
+- Storage changes include restart recovery, exact retention boundaries, cleanup, corruption/error behavior and resource benchmarks.
+- Security review covers SSRF, request path policy, secrets, redaction, webhook destinations, operation authorization and audit integrity.
+- Compatibility claims are backed by the stated evidence level.
+- No release tag until all mandatory gates pass on the exact commit.

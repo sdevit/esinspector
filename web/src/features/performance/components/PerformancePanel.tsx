@@ -17,7 +17,7 @@ import { useGCAnalysisStore } from '@/shared/store/gc-analysis';
 import type { GCEvent } from '@/features/offline-analysis/lib/gc-parser';
 const t = i18n.getFixedT(null, 'features');
 
-const ranges = [{ label: 'Last 5 minutes', value: '5m', minutes: 5 }, { label: 'Last 15 minutes', value: '15m', minutes: 15 }, { label: 'Last 30 minutes', value: '30m', minutes: 30 }, { label: 'Last 60 minutes', value: '60m', minutes: 60 }];
+const ranges = [{ label: 'Last 5 minutes', value: '5m', minutes: 5 }, { label: 'Last 15 minutes', value: '15m', minutes: 15 }, { label: 'Last 30 minutes', value: '30m', minutes: 30 }, { label: 'Last 60 minutes', value: '60m', minutes: 60 }, { label: 'Last 2 hours', value: '2h', minutes: 120 }, { label: 'Last 6 hours', value: '6h', minutes: 360 }];
 function formatBytes(value: number): string { if (!Number.isFinite(value) || value < 0) return 'Unavailable'; if (value < 1024) return `${value} B`; const units = ['KiB', 'MiB', 'GiB', 'TiB']; let amount = value / 1024; let unit = units[0]; for (let i = 1; amount >= 1024 && i < units.length; i++) { amount /= 1024; unit = units[i]; } return `${amount.toFixed(1)} ${unit}`; }
 function sum(values: Record<string, number> | undefined): number { return Object.values(values ?? {}).reduce((total, value) => total + value, 0); }
 const Metric = ({ label, value, detail }: { label: string; value: React.ReactNode; detail?: React.ReactNode }) => <div className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 text-xl font-semibold tabular-nums">{value}</div>{detail&&<div className="mt-1 text-xs text-muted-foreground">{detail}</div>}</div>;

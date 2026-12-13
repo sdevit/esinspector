@@ -29,7 +29,7 @@ Inspect is a local-first inspection and operations console for Elasticsearch, Op
 - Explicit 15-minute operation mode for mutating DevTools requests, with a warning before enabling and a separate per-request confirmation.
 - SQLite operation audit log records mutation attempts, request payloads, HTTP status, duration, outcome and confirmation state.
 - Offline Analysis: export a versioned evidence bundle without cluster credentials/endpoints and import JVM GC logs locally.
-- Performance Analyzer: embedded VictoriaMetrics storage with bounded retention and restart persistence.
+- Performance Analyzer: embedded VictoriaMetrics storage with restart persistence, configurable retention up to 6 hours, and 5m/15m/30m/60m/2h/6h analysis windows.
 - Internationalized UI and diagnostic messages (Simplified Chinese and English).
 - Single-binary distribution: Vite builds into `web/.public`, then Go embeds the frontend at compile time.
 
@@ -40,7 +40,7 @@ Inspect is a local-first inspection and operations console for Elasticsearch, Op
 - Release archives are provided for Linux (amd64/arm64), macOS (amd64/arm64) and Windows (amd64), with a `SHA256SUMS` file.
 - To rebuild an existing tagged release, run the **Release** workflow manually and provide its tag.
 
-The release notes are in [CHANGELOG.md](CHANGELOG.md); release acceptance records are tracked in [Release Readiness 1.3.0](docs/release-readiness-1.3.0.md), and the release procedure is documented in [Release Process](docs/release-process.md). See [CONTRIBUTING.md](CONTRIBUTING.md) for development and contribution rules, [SECURITY.md](SECURITY.md) for private vulnerability reporting, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community expectations.
+The next milestone is tracked in the [Inspect 1.4.0 Roadmap](docs/roadmap-1.4.0.md). The release notes are in [CHANGELOG.md](CHANGELOG.md); release acceptance records are tracked in [Release Readiness 1.3.0](docs/release-readiness-1.3.0.md), and the release procedure is documented in [Release Process](docs/release-process.md). See [CONTRIBUTING.md](CONTRIBUTING.md) for development and contribution rules, [SECURITY.md](SECURITY.md) for private vulnerability reporting, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community expectations.
 
 Create a release by pushing a version tag, for example:
 

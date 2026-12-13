@@ -24,7 +24,7 @@ func main() {
 	addr := flag.String("listen", config.Env("INSPECTOR_LISTEN", "ESINSPECTOR_LISTEN", "127.0.0.1:8080"), "HTTP listen address (default is localhost for safety)")
 	dbPath := flag.String("db", config.Env("INSPECTOR_DB", "ESINSPECTOR_DB", defaultDB()), "SQLite database path")
 	metricsPath := flag.String("metrics-dir", config.Env("INSPECTOR_METRICS_DIR", "ESINSPECTOR_METRICS_DIR", ""), "embedded performance metrics directory (default: alongside SQLite database)")
-	metricsRetention := flag.String("metrics-retention", config.Env("INSPECTOR_METRICS_RETENTION", "ESINSPECTOR_METRICS_RETENTION", "60m"), "performance history retention (5m to 60m)")
+	metricsRetention := flag.String("metrics-retention", config.Env("INSPECTOR_METRICS_RETENTION", "ESINSPECTOR_METRICS_RETENTION", "60m"), "performance history retention (5m to 6h)")
 	flag.Parse()
 	st, err := sqlite.Open(*dbPath)
 	if err != nil {

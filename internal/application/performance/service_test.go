@@ -85,7 +85,7 @@ func TestMissingPoolCounterIsNotTreatedAsZero(t *testing.T) {
 }
 
 func TestSupportedRanges(t *testing.T) {
-	for _, name := range []string{"5m", "15m", "30m", "60m"} {
+	for _, name := range []string{"5m", "15m", "30m", "60m", "2h", "6h"} {
 		if _, err := rangeDuration(name); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}

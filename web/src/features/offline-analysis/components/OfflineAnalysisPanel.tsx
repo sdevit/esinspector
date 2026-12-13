@@ -49,7 +49,7 @@ export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
   const indicesQuery = useQuery({ queryKey: ['cluster', cluster.id, 'indices'], queryFn: ({signal}) => api.indices(cluster.id, signal) });
   const explorerQuery = useQuery({ queryKey: ['cluster', cluster.id, 'explorer'], queryFn: ({signal}) => api.explorer(cluster.id, signal) });
   const nodesQuery = useQuery({ queryKey: ['cluster', cluster.id, 'nodes'], queryFn: ({signal}) => api.nodes(cluster.id, signal) });
-  const performanceQuery = useQuery({ queryKey: ['cluster', cluster.id, 'performance', '60m'], queryFn: ({signal}) => api.performance(cluster.id, '60m', signal) });
+  const performanceQuery = useQuery({ queryKey: ['cluster', cluster.id, 'performance', '6h'], queryFn: ({signal}) => api.performance(cluster.id, '6h', signal) });
   const diagnosticHistoryQuery = useQuery({ queryKey: ['cluster', cluster.id, 'diagnostics-history'], queryFn: ({signal}) => api.diagnosticHistory(cluster.id, signal) });
   const interventionsQuery = useQuery({ queryKey: ['cluster', cluster.id, 'diagnostics', 'interventions'], queryFn: ({signal}) => api.diagnosticInterventions(cluster.id, signal) });
   const reviewsQuery = useQuery({ queryKey: ['cluster', cluster.id, 'diagnostics', 'root-cause-reviews'], queryFn: ({signal}) => api.diagnosticRootCauseReviews(cluster.id, signal) });
@@ -156,7 +156,7 @@ export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
           data_notes: [
             'Cluster credentials and connection endpoint are intentionally excluded.',
             'The package still contains internal node/index names, node addresses, shard topology, operational metrics and human review notes. Review it before sharing with an external AI service.',
-            'Performance samples are bounded by the exported 60-minute query window and local retention settings.',
+            'Performance samples are bounded by the exported 6-hour query window and local retention settings.',
             'GC pause summaries are derived from imported text logs; parser coverage depends on JVM log format.',
             'This package is a point-in-time export and does not update automatically.',
             'Export reads persisted diagnostic history and does not trigger a new diagnostics run.',
@@ -192,7 +192,7 @@ export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
     <div role="note" className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-3 text-sm"><strong>{t("Designed for disconnected environments")}</strong><p className="mt-1 text-muted-foreground">{t("The export is a self-contained JSON evidence package with an AI analysis guide. Credentials and connection endpoints are excluded, but internal node/index names, addresses, topology and review notes remain; review the package before sharing it externally.")}</p></div>
     <section className="rounded-xl border bg-card p-4"><header className="mb-3 flex items-center justify-between"><h3 className="font-semibold">{t("Cluster evidence")}</h3><span className={`rounded-full px-2 py-1 text-xs ${failedSources ? 'bg-amber-500/10 text-amber-600' : readyCount === 9 ? 'bg-emerald-500/10 text-emerald-600' : 'bg-blue-500/10 text-blue-600'}`}>{readyCount}{t("/9 sources ready")}</span></header>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">{[[t("Indices"),indicesQuery.data?.length ?? '—'],[t("Cluster nodes"),nodesQuery.data?.length ?? '—'],[t("Performance nodes"),performanceQuery.data?.trends.length ?? '—'],[t("Diagnostic findings"),diagnosticHistoryQuery.data?.[0]?.finding_count ?? '—'],[t("Inspection history"),historyQuery.data?.length ?? '—']].map(([label,value])=><div key={String(label)} className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 text-xl font-semibold">{value}</div></div>)}</div>
-      <p className="mt-3 text-sm text-muted-foreground">{t("Included sources: cluster overview, node inventory, cluster topology and shard placement, index inventory and sizes, up to 60 minutes of retained performance samples, latest diagnostic report, inspection history and imported GC log analyses. Failed sources are explicitly marked in the export instead of being silently treated as empty data.")}</p>
+      <p className="mt-3 text-sm text-muted-foreground">{t("Included sources: cluster overview, node inventory, cluster topology and shard placement, index inventory and sizes, up to 6 hours of retained performance samples, latest diagnostic report, inspection history and imported GC log analyses. Failed sources are explicitly marked in the export instead of being silently treated as empty data.")}</p>
       {failedSources > 0 && <p role="alert" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">{failedSources} {t("evidence source(s) could not be loaded. You can still export available data; each source's status is recorded.")}</p>}
     </section>
     <section className="rounded-xl border bg-card p-4"><h3 className="mb-3 flex items-center gap-2 font-semibold"><FileSearch size={17}/>{t("Import and analyze JVM GC logs")}</h3>

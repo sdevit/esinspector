@@ -8,7 +8,7 @@ The `esinspector-ai-analysis` package contains:
 
 - Cluster distribution and version (no connection endpoint or credentials).
 - Cluster overview, node inventory, shard topology and index inventory.
-- Up to 60 minutes of retained node performance telemetry.
+- Up to 6 hours of retained node performance telemetry, subject to the configured retention window.
 - Persisted diagnostic history, latest persisted diagnostic report, root-cause interventions and human root-cause reviews.
 - Inspection history.
 - Imported GC log event records, summaries, warnings and source filenames.

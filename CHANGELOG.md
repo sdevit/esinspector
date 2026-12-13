@@ -57,6 +57,7 @@
 ## [Unreleased]
 
 ### Added
+- Performance Analyzer history windows up to 6 hours, with 2h/6h queries and extended Offline Analysis evidence export.
 - GitHub community health files, issue forms, pull request checklist, contribution guide, security policy, support guide, governance and code ownership documentation.
 - Apache-2.0 license and project attribution notice.
 - CodeQL, Gitleaks and Dependency Review workflows; automatic PR labels.

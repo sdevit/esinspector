@@ -257,13 +257,13 @@ func TestStoreClampsRetentionToSupportedRange(t *testing.T) {
 	if err = short.Close(); err != nil {
 		t.Fatal(err)
 	}
-	long, err := Open(filepath.Join(t.TempDir(), "long"), 2*time.Hour)
+	long, err := Open(filepath.Join(t.TempDir(), "long"), 8*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer long.Close()
-	if got := long.PerformanceRetention(); got != time.Hour {
-		t.Fatalf("maximum retention=%s, want 1h", got)
+	if got := long.PerformanceRetention(); got != 6*time.Hour {
+		t.Fatalf("maximum retention=%s, want 6h", got)
 	}
 }
 
@@ -325,5 +325,37 @@ func TestStoreRejectsSamplesWithoutSupportedMetrics(t *testing.T) {
 	}
 	if len(rows) != 0 {
 		t.Fatalf("empty sample was retained: %+v", rows)
+	}
+}
+
+func TestSixHourRetentionReadsSamplesAcrossHistoricalBuckets(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "metrics-six-hours")
+	now := time.Now().UTC().Truncate(time.Second)
+	store, err := Open(path, 6*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	old := performanceSample(21, "six-hour-node", now.Add(-5*time.Hour))
+	old.CPUPercent = 31
+	current := performanceSample(21, "six-hour-node", now)
+	current.CPUPercent = 72
+	if err := store.SavePerformanceSamples([]domain.PerformanceSample{old, current}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := store.ListPerformanceSamples(21, now.Add(-6*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("six-hour query returned %d samples, want 2: %+v", len(rows), rows)
+	}
+	foundOld, foundCurrent := false, false
+	for _, row := range rows {
+		foundOld = foundOld || row.CPUPercent == 31
+		foundCurrent = foundCurrent || row.CPUPercent == 72
+	}
+	if !foundOld || !foundCurrent {
+		t.Fatalf("six-hour query lost bucket samples: %+v", rows)
 	}
 }

@@ -54,8 +54,8 @@ func Open(path string, retention time.Duration) (_ *Store, err error) {
 	if retention < defaultHotWindow {
 		retention = defaultHotWindow
 	}
-	if retention > time.Hour {
-		retention = time.Hour
+	if retention > 6*time.Hour {
+		retention = 6 * time.Hour
 	}
 	if path == "" {
 		return nil, errors.New("performance metrics directory is required")

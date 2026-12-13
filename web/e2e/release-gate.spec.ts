@@ -137,3 +137,23 @@ test('dialog dismissal by Escape, outside click and scroll-safe input', async ({
   await page.locator('.ui-dialog-backdrop').click({ position: { x: 5, y: 5 } });
   await expect(dialog).toBeHidden();
 });
+
+
+test('extended performance retention windows and offline evidence export', async ({ page }) => {
+  await connectMock(page);
+  await page.getByRole('button', { name: /Performance/i }).click();
+  await expect(page.getByLabel(/Time range/i)).toBeVisible();
+  await page.getByLabel(/Time range/i).click();
+  await expect(page.getByRole('option', { name: /Last 2 hours/i })).toBeVisible();
+  await expect(page.getByRole('option', { name: /Last 6 hours/i })).toBeVisible();
+  await page.getByRole('option', { name: /Last 6 hours/i }).click();
+  await expect(page.getByLabel(/Time range/i)).toContainText(/Last 6 hours/i);
+
+  await page.getByRole('button', { name: /Offline Analysis/i }).click();
+  await expect(page.getByText(/up to 6 hours of retained performance samples/i)).toBeVisible();
+  const clusters = await page.request.get('http://127.0.0.1:18082/api/clusters');
+  const cluster = (await clusters.json())[0];
+  const history = await page.request.get(`http://127.0.0.1:18082/api/clusters/${cluster.id}/performance?range=6h`);
+  expect(history.ok()).toBeTruthy();
+  expect((await history.json()).retention_minutes).toBe(360);
+});
