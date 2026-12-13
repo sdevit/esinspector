@@ -1,4 +1,6 @@
-# Inspect 1.4.0 Roadmap — Cluster Intelligence & Operations
+# Inspect 1.4.0 Scope and Follow-up Roadmap — Cluster Intelligence & Operations
+
+> Release scope decision: v1.4.0 ships the completed performance trend, offline slow-log analysis, and continuous diagnostics/alerting workstreams. The remaining items below are explicitly deferred; they are not represented as implemented or certified.
 
 ## Product objective
 
@@ -25,10 +27,10 @@ Move Inspect from cluster visibility toward continuous, explainable operational 
 - [x] Add a reproducible synthetic 6-hour storage benchmark for 1, 10 and 50 nodes, including bucket reopen cost, query p50/p95, process CPU, RSS/heap, disk growth and restart recovery. Baseline: 50-node 6h query p95 5.13s, 355.5 MB disk, 723 MB test-process RSS; this is measured, not an acceptance pass.
 - [x] Document a 1m/24h and 5m/7d roll-up design with gauge/counter aggregation, coverage, reset, replay and recovery contracts; implementation remains pending.
 - [x] Reduce 6-hour bucket lifecycle overhead by moving new writes to 30-minute buckets while preserving read/expiry compatibility for existing five-minute buckets; 50-node query p95 improved from 5.13s to 1.44s and disk use from 355.5 MB to 62.6 MB in the synthetic benchmark.
-- [ ] Profile remaining 50-node memory use and establish formal query/resource budgets before increasing raw retention.
-- [ ] Implement and test the 24-hour/7-day roll-up tiers; do not create hundreds/thousands of tiny TSDB directories or raise raw retention blindly.
+- [ ] **Deferred beyond 1.4.0:** Profile remaining 50-node memory use and establish formal query/resource budgets before increasing raw retention.
+- [ ] **Deferred beyond 1.4.0:** Implement and test the 24-hour/7-day roll-up tiers; do not create hundreds/thousands of tiny TSDB directories or raise raw retention blindly.
 - [x] Add per-node CPU/heap average, peak and window delta comparisons, sample coverage/gap estimates, CPU-peak hotspot ordering, and per-thread-pool queue/rejection ranking with pool-local counter-reset handling. Hotspot thresholds are investigation heuristics, not universal product limits.
-- [ ] Add cross-node baseline comparisons and richer anomaly context with explicit sample coverage and counter-reset handling.
+- [ ] **Deferred beyond 1.4.0:** Add cross-node baseline comparisons and richer anomaly context with explicit sample coverage and counter-reset handling.
 
 ### P1 — Continuous diagnostics and alert delivery
 
@@ -45,7 +47,7 @@ Move Inspect from cluster visibility toward continuous, explainable operational 
 - [x] Redact all scalar query literals and remove credential-like fields before retaining/exporting normalized events; raw source text is not retained.
 - [x] Correlate imported slow logs with node telemetry and GC events only when node identity and explicit timezone timestamps align; show unmatched counts and use a documented ±90s tolerance for downsampled 6h history.
 - [x] Bound file size, gzip expansion/ratio, line/event/file/session counts and export data; parser warnings are visible.
-- [ ] Add sanitized product/version fixture corpus and live-verified Elasticsearch/OpenSearch/Easysearch logger-layout matrix; custom/multiline layouts remain unsupported.
+- [ ] **Deferred beyond 1.4.0:** Add sanitized product/version fixture corpus and live-verified Elasticsearch/OpenSearch/Easysearch logger-layout matrix; custom/multiline layouts remain unsupported.
 
 ### P2 — Cluster topology and capacity intelligence
 
@@ -54,7 +56,7 @@ Move Inspect from cluster visibility toward continuous, explainable operational 
 - [ ] Add capacity estimates only when sample coverage and assumptions are visible; distinguish observed facts from projections.
 - [ ] Add repeatable 10k/50k/100k shard browser/API benchmarks and regression budgets.
 
-### P2 — Safe operations
+### P2 — Safe operations (deferred beyond 1.4.0)
 
 - [ ] Create a typed operation catalog with product capability and permission requirements.
 - [ ] Add preview/dry-run showing exact request, target scope, affected shards/indices/nodes, risk and reversibility.
@@ -62,7 +64,7 @@ Move Inspect from cluster visibility toward continuous, explainable operational 
 - [ ] Persist immutable audit records including actor/session context where available, request digest, outcome, response summary and timestamps; never store credentials.
 - [ ] Start with low-risk, reversible operations. Destructive operations remain out of scope until tested against real product/version matrices.
 
-### P2 — Product compatibility certification
+### P2 — Product compatibility certification (deferred beyond 1.4.0)
 
 - [ ] Capture sanitized response fixtures from supported Elasticsearch, OpenSearch and Easysearch versions.
 - [ ] Build a read-only contract suite covering identity, health, nodes, indices, mappings, shards, allocation explain, recovery, settings and performance.
@@ -74,8 +76,8 @@ Move Inspect from cluster visibility toward continuous, explainable operational 
 1. **1.4.0-A Performance history** — finish 6h query/storage benchmarks and UI, then define a roll-up design for longer history.
 2. **1.4.0-B Slow-log analysis** — local parser, normalized event model, privacy controls, export and GC/performance correlation.
 3. **1.4.0-C Diagnostic scheduling** — implemented opt-in schedule, bounded collection, persistent state transitions and secure webhook delivery; third-party live endpoint certification remains pending.
-4. **1.4.0-D Safe operations preview** — operation catalog, impact preview, confirmation and audit without broadening write access prematurely.
-5. **1.4.0 release candidate** — extend Playwright, mock contract tests, performance regression checks, upgrade/rollback checks, cross-platform packaging and provenance verification.
+4. **Post-1.4.0 — Safe operations preview** — operation catalog, impact preview, confirmation and audit without broadening write access prematurely.
+5. **Post-1.4.0 — Compatibility and long-retention** — product/version certification, 24h/7d roll-ups, formal resource budgets and richer cross-node baselines.
 
 ## Definition of done
 
@@ -86,4 +88,4 @@ Move Inspect from cluster visibility toward continuous, explainable operational 
 - Storage changes include restart recovery, exact retention boundaries, cleanup, corruption/error behavior and resource benchmarks.
 - Security review covers SSRF, request path policy, secrets, redaction, webhook destinations, operation authorization and audit integrity.
 - Compatibility claims are backed by the stated evidence level.
-- No release tag until all mandatory gates pass on the exact commit.
+- v1.4.0 release scope is limited to completed workstreams; deferred items must remain visibly deferred. Exact-tag release gates must pass on the tagged commit.

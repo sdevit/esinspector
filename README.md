@@ -5,7 +5,7 @@
 [![GitHub Issues](https://img.shields.io/github/issues/sdevit/esinspector)](https://github.com/sdevit/esinspector/issues)
 [![License](https://img.shields.io/github/license/sdevit/esinspector)](LICENSE)
 
-**Current release:** [v1.3.0](https://github.com/sdevit/esinspector/releases/tag/v1.3.0)
+**Current release:** [v1.4.0](https://github.com/sdevit/esinspector/releases/tag/v1.4.0)
 
 **License:** [Apache License 2.0](LICENSE)
 
@@ -45,8 +45,8 @@ The next milestone is tracked in the [Inspect 1.4.0 Roadmap](docs/roadmap-1.4.0.
 Create a release by pushing a version tag, for example:
 
 ```bash
-git tag v1.3.0
-git push origin v1.3.0
+git tag v1.4.0
+git push origin v1.4.0
 ```
 
 ## Development

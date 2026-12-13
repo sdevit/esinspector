@@ -1,42 +1,39 @@
 # Changelog
 
-## [Unreleased]
+## [1.4.0] - 2026-12-14
 
 ### Added
-- Opt-in per-cluster scheduled diagnostics, independent from the 10-second performance sampler, with bounded concurrency, per-run timeout, jitter, exponential backoff and cancellation on cluster deletion/shutdown.
-- Persistent Pending → Firing → Resolved alert lifecycle with cluster/rule/entity deduplication, partial-data protection, recovery transitions and bounded SQLite history.
+- Performance Analyzer history up to 6 hours, 2h/6h query windows, extended Offline Analysis export, per-node CPU/heap trends, sample coverage/gaps and thread-pool hotspot analysis.
+- Synthetic 1/10/50-node six-hour storage benchmark and documented 24-hour/7-day roll-up design; the longer-retention roll-up tiers are not implemented.
+- Offline slow-log import for JSON/NDJSON and common Elasticsearch-style Java text logs, with normalized events, query-shape fingerprints, literal redaction, bounded parsing and cautious GC/performance correlation.
+- Opt-in per-cluster scheduled diagnostics, independent from the 10-second performance sampler, with bounded concurrency, timeout, jitter, exponential backoff and cancellation.
+- Persistent Pending → Firing → Resolved alert lifecycle with deduplication, partial-data protection, recovery transitions and bounded SQLite history.
 - Encrypted webhook URL configuration, public-DNS/SSRF validation, pinned-IP HTTPS delivery, retry queue, delivery history and test-notification action.
 - Diagnostics UI for schedule configuration, alert/event history and webhook delivery status.
 
-### Security
-- Webhook URLs are AES-256-GCM encrypted using `INSPECTOR_WEBHOOK_ENCRYPTION_KEY`; only public HTTPS DNS endpoints on port 443 are allowed. Redirects and environment proxies are disabled.
-
-### Documentation
-- Added `docs/continuous-diagnostics-alerting-1.4.0.md` and `docs/continuous-diagnostics-alerting-1.4.0.zh-CN.md`.
-
-### Added
-- Performance Analyzer history windows up to 6 hours, with 2h/6h queries and extended Offline Analysis evidence export.
-- Offline slow-log import for JSON/NDJSON and common Elasticsearch-style Java logs, with normalized events, query-shape fingerprints, literal redaction, top-query summaries and bounded GC/performance correlation.
-- Reproducible synthetic 1/10/50-node six-hour storage benchmark and a documented 24-hour/7-day roll-up design proposal.
-- GitHub community health files, issue forms, pull request checklist, contribution guide, security policy, support guide, governance and code ownership documentation.
-- Apache-2.0 license and project attribution notice.
-- CodeQL, Gitleaks and Dependency Review workflows; automatic PR labels.
-- Release SBOM generation and artifact provenance / SBOM attestations.
-- Installation, upgrade and troubleshooting guides.
-- Repository formatting defaults via `.editorconfig` and `.gitattributes`.
+### Changed
+- Write new performance history into thirty-minute TSDB buckets for lower query and disk overhead while retaining read/expiry compatibility with existing five-minute bucket data.
+- Performance trends compare node CPU/heap averages, peaks and deltas, expose sample coverage and gaps, and rank thread-pool hotspots with pool-local reset handling.
+- CI and Release workflows enforce actionlint, Go formatting, full Go validation and the complete frontend test suite.
 
 ### Security
 - Offline slow-log import caps file expansion and event counts, removes raw query source and redacts scalar query literals before evidence export.
+- Webhook URLs are AES-256-GCM encrypted using `INSPECTOR_WEBHOOK_ENCRYPTION_KEY`; only public HTTPS DNS endpoints on port 443 are allowed. Redirects and environment proxies are disabled.
 
-### Fixed
-- Keep historical backfill samples out of the five-minute in-memory hot tier; only recent observations are retained there.
+### Upgrade notes
+- Back up the SQLite database and its `-wal` / `-shm` sidecars while Inspect is stopped before upgrading. Startup applies compatible schema migrations; downgrading the executable does not reverse database migrations.
+- Existing clusters remain opt-in disabled for scheduled diagnostics. Configure a stable random `INSPECTOR_WEBHOOK_ENCRYPTION_KEY` (at least 32 bytes) before configuring webhook destinations; retain it across restarts and backups.
+- Performance retention remains capped at six hours. The 24-hour/7-day roll-up tiers and Safe Operations Preview are deferred.
 
-### Changed
-- Write new performance history into thirty-minute TSDB buckets for lower query and disk overhead while retaining read/expiry compatibility with existing five-minute bucket data.
-- Performance trends now compare node CPU/heap averages, peaks and deltas, expose sample coverage and gaps, and rank thread-pool hotspots with pool-local reset handling.
-- README now reflects Inspect 1.2.0 and links to the current contribution, release, installation and troubleshooting documentation.
-- CI and Release workflows enforce actionlint, Go formatting, full Go validation and the complete frontend test suite.
-- Dependabot now monitors the frontend lockfile under `/web`.
+### Known limitations
+- Elasticsearch, OpenSearch and Easysearch live version/security-role certification is not claimed. Slow-log support covers common formats; arbitrary custom logger layouts and multiline JSON are not certified.
+- The 50-node storage benchmark is synthetic; its test-process RSS is not a production memory acceptance result. Formal resource budgets and cross-node baseline comparisons remain future work.
+- No third-party production webhook endpoint has been live-certified. Delivery is at-least-once; receivers should deduplicate by `event_id` / `Idempotency-Key`.
+- The web UI has no application login/authorization. Remote access requires a trusted authenticated TLS boundary.
+- Cluster credentials in SQLite are not encrypted at rest; protect the database, WAL/SHM files and backups.
+
+### Documentation
+- Added performance trend, slow-log analysis and continuous diagnostics/alerting guides in English and Simplified Chinese, plus the 1.4.0 release-readiness record.
 
 ## [1.3.0] - 2026-12-13
 
