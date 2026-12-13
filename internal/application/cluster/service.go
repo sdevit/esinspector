@@ -38,6 +38,7 @@ type Service struct {
 	explorerMu    sync.Mutex
 	explorerCache map[int64]explorerCacheEntry
 	explorerLocks map[int64]*sync.Mutex
+	onDelete      func(int64)
 }
 
 const explorerSnapshotTTL = 15 * time.Second
@@ -45,11 +46,15 @@ const explorerSnapshotTTL = 15 * time.Second
 func New(clusters repository.ClusterRepository) *Service {
 	return &Service{clusters: clusters, explorerCache: make(map[int64]explorerCacheEntry), explorerLocks: make(map[int64]*sync.Mutex)}
 }
+func (s *Service) SetDeleteHook(hook func(int64))       { s.onDelete = hook }
 func (s *Service) List() ([]domain.Cluster, error)      { return s.clusters.ListClusters() }
 func (s *Service) Get(id int64) (domain.Cluster, error) { return s.clusters.GetCluster(id) }
 func (s *Service) Delete(id int64) error {
 	if err := s.clusters.DeleteCluster(id); err != nil {
 		return err
+	}
+	if s.onDelete != nil {
+		s.onDelete(id)
 	}
 	s.explorerMu.Lock()
 	delete(s.explorerCache, id)

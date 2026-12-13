@@ -465,3 +465,92 @@ func TestExplorerSummaryAndServerPaginatedShardRoutes(t *testing.T) {
 		t.Fatalf("explicit refresh should collect a new snapshot: status=%d shard requests=%d body=%s", refreshed.Code, shardRequests, refreshed.Body.String())
 	}
 }
+
+func TestWebhookSettingsAndTestNotificationRoutes(t *testing.T) {
+	st, err := sqlite.Open(filepath.Join(t.TempDir(), "webhook-api.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv := New(st, st, st)
+	request := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		res := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(res, req)
+		return res
+	}
+	if res := request(http.MethodGet, "/api/notifications/webhook", ""); res.Code != 200 || !strings.Contains(res.Body.String(), `"configured":false`) {
+		t.Fatalf("get webhook settings: %d %s", res.Code, res.Body.String())
+	}
+	t.Setenv("INSPECTOR_WEBHOOK_ENCRYPTION_KEY", "test-only-key")
+	if res := request(http.MethodPut, "/api/notifications/webhook", `{"url":"https://127.0.0.1/hook"}`); res.Code != 400 {
+		t.Fatalf("private webhook URL accepted: %d %s", res.Code, res.Body.String())
+	}
+	if res := request(http.MethodPut, "/api/notifications/webhook", `{"url":""}`); res.Code != 200 || !strings.Contains(res.Body.String(), `"configured":false`) {
+		t.Fatalf("clear webhook: %d %s", res.Code, res.Body.String())
+	}
+	if res := request(http.MethodPost, "/api/notifications/webhook/test", ""); res.Code != http.StatusBadGateway || !strings.Contains(res.Body.String(), "webhook is not configured") {
+		t.Fatalf("test webhook route: %d %s", res.Code, res.Body.String())
+	}
+}
+
+func TestAlertAndNotificationHistoryRoutes(t *testing.T) {
+	st, err := sqlite.Open(filepath.Join(t.TempDir(), "alert-api.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	cluster, err := st.SaveCluster(domain.Cluster{Name: "alert-api", Endpoint: "http://127.0.0.1:9200"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	finding := domain.DiagnosticFinding{ID: "node-a", Code: "NODE_HEAP_HIGH", Severity: domain.DiagnosticWarning, Title: "Heap high", Summary: "Heap usage high"}
+	if _, err = st.ReconcileDiagnosticAlerts(cluster.ID, []domain.DiagnosticFinding{finding}, time.Now().UTC(), 1, "complete"); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(st, st, st)
+	invalid := httptest.NewRecorder()
+	invalidReq := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/clusters/%d/alerts?state=unknown", cluster.ID), nil)
+	srv.Handler().ServeHTTP(invalid, invalidReq)
+	if invalid.Code != 400 {
+		t.Fatalf("invalid alert state filter accepted: %d %s", invalid.Code, invalid.Body.String())
+	}
+	for _, path := range []string{fmt.Sprintf("/api/clusters/%d/alerts", cluster.ID), fmt.Sprintf("/api/clusters/%d/alerts/events", cluster.ID), fmt.Sprintf("/api/clusters/%d/alerts/notifications", cluster.ID)} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		res := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(res, req)
+		if res.Code != 200 {
+			t.Fatalf("%s: %d %s", path, res.Code, res.Body.String())
+		}
+	}
+}
+
+func TestDiagnosticScheduleAPIIsOptInAndValidated(t *testing.T) {
+	st, err := sqlite.Open(filepath.Join(t.TempDir(), "schedule-api.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	cluster, err := st.SaveCluster(domain.Cluster{Name: "schedule", Endpoint: "http://127.0.0.1:9200"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := New(st, st, st)
+	request := func(method, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, fmt.Sprintf("/api/clusters/%d/diagnostics/schedule", cluster.ID), strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		res := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(res, req)
+		return res
+	}
+	if res := request(http.MethodGet, ""); res.Code != 200 || !strings.Contains(res.Body.String(), `"enabled":false`) {
+		t.Fatalf("default schedule: %d %s", res.Code, res.Body.String())
+	}
+	if res := request(http.MethodPut, `{"enabled":true,"interval_seconds":30}`); res.Code != 400 {
+		t.Fatalf("invalid schedule interval accepted: %d %s", res.Code, res.Body.String())
+	}
+	if res := request(http.MethodPut, `{"enabled":true,"interval_seconds":900}`); res.Code != 200 || !strings.Contains(res.Body.String(), `"enabled":true`) {
+		t.Fatalf("enable schedule: %d %s", res.Code, res.Body.String())
+	}
+}

@@ -31,6 +31,24 @@ type DiagnosticsRepository interface {
 	SaveDiagnosticRootCauseReview(domain.DiagnosticRootCauseReview) (domain.DiagnosticRootCauseReview, error)
 	ListDiagnosticRootCauseReviews(clusterID int64) ([]domain.DiagnosticRootCauseReview, error)
 }
+type DiagnosticScheduleRepository interface {
+	GetDiagnosticScheduleConfig(int64) (domain.DiagnosticScheduleConfig, error)
+	ListDiagnosticScheduleConfigs() ([]domain.DiagnosticScheduleConfig, error)
+	SaveDiagnosticScheduleConfig(domain.DiagnosticScheduleConfig) (domain.DiagnosticScheduleConfig, error)
+}
+
+type NotificationRepository interface {
+	ListDueNotificationDeliveries(time.Time, int) ([]domain.NotificationDelivery, error)
+	UpdateNotificationDelivery(domain.NotificationDelivery) error
+	ListNotificationDeliveries(int64, int) ([]domain.NotificationDelivery, error)
+}
+
+type DiagnosticAlertRepository interface {
+	ReconcileDiagnosticAlerts(clusterID int64, findings []domain.DiagnosticFinding, at time.Time, pendingObservations int, dataQualityStatus string) ([]domain.DiagnosticAlertEvent, error)
+	ListDiagnosticAlerts(clusterID int64, state string, limit int) ([]domain.DiagnosticAlert, error)
+	ListDiagnosticAlertEvents(clusterID int64, limit int) ([]domain.DiagnosticAlertEvent, error)
+}
+
 type DevToolsRepository interface {
 	SaveDevtoolsEntry(domain.DevtoolsEntry) (domain.DevtoolsEntry, error)
 	ListDevtoolsHistory(int64) ([]domain.DevtoolsEntry, error)

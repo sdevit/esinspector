@@ -99,7 +99,7 @@ test('settings tabs, locale, themes, switch, select and responsive layouts', asy
   expect(popupBox!.x).toBeGreaterThanOrEqual(0);
   expect(popupBox!.x + popupBox!.width).toBeLessThanOrEqual(1280);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(async () => (await popup.boundingBox())?.x ?? -1).toBeGreaterThanOrEqual(0);
+  await expect.poll(async () => { const box = await popup.boundingBox(); return box ? box.x + box.width : Number.POSITIVE_INFINITY; }).toBeLessThanOrEqual(390);
   const narrowPopup = await popup.boundingBox();
   expect(narrowPopup!.x + narrowPopup!.width).toBeLessThanOrEqual(390);
   await page.getByRole('option', { name: /Light/i }).click();
@@ -198,4 +198,35 @@ test('extended performance retention windows, trend comparisons and offline evid
   const history = await page.request.get(`http://127.0.0.1:18082/api/clusters/${cluster.id}/performance?range=6h`);
   expect(history.ok()).toBeTruthy();
   expect((await history.json()).retention_minutes).toBe(360);
+});
+
+
+test('opt-in scheduled diagnostics, alert lifecycle UI and webhook SSRF guard', async ({ page }) => {
+  await connectMock(page);
+  await page.getByRole('button', { name: /Diagnostics/i }).click();
+  await page.getByRole('tab', { name: /Alerts & notifications/i }).click();
+  const scheduleSwitch = page.getByRole('switch', { name: /Enable scheduled diagnostics/i });
+  await expect(scheduleSwitch).toHaveAttribute('aria-checked', 'false');
+  await scheduleSwitch.click();
+  await page.getByRole('button', { name: /Every 5 minutes/i }).click();
+  await page.getByRole('option', { name: /Every minute/i }).click();
+  const saved = page.waitForResponse(response => response.url().includes('/diagnostics/schedule') && response.request().method() === 'PUT');
+  await page.getByRole('button', { name: /Save schedule/i }).click();
+  expect((await saved).ok()).toBeTruthy();
+  const clusters = await page.request.get('http://127.0.0.1:18082/api/clusters');
+  const cluster = (await clusters.json())[0];
+  const schedule = await page.request.get(`http://127.0.0.1:18082/api/clusters/${cluster.id}/diagnostics/schedule`);
+  expect(await schedule.json()).toMatchObject({ enabled: true, interval_seconds: 60 });
+  await expect(page.getByText(/No alert lifecycle records yet/i)).toBeVisible();
+
+  await page.getByRole('button', { name: /Settings/i }).click();
+  await expect(page.getByText(/Diagnostic alert webhook/i)).toBeVisible();
+  const webhook = page.getByLabel(/Webhook URL/i);
+  await webhook.fill('https://127.0.0.1/private-webhook');
+  const rejected = page.waitForResponse(response => response.url().endsWith('/api/notifications/webhook') && response.request().method() === 'PUT');
+  await page.getByRole('button', { name: /Save webhook/i }).click();
+  const rejectedResponse = await rejected;
+  expect(rejectedResponse.status()).toBe(400);
+  expect((await rejectedResponse.json()).error).toMatch(/webhook hostname must be a DNS name/i);
+  await expect(page.getByText(/Not configured/i)).toBeVisible();
 });

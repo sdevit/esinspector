@@ -10,7 +10,9 @@ import (
 
 	clusterapp "github.com/sdevit/esinspector/internal/application/cluster"
 	devtoolsapp "github.com/sdevit/esinspector/internal/application/devtools"
+	diagnosticscheduler "github.com/sdevit/esinspector/internal/application/diagnosticscheduler"
 	inspectionapp "github.com/sdevit/esinspector/internal/application/inspection"
+	notifications "github.com/sdevit/esinspector/internal/application/notifications"
 	performanceapp "github.com/sdevit/esinspector/internal/application/performance"
 	platformhttp "github.com/sdevit/esinspector/internal/platform/httpclient"
 	"github.com/sdevit/esinspector/internal/repository"
@@ -43,12 +45,16 @@ func (r clusterRequest) cluster() domain.Cluster {
 }
 
 type Server struct {
-	DevTools    *devtoolsapp.Service
-	Clusters    *clusterapp.Service
-	Inspections *inspectionapp.Service
-	Performance *performanceapp.Service
-	Mux         *http.ServeMux
-	Settings    interface {
+	DevTools        *devtoolsapp.Service
+	Clusters        *clusterapp.Service
+	Inspections     *inspectionapp.Service
+	Performance     *performanceapp.Service
+	Diagnostics     *diagnosticscheduler.Scheduler
+	AlertRecords    repository.DiagnosticAlertRepository
+	ScheduleRecords repository.DiagnosticScheduleRepository
+	Notifications   *notifications.Service
+	Mux             *http.ServeMux
+	Settings        interface {
 		GetAppSetting(string) (string, error)
 		SaveAppSetting(string, string) error
 	}
@@ -68,14 +74,38 @@ func New(clusters repository.ClusterRepository, inspections repository.Inspectio
 		GetAppSetting(string) (string, error)
 		SaveAppSetting(string, string) error
 	})
-	v := &Server{Settings: settings, Clusters: clusterapp.New(clusters), Performance: performanceService, Inspections: inspectionapp.New(clusters, inspections, diagnosticRecords, performanceRecords), DevTools: devtoolsapp.New(clusters, devtools), Mux: http.NewServeMux()}
+	alertRecords, _ := inspections.(repository.DiagnosticAlertRepository)
+	v := &Server{Settings: settings, Clusters: clusterapp.New(clusters), Performance: performanceService, AlertRecords: alertRecords, Inspections: inspectionapp.New(clusters, inspections, diagnosticRecords, performanceRecords), DevTools: devtoolsapp.New(clusters, devtools), Mux: http.NewServeMux()}
+	scheduleRecords, _ := inspections.(repository.DiagnosticScheduleRepository)
+	v.ScheduleRecords = scheduleRecords
+	if alertRecords != nil && scheduleRecords != nil {
+		v.Diagnostics = diagnosticscheduler.NewWithSchedules(clusters, alertRecords, v.Inspections, diagnosticscheduler.DefaultConfig(), scheduleRecords)
+		v.Clusters.SetDeleteHook(v.Diagnostics.CancelCluster)
+	}
+	if notificationRecords, ok := inspections.(repository.NotificationRepository); ok && settings != nil {
+		v.Notifications = notifications.New(settings, notificationRecords)
+	}
 	v.routes()
 	return v
 }
 func (s *Server) Handler() http.Handler { return securityHeaders(s.Mux) }
+func (s *Server) Wait() {
+	if s.Diagnostics != nil {
+		s.Diagnostics.Wait()
+	}
+	if s.Notifications != nil {
+		s.Notifications.Wait()
+	}
+}
 func (s *Server) Start(ctx context.Context) {
 	if s.Performance != nil {
 		s.Performance.Start(ctx)
+	}
+	if s.Diagnostics != nil {
+		s.Diagnostics.Start(ctx)
+	}
+	if s.Notifications != nil {
+		s.Notifications.Start(ctx)
 	}
 }
 func (s *Server) routes() {
@@ -83,6 +113,8 @@ func (s *Server) routes() {
 		write(w, 200, map[string]any{"status": "ok", "version": Version})
 	})
 	s.Mux.HandleFunc("/api/settings", s.settings)
+	s.Mux.HandleFunc("/api/notifications/webhook", s.webhookSettings)
+	s.Mux.HandleFunc("/api/notifications/webhook/test", s.webhookSettings)
 	s.Mux.HandleFunc("/api/clusters", s.clusters)
 	s.Mux.HandleFunc("/api/clusters/test", s.testCluster)
 	s.Mux.HandleFunc("/api/clusters/", s.clusterRoutes)
@@ -200,7 +232,7 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, errors.New("not found"))
 		return
 	}
-	if len(parts) != 2 && parts[1] != "diagnostics" && parts[1] != "performance" && !(parts[1] == "explorer" && len(parts) == 3) {
+	if len(parts) != 2 && parts[1] != "diagnostics" && parts[1] != "alerts" && parts[1] != "performance" && !(parts[1] == "explorer" && len(parts) == 3) {
 		fail(w, 404, errors.New("not found"))
 		return
 	}
@@ -333,7 +365,94 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		method(w)
+	case "alerts":
+		if s.AlertRecords == nil {
+			fail(w, http.StatusServiceUnavailable, errors.New("alert persistence unavailable"))
+			return
+		}
+		if len(parts) == 3 && parts[2] == "notifications" {
+			if r.Method != http.MethodGet {
+				method(w)
+				return
+			}
+			if s.Notifications == nil {
+				fail(w, http.StatusServiceUnavailable, errors.New("notification service unavailable"))
+				return
+			}
+			limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+			rows, err := s.Notifications.History(id, limit)
+			if err != nil {
+				fail(w, 500, err)
+				return
+			}
+			write(w, http.StatusOK, rows)
+			return
+		}
+		if len(parts) == 3 && parts[2] == "events" {
+			if r.Method != http.MethodGet {
+				method(w)
+				return
+			}
+			limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+			rows, err := s.AlertRecords.ListDiagnosticAlertEvents(id, limit)
+			if err != nil {
+				fail(w, 500, err)
+				return
+			}
+			write(w, http.StatusOK, rows)
+			return
+		}
+		if len(parts) != 2 || r.Method != http.MethodGet {
+			method(w)
+			return
+		}
+		state := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("state")))
+		if state != "" && state != "pending" && state != "firing" && state != "resolved" {
+			fail(w, 400, errors.New("invalid alert state filter"))
+			return
+		}
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		rows, err := s.AlertRecords.ListDiagnosticAlerts(id, state, limit)
+		if err != nil {
+			fail(w, 500, err)
+			return
+		}
+		write(w, http.StatusOK, rows)
 	case "diagnostics":
+		if len(parts) == 3 && parts[2] == "schedule" {
+			if s.ScheduleRecords == nil {
+				fail(w, http.StatusServiceUnavailable, errors.New("diagnostic schedule persistence unavailable"))
+				return
+			}
+			switch r.Method {
+			case http.MethodGet:
+				config, err := s.ScheduleRecords.GetDiagnosticScheduleConfig(id)
+				if err != nil {
+					fail(w, 500, err)
+					return
+				}
+				write(w, 200, config)
+			case http.MethodPut:
+				var config domain.DiagnosticScheduleConfig
+				if err := decode(r, &config); err != nil {
+					fail(w, 400, err)
+					return
+				}
+				config.ClusterID = id
+				saved, err := s.ScheduleRecords.SaveDiagnosticScheduleConfig(config)
+				if err != nil {
+					fail(w, 400, err)
+					return
+				}
+				write(w, 200, saved)
+				if !saved.Enabled && s.Diagnostics != nil {
+					s.Diagnostics.StopCluster(id)
+				}
+			default:
+				method(w)
+			}
+			return
+		}
 		if len(parts) == 3 && parts[2] == "knowledge-base" {
 			if r.Method != http.MethodGet {
 				method(w)
@@ -500,6 +619,52 @@ func (s *Server) clusterRoutes(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, result)
 	default:
 		fail(w, 404, errors.New("not found"))
+	}
+}
+
+func (s *Server) webhookSettings(w http.ResponseWriter, r *http.Request) {
+	if s.Notifications == nil {
+		fail(w, http.StatusServiceUnavailable, errors.New("notification service unavailable"))
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		configured, err := s.Notifications.Configured()
+		if err != nil {
+			fail(w, 500, err)
+			return
+		}
+		write(w, http.StatusOK, map[string]bool{"configured": configured})
+	case http.MethodPut:
+		var input struct {
+			URL string `json:"url"`
+		}
+		if err := decode(r, &input); err != nil {
+			fail(w, 400, err)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+		defer cancel()
+		if err := s.Notifications.Configure(ctx, input.URL); err != nil {
+			fail(w, 400, err)
+			return
+		}
+		configured, _ := s.Notifications.Configured()
+		write(w, http.StatusOK, map[string]bool{"configured": configured})
+	case http.MethodPost:
+		if r.URL.Path != "/api/notifications/webhook/test" {
+			method(w)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+		defer cancel()
+		if err := s.Notifications.Test(ctx); err != nil {
+			fail(w, http.StatusBadGateway, err)
+			return
+		}
+		write(w, http.StatusOK, map[string]bool{"sent": true})
+	default:
+		method(w)
 	}
 }
 

@@ -41,6 +41,14 @@ func Open(path string) (*Store, error) {
  CREATE TABLE IF NOT EXISTS diagnostic_rule_configs (cluster_id INTEGER PRIMARY KEY REFERENCES clusters(id) ON DELETE CASCADE,rules TEXT NOT NULL,updated_at DATETIME NOT NULL);
  CREATE TABLE IF NOT EXISTS diagnostic_interventions (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,root_cause_id TEXT NOT NULL,occurred_at DATETIME NOT NULL,title TEXT NOT NULL,action TEXT NOT NULL,notes TEXT NOT NULL DEFAULT '',control_node_ids TEXT NOT NULL DEFAULT '[]',confounders TEXT NOT NULL DEFAULT '{}',created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
  CREATE INDEX IF NOT EXISTS idx_diagnostic_interventions_cluster_occurred ON diagnostic_interventions(cluster_id,occurred_at DESC,id DESC);
+ CREATE TABLE IF NOT EXISTS diagnostic_schedule_configs (cluster_id INTEGER PRIMARY KEY REFERENCES clusters(id) ON DELETE CASCADE,enabled INTEGER NOT NULL DEFAULT 0,interval_seconds INTEGER NOT NULL DEFAULT 300,updated_at DATETIME NOT NULL);
+ CREATE TABLE IF NOT EXISTS diagnostic_alerts (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,dedupe_key TEXT NOT NULL,rule_code TEXT NOT NULL,entity_id TEXT NOT NULL DEFAULT '',severity TEXT NOT NULL,title TEXT NOT NULL,summary TEXT NOT NULL,recommendation TEXT NOT NULL DEFAULT '',data_quality_status TEXT NOT NULL DEFAULT 'complete',state TEXT NOT NULL,pending_count INTEGER NOT NULL DEFAULT 0,first_seen_at DATETIME NOT NULL,last_seen_at DATETIME NOT NULL,fired_at DATETIME,resolved_at DATETIME,updated_at DATETIME NOT NULL,UNIQUE(cluster_id,dedupe_key));
+ CREATE INDEX IF NOT EXISTS idx_diagnostic_alerts_cluster_state_updated ON diagnostic_alerts(cluster_id,state,updated_at DESC);
+ CREATE TABLE IF NOT EXISTS diagnostic_alert_events (id INTEGER PRIMARY KEY AUTOINCREMENT,alert_id INTEGER NOT NULL REFERENCES diagnostic_alerts(id) ON DELETE CASCADE,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,dedupe_key TEXT NOT NULL,transition TEXT NOT NULL,occurred_at DATETIME NOT NULL,summary TEXT NOT NULL,severity TEXT NOT NULL DEFAULT 'info',title TEXT NOT NULL DEFAULT '',entity_id TEXT NOT NULL DEFAULT '',recommendation TEXT NOT NULL DEFAULT '',data_quality_status TEXT NOT NULL DEFAULT 'complete',window_start DATETIME,window_end DATETIME);
+ CREATE INDEX IF NOT EXISTS idx_diagnostic_alert_events_cluster_occurred ON diagnostic_alert_events(cluster_id,occurred_at DESC);
+ CREATE TABLE IF NOT EXISTS notification_deliveries (id INTEGER PRIMARY KEY AUTOINCREMENT,event_id INTEGER NOT NULL,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,dedupe_key TEXT NOT NULL,transition TEXT NOT NULL,summary TEXT NOT NULL,severity TEXT NOT NULL DEFAULT 'info',title TEXT NOT NULL DEFAULT '',entity_id TEXT NOT NULL DEFAULT '',recommendation TEXT NOT NULL DEFAULT '',data_quality_status TEXT NOT NULL DEFAULT 'complete',window_start DATETIME,window_end DATETIME,status TEXT NOT NULL DEFAULT 'queued',attempts INTEGER NOT NULL DEFAULT 0,next_attempt_at DATETIME NOT NULL,last_error TEXT NOT NULL DEFAULT '',created_at DATETIME NOT NULL,updated_at DATETIME NOT NULL);
+ CREATE INDEX IF NOT EXISTS idx_notification_deliveries_due ON notification_deliveries(status,next_attempt_at,id);
+ CREATE INDEX IF NOT EXISTS idx_notification_deliveries_cluster_created ON notification_deliveries(cluster_id,created_at DESC);
  CREATE TABLE IF NOT EXISTS diagnostic_root_cause_reviews (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,root_cause_id TEXT NOT NULL,kind TEXT NOT NULL,outcome TEXT NOT NULL,predicted_confidence REAL NOT NULL,notes TEXT NOT NULL DEFAULT '',reviewed_at DATETIME NOT NULL,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
  CREATE INDEX IF NOT EXISTS idx_diagnostic_root_cause_reviews_cluster_created ON diagnostic_root_cause_reviews(cluster_id,created_at DESC,id DESC);
  CREATE TABLE IF NOT EXISTS devtools_history (id INTEGER PRIMARY KEY AUTOINCREMENT,cluster_id INTEGER NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,method TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',status_code INTEGER NOT NULL DEFAULT 0,duration_ms INTEGER NOT NULL DEFAULT 0,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
@@ -56,6 +64,22 @@ func Open(path string) (*Store, error) {
 		{"clusters", "engine", `ALTER TABLE clusters ADD COLUMN engine TEXT NOT NULL DEFAULT ''`},
 		{"diagnostic_interventions", "control_node_ids", `ALTER TABLE diagnostic_interventions ADD COLUMN control_node_ids TEXT NOT NULL DEFAULT '[]'`},
 		{"diagnostic_interventions", "confounders", `ALTER TABLE diagnostic_interventions ADD COLUMN confounders TEXT NOT NULL DEFAULT '{}'`},
+		{"diagnostic_alerts", "recommendation", `ALTER TABLE diagnostic_alerts ADD COLUMN recommendation TEXT NOT NULL DEFAULT ''`},
+		{"diagnostic_alerts", "data_quality_status", `ALTER TABLE diagnostic_alerts ADD COLUMN data_quality_status TEXT NOT NULL DEFAULT 'complete'`},
+		{"diagnostic_alert_events", "severity", `ALTER TABLE diagnostic_alert_events ADD COLUMN severity TEXT NOT NULL DEFAULT 'info'`},
+		{"diagnostic_alert_events", "title", `ALTER TABLE diagnostic_alert_events ADD COLUMN title TEXT NOT NULL DEFAULT ''`},
+		{"diagnostic_alert_events", "entity_id", `ALTER TABLE diagnostic_alert_events ADD COLUMN entity_id TEXT NOT NULL DEFAULT ''`},
+		{"diagnostic_alert_events", "recommendation", `ALTER TABLE diagnostic_alert_events ADD COLUMN recommendation TEXT NOT NULL DEFAULT ''`},
+		{"diagnostic_alert_events", "data_quality_status", `ALTER TABLE diagnostic_alert_events ADD COLUMN data_quality_status TEXT NOT NULL DEFAULT 'complete'`},
+		{"diagnostic_alert_events", "window_start", `ALTER TABLE diagnostic_alert_events ADD COLUMN window_start DATETIME`},
+		{"diagnostic_alert_events", "window_end", `ALTER TABLE diagnostic_alert_events ADD COLUMN window_end DATETIME`},
+		{"notification_deliveries", "severity", `ALTER TABLE notification_deliveries ADD COLUMN severity TEXT NOT NULL DEFAULT 'info'`},
+		{"notification_deliveries", "title", `ALTER TABLE notification_deliveries ADD COLUMN title TEXT NOT NULL DEFAULT ''`},
+		{"notification_deliveries", "entity_id", `ALTER TABLE notification_deliveries ADD COLUMN entity_id TEXT NOT NULL DEFAULT ''`},
+		{"notification_deliveries", "recommendation", `ALTER TABLE notification_deliveries ADD COLUMN recommendation TEXT NOT NULL DEFAULT ''`},
+		{"notification_deliveries", "data_quality_status", `ALTER TABLE notification_deliveries ADD COLUMN data_quality_status TEXT NOT NULL DEFAULT 'complete'`},
+		{"notification_deliveries", "window_start", `ALTER TABLE notification_deliveries ADD COLUMN window_start DATETIME`},
+		{"notification_deliveries", "window_end", `ALTER TABLE notification_deliveries ADD COLUMN window_end DATETIME`},
 	} {
 		rows, queryErr := db.Query(`PRAGMA table_info(` + migration.table + `)`)
 		if queryErr != nil {
@@ -457,4 +481,342 @@ func (s *Store) GetAppSetting(key string) (string, error) {
 func (s *Store) SaveAppSetting(key, value string) error {
 	_, err := s.DB.Exec(`INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value)
 	return err
+}
+
+func (s *Store) ReconcileDiagnosticAlerts(clusterID int64, findings []domain.DiagnosticFinding, at time.Time, pendingObservations int, dataQualityStatus string) ([]domain.DiagnosticAlertEvent, error) {
+	if pendingObservations < 1 {
+		pendingObservations = 2
+	}
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	active := make(map[string]domain.DiagnosticFinding, len(findings))
+	for _, f := range findings {
+		entity := ""
+		if len(f.Evidence) > 0 {
+			entity = f.Evidence[0].EntityID
+		}
+		if entity == "" {
+			entity = f.ID
+		}
+		key := f.Code + ":" + entity
+		if f.Code == "" {
+			continue
+		}
+		active[key] = f
+	}
+	rows, err := tx.Query(`SELECT id,dedupe_key,rule_code,entity_id,severity,title,summary,recommendation,data_quality_status,state,pending_count,first_seen_at,last_seen_at,fired_at,resolved_at,updated_at FROM diagnostic_alerts WHERE cluster_id=?`, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	existing := map[string]domain.DiagnosticAlert{}
+	for rows.Next() {
+		var a domain.DiagnosticAlert
+		if err := rows.Scan(&a.ID, &a.DedupeKey, &a.RuleCode, &a.EntityID, &a.Severity, &a.Title, &a.Summary, &a.Recommendation, &a.DataQualityStatus, &a.State, &a.PendingCount, &a.FirstSeenAt, &a.LastSeenAt, &a.FiredAt, &a.ResolvedAt, &a.UpdatedAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		existing[a.DedupeKey] = a
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	events := make([]domain.DiagnosticAlertEvent, 0)
+	addEvent := func(a domain.DiagnosticAlert, transition, summary string) error {
+		res, e := tx.Exec(`INSERT INTO diagnostic_alert_events(alert_id,cluster_id,dedupe_key,transition,occurred_at,summary,severity,title,entity_id,recommendation,data_quality_status,window_start,window_end) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, a.ID, clusterID, a.DedupeKey, transition, at.UTC(), summary, a.Severity, a.Title, a.EntityID, a.Recommendation, a.DataQualityStatus, a.FirstSeenAt, a.LastSeenAt)
+		if e != nil {
+			return e
+		}
+		id, e := res.LastInsertId()
+		if e == nil {
+			events = append(events, domain.DiagnosticAlertEvent{ID: id, AlertID: a.ID, ClusterID: clusterID, DedupeKey: a.DedupeKey, Transition: transition, OccurredAt: at.UTC(), Summary: summary, Severity: a.Severity, Title: a.Title, EntityID: a.EntityID, Recommendation: a.Recommendation, DataQualityStatus: a.DataQualityStatus, WindowStart: a.FirstSeenAt, WindowEnd: a.LastSeenAt})
+			_, e = tx.Exec(`INSERT INTO notification_deliveries(event_id,cluster_id,dedupe_key,transition,summary,severity,title,entity_id,recommendation,data_quality_status,window_start,window_end,status,attempts,next_attempt_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'queued',0,?,?,?)`, id, clusterID, a.DedupeKey, transition, summary, a.Severity, a.Title, a.EntityID, a.Recommendation, a.DataQualityStatus, a.FirstSeenAt, a.LastSeenAt, at.UTC(), at.UTC(), at.UTC())
+		}
+		return e
+	}
+	for key, f := range active {
+		a, ok := existing[key]
+		entity := ""
+		if len(f.Evidence) > 0 {
+			entity = f.Evidence[0].EntityID
+		}
+		if entity == "" {
+			entity = f.ID
+		}
+		if !ok {
+			a = domain.DiagnosticAlert{ClusterID: clusterID, DedupeKey: key, RuleCode: f.Code, EntityID: entity, Severity: f.Severity, Title: f.Title, Summary: f.Summary, Recommendation: f.Recommendation, DataQualityStatus: dataQualityStatus, State: "pending", PendingCount: 0, FirstSeenAt: at.UTC(), LastSeenAt: at.UTC(), UpdatedAt: at.UTC()}
+			if dataQualityStatus == "complete" {
+				a.PendingCount = 1
+			}
+			res, e := tx.Exec(`INSERT INTO diagnostic_alerts(cluster_id,dedupe_key,rule_code,entity_id,severity,title,summary,recommendation,data_quality_status,state,pending_count,first_seen_at,last_seen_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, a.ClusterID, a.DedupeKey, a.RuleCode, a.EntityID, a.Severity, a.Title, a.Summary, a.Recommendation, a.DataQualityStatus, a.State, a.PendingCount, a.FirstSeenAt, a.LastSeenAt, a.UpdatedAt)
+			if e != nil {
+				return nil, e
+			}
+			a.ID, e = res.LastInsertId()
+			if e != nil {
+				return nil, e
+			}
+			if pendingObservations == 1 && dataQualityStatus == "complete" {
+				a.State = "firing"
+				fired := at.UTC()
+				a.FiredAt = &fired
+				if _, e = tx.Exec(`UPDATE diagnostic_alerts SET state='firing',fired_at=? WHERE id=?`, fired, a.ID); e != nil {
+					return nil, e
+				}
+				if e = addEvent(a, "firing", a.Summary); e != nil {
+					return nil, e
+				}
+			}
+			continue
+		}
+		reopened := a.State == "resolved"
+		if reopened {
+			a.State = "pending"
+			a.PendingCount = 0
+			if dataQualityStatus == "complete" {
+				a.PendingCount = 1
+			}
+			a.FirstSeenAt = at.UTC()
+			a.FiredAt = nil
+			a.ResolvedAt = nil
+		}
+		a.Severity = f.Severity
+		a.Title = f.Title
+		a.Summary = f.Summary
+		a.Recommendation = f.Recommendation
+		a.DataQualityStatus = dataQualityStatus
+		a.LastSeenAt = at.UTC()
+		a.UpdatedAt = at.UTC()
+		if a.State == "pending" && dataQualityStatus == "complete" {
+			if !reopened {
+				a.PendingCount++
+			}
+			if a.PendingCount >= pendingObservations {
+				a.State = "firing"
+				fired := at.UTC()
+				a.FiredAt = &fired
+				if e := addEvent(a, "firing", a.Summary); e != nil {
+					return nil, e
+				}
+			}
+		}
+		if _, err = tx.Exec(`UPDATE diagnostic_alerts SET severity=?,title=?,summary=?,recommendation=?,data_quality_status=?,state=?,pending_count=?,last_seen_at=?,fired_at=?,updated_at=? WHERE id=?`, a.Severity, a.Title, a.Summary, a.Recommendation, a.DataQualityStatus, a.State, a.PendingCount, a.LastSeenAt, a.FiredAt, a.UpdatedAt, a.ID); err != nil {
+			return nil, err
+		}
+	}
+	for key, a := range existing {
+		_, stillActive := active[key]
+		if stillActive || (a.State != "pending" && a.State != "firing") {
+			continue
+		}
+		if dataQualityStatus != "complete" {
+			if _, err = tx.Exec(`UPDATE diagnostic_alerts SET data_quality_status='partial',updated_at=? WHERE id=?`, at.UTC(), a.ID); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		previousState := a.State
+		a.DataQualityStatus = dataQualityStatus
+		a.State = "resolved"
+		resolved := at.UTC()
+		a.ResolvedAt = &resolved
+		a.UpdatedAt = resolved
+		if _, err = tx.Exec(`UPDATE diagnostic_alerts SET state='resolved',resolved_at=?,data_quality_status=?,updated_at=? WHERE id=?`, resolved, a.DataQualityStatus, resolved, a.ID); err != nil {
+			return nil, err
+		}
+		if previousState != "pending" {
+			if err = addEvent(a, "resolved", "Condition no longer present in the latest successful diagnostic evaluation."); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if _, err = tx.Exec(`DELETE FROM diagnostic_alert_events WHERE cluster_id=? AND id NOT IN (SELECT id FROM diagnostic_alert_events WHERE cluster_id=? ORDER BY occurred_at DESC,id DESC LIMIT 2000)`, clusterID, clusterID); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(`DELETE FROM notification_deliveries WHERE cluster_id=? AND id NOT IN (SELECT id FROM notification_deliveries WHERE cluster_id=? ORDER BY created_at DESC,id DESC LIMIT 2000)`, clusterID, clusterID); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(`DELETE FROM diagnostic_alerts WHERE cluster_id=? AND state='resolved' AND id NOT IN (SELECT id FROM diagnostic_alerts WHERE cluster_id=? AND state='resolved' ORDER BY updated_at DESC,id DESC LIMIT 5000)`, clusterID, clusterID); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return events, nil
+}
+
+func (s *Store) ListDiagnosticAlerts(clusterID int64, state string, limit int) ([]domain.DiagnosticAlert, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	query := `SELECT id,cluster_id,dedupe_key,rule_code,entity_id,severity,title,summary,recommendation,data_quality_status,state,pending_count,first_seen_at,last_seen_at,fired_at,resolved_at,updated_at FROM diagnostic_alerts WHERE cluster_id=?`
+	args := []any{clusterID}
+	if state != "" {
+		query += ` AND state=?`
+		args = append(args, state)
+	}
+	query += ` ORDER BY updated_at DESC,id DESC LIMIT ?`
+	args = append(args, limit)
+	rows, err := s.DB.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]domain.DiagnosticAlert, 0)
+	for rows.Next() {
+		var a domain.DiagnosticAlert
+		if err = rows.Scan(&a.ID, &a.ClusterID, &a.DedupeKey, &a.RuleCode, &a.EntityID, &a.Severity, &a.Title, &a.Summary, &a.Recommendation, &a.DataQualityStatus, &a.State, &a.PendingCount, &a.FirstSeenAt, &a.LastSeenAt, &a.FiredAt, &a.ResolvedAt, &a.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+func (s *Store) ListDiagnosticAlertEvents(clusterID int64, limit int) ([]domain.DiagnosticAlertEvent, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	rows, err := s.DB.Query(`SELECT id,alert_id,cluster_id,dedupe_key,transition,occurred_at,summary,severity,title,entity_id,recommendation,data_quality_status,window_start,window_end FROM diagnostic_alert_events WHERE cluster_id=? ORDER BY occurred_at DESC,id DESC LIMIT ?`, clusterID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]domain.DiagnosticAlertEvent, 0)
+	for rows.Next() {
+		var e domain.DiagnosticAlertEvent
+		var windowStart, windowEnd sql.NullTime
+		if err = rows.Scan(&e.ID, &e.AlertID, &e.ClusterID, &e.DedupeKey, &e.Transition, &e.OccurredAt, &e.Summary, &e.Severity, &e.Title, &e.EntityID, &e.Recommendation, &e.DataQualityStatus, &windowStart, &windowEnd); err != nil {
+			return nil, err
+		}
+		e.WindowStart = e.OccurredAt
+		e.WindowEnd = e.OccurredAt
+		if windowStart.Valid {
+			e.WindowStart = windowStart.Time
+		}
+		if windowEnd.Valid {
+			e.WindowEnd = windowEnd.Time
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+var _ repository.DiagnosticAlertRepository = (*Store)(nil)
+
+func (s *Store) ListDueNotificationDeliveries(now time.Time, limit int) ([]domain.NotificationDelivery, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	rows, err := s.DB.Query(`SELECT id,event_id,cluster_id,dedupe_key,transition,summary,severity,title,entity_id,recommendation,data_quality_status,window_start,window_end,status,attempts,next_attempt_at,last_error,created_at,updated_at FROM notification_deliveries WHERE status IN ('queued','retry','sending') AND next_attempt_at<=? ORDER BY next_attempt_at,id LIMIT ?`, now.UTC(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]domain.NotificationDelivery, 0)
+	for rows.Next() {
+		var v domain.NotificationDelivery
+		var windowStart, windowEnd sql.NullTime
+		if err = rows.Scan(&v.ID, &v.EventID, &v.ClusterID, &v.DedupeKey, &v.Transition, &v.Summary, &v.Severity, &v.Title, &v.EntityID, &v.Recommendation, &v.DataQualityStatus, &windowStart, &windowEnd, &v.Status, &v.Attempts, &v.NextAttemptAt, &v.LastError, &v.CreatedAt, &v.UpdatedAt); err != nil {
+			return nil, err
+		}
+		v.WindowStart = v.CreatedAt
+		v.WindowEnd = v.CreatedAt
+		if windowStart.Valid {
+			v.WindowStart = windowStart.Time
+		}
+		if windowEnd.Valid {
+			v.WindowEnd = windowEnd.Time
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+func (s *Store) UpdateNotificationDelivery(v domain.NotificationDelivery) error {
+	_, err := s.DB.Exec(`UPDATE notification_deliveries SET status=?,attempts=?,next_attempt_at=?,last_error=?,updated_at=? WHERE id=?`, v.Status, v.Attempts, v.NextAttemptAt, v.LastError, time.Now().UTC(), v.ID)
+	return err
+}
+func (s *Store) ListNotificationDeliveries(clusterID int64, limit int) ([]domain.NotificationDelivery, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	rows, err := s.DB.Query(`SELECT id,event_id,cluster_id,dedupe_key,transition,summary,severity,title,entity_id,recommendation,data_quality_status,window_start,window_end,status,attempts,next_attempt_at,last_error,created_at,updated_at FROM notification_deliveries WHERE cluster_id=? ORDER BY created_at DESC,id DESC LIMIT ?`, clusterID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]domain.NotificationDelivery, 0)
+	for rows.Next() {
+		var v domain.NotificationDelivery
+		var windowStart, windowEnd sql.NullTime
+		if err = rows.Scan(&v.ID, &v.EventID, &v.ClusterID, &v.DedupeKey, &v.Transition, &v.Summary, &v.Severity, &v.Title, &v.EntityID, &v.Recommendation, &v.DataQualityStatus, &windowStart, &windowEnd, &v.Status, &v.Attempts, &v.NextAttemptAt, &v.LastError, &v.CreatedAt, &v.UpdatedAt); err != nil {
+			return nil, err
+		}
+		v.WindowStart = v.CreatedAt
+		v.WindowEnd = v.CreatedAt
+		if windowStart.Valid {
+			v.WindowStart = windowStart.Time
+		}
+		if windowEnd.Valid {
+			v.WindowEnd = windowEnd.Time
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+var _ repository.NotificationRepository = (*Store)(nil)
+
+func (s *Store) GetDiagnosticScheduleConfig(clusterID int64) (domain.DiagnosticScheduleConfig, error) {
+	var v domain.DiagnosticScheduleConfig
+	var enabled int
+	err := s.DB.QueryRow(`SELECT enabled,interval_seconds,updated_at FROM diagnostic_schedule_configs WHERE cluster_id=?`, clusterID).Scan(&enabled, &v.IntervalSeconds, &v.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.DiagnosticScheduleConfig{ClusterID: clusterID, Enabled: false, IntervalSeconds: 300}, nil
+	}
+	if err != nil {
+		return v, err
+	}
+	v.ClusterID = clusterID
+	v.Enabled = enabled != 0
+	return v, nil
+}
+func (s *Store) SaveDiagnosticScheduleConfig(v domain.DiagnosticScheduleConfig) (domain.DiagnosticScheduleConfig, error) {
+	if v.ClusterID <= 0 {
+		return v, fmt.Errorf("cluster_id is required")
+	}
+	if v.IntervalSeconds < 60 || v.IntervalSeconds > 86400 {
+		return v, fmt.Errorf("diagnostic interval must be between 60 and 86400 seconds")
+	}
+	v.UpdatedAt = time.Now().UTC()
+	enabled := 0
+	if v.Enabled {
+		enabled = 1
+	}
+	_, err := s.DB.Exec(`INSERT INTO diagnostic_schedule_configs(cluster_id,enabled,interval_seconds,updated_at) VALUES(?,?,?,?) ON CONFLICT(cluster_id) DO UPDATE SET enabled=excluded.enabled,interval_seconds=excluded.interval_seconds,updated_at=excluded.updated_at`, v.ClusterID, enabled, v.IntervalSeconds, v.UpdatedAt)
+	return v, err
+}
+
+var _ repository.DiagnosticScheduleRepository = (*Store)(nil)
+
+func (s *Store) ListDiagnosticScheduleConfigs() ([]domain.DiagnosticScheduleConfig, error) {
+	rows, err := s.DB.Query(`SELECT cluster_id,enabled,interval_seconds,updated_at FROM diagnostic_schedule_configs ORDER BY cluster_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]domain.DiagnosticScheduleConfig, 0)
+	for rows.Next() {
+		var v domain.DiagnosticScheduleConfig
+		var enabled int
+		if err = rows.Scan(&v.ClusterID, &enabled, &v.IntervalSeconds, &v.UpdatedAt); err != nil {
+			return nil, err
+		}
+		v.Enabled = enabled != 0
+		out = append(out, v)
+	}
+	return out, rows.Err()
 }

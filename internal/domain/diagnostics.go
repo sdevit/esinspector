@@ -277,3 +277,70 @@ type DiagnosticRun struct {
 	Summary      DiagnosticSummary `json:"summary"`
 	Report       json.RawMessage   `json:"report"`
 }
+
+// DiagnosticAlert is the durable lifecycle record for one rule/entity pair.
+type DiagnosticAlert struct {
+	ID                int64              `json:"id"`
+	ClusterID         int64              `json:"cluster_id"`
+	DedupeKey         string             `json:"dedupe_key"`
+	RuleCode          string             `json:"rule_code"`
+	EntityID          string             `json:"entity_id,omitempty"`
+	Severity          DiagnosticSeverity `json:"severity"`
+	Title             string             `json:"title"`
+	Summary           string             `json:"summary"`
+	Recommendation    string             `json:"recommendation,omitempty"`
+	DataQualityStatus string             `json:"data_quality_status"`
+	State             string             `json:"state"`
+	PendingCount      int                `json:"pending_count"`
+	FirstSeenAt       time.Time          `json:"first_seen_at"`
+	LastSeenAt        time.Time          `json:"last_seen_at"`
+	FiredAt           *time.Time         `json:"fired_at,omitempty"`
+	ResolvedAt        *time.Time         `json:"resolved_at,omitempty"`
+	UpdatedAt         time.Time          `json:"updated_at"`
+}
+
+type DiagnosticAlertEvent struct {
+	ID                int64              `json:"id"`
+	AlertID           int64              `json:"alert_id"`
+	ClusterID         int64              `json:"cluster_id"`
+	DedupeKey         string             `json:"dedupe_key"`
+	Transition        string             `json:"transition"`
+	OccurredAt        time.Time          `json:"occurred_at"`
+	Summary           string             `json:"summary"`
+	Severity          DiagnosticSeverity `json:"severity"`
+	Title             string             `json:"title"`
+	EntityID          string             `json:"entity_id,omitempty"`
+	Recommendation    string             `json:"recommendation,omitempty"`
+	DataQualityStatus string             `json:"data_quality_status"`
+	WindowStart       time.Time          `json:"window_start"`
+	WindowEnd         time.Time          `json:"window_end"`
+}
+
+type NotificationDelivery struct {
+	ID                int64              `json:"id"`
+	EventID           int64              `json:"event_id"`
+	ClusterID         int64              `json:"cluster_id"`
+	DedupeKey         string             `json:"dedupe_key"`
+	Transition        string             `json:"transition"`
+	Summary           string             `json:"summary"`
+	Severity          DiagnosticSeverity `json:"severity"`
+	Title             string             `json:"title"`
+	EntityID          string             `json:"entity_id,omitempty"`
+	Recommendation    string             `json:"recommendation,omitempty"`
+	DataQualityStatus string             `json:"data_quality_status"`
+	WindowStart       time.Time          `json:"window_start"`
+	WindowEnd         time.Time          `json:"window_end"`
+	Status            string             `json:"status"`
+	Attempts          int                `json:"attempts"`
+	NextAttemptAt     time.Time          `json:"next_attempt_at"`
+	LastError         string             `json:"last_error,omitempty"`
+	CreatedAt         time.Time          `json:"created_at"`
+	UpdatedAt         time.Time          `json:"updated_at"`
+}
+
+type DiagnosticScheduleConfig struct {
+	ClusterID       int64     `json:"cluster_id"`
+	Enabled         bool      `json:"enabled"`
+	IntervalSeconds int       `json:"interval_seconds"`
+	UpdatedAt       time.Time `json:"updated_at,omitempty"`
+}

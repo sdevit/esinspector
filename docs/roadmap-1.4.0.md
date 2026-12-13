@@ -32,11 +32,11 @@ Move Inspect from cluster visibility toward continuous, explainable operational 
 
 ### P1 — Continuous diagnostics and alert delivery
 
-- [ ] Add an opt-in, bounded diagnostic schedule per cluster. Keep the existing 10-second metrics sampler separate from expensive full diagnostics and allocation explain calls.
-- [ ] Define concurrency, timeout, jitter, backoff, cancellation, cluster removal and shutdown semantics. Never let overlapping runs accumulate.
-- [ ] Persist alert state transitions (firing/resolved), deduplicate by cluster/rule/entity, and retain evidence references.
-- [ ] Add webhook delivery with secret-safe configuration, retry/backoff, delivery history and a test-notification action.
-- [ ] Alert payloads must include severity, affected entities, observed window, data-quality status and recommended verification; no root-cause certainty claims.
+- [x] Add an opt-in, bounded per-cluster diagnostic schedule. Keep the existing 10-second metrics sampler separate from expensive full diagnostics and allocation explain calls; new clusters default to disabled.
+- [x] Define concurrency, timeout, jitter, backoff, cancellation, cluster removal and shutdown semantics. Global concurrency is semaphore-bounded; per-cluster overlap is prevented; cluster deletion and shutdown cancel and join tasks.
+- [x] Persist Pending → Firing → Resolved alert state transitions, deduplicate by cluster/rule/entity, and retain severity, entity, observation window, data quality and verification recommendation.
+- [x] Add encrypted webhook configuration, public-DNS/SSRF validation, pinned-IP HTTPS delivery, bounded retry/backoff, persistent delivery history and test-notification action.
+- [x] Alert payloads include severity, affected entities, observed window, data-quality status and recommended verification; no root-cause certainty claims.
 
 ### P1 — Slow-log investigation
 
@@ -73,7 +73,7 @@ Move Inspect from cluster visibility toward continuous, explainable operational 
 
 1. **1.4.0-A Performance history** — finish 6h query/storage benchmarks and UI, then define a roll-up design for longer history.
 2. **1.4.0-B Slow-log analysis** — local parser, normalized event model, privacy controls, export and GC/performance correlation.
-3. **1.4.0-C Diagnostic scheduling** — opt-in schedule, bounded collection, persistent state transitions and webhook delivery.
+3. **1.4.0-C Diagnostic scheduling** — implemented opt-in schedule, bounded collection, persistent state transitions and secure webhook delivery; third-party live endpoint certification remains pending.
 4. **1.4.0-D Safe operations preview** — operation catalog, impact preview, confirmation and audit without broadening write access prematurely.
 5. **1.4.0 release candidate** — extend Playwright, mock contract tests, performance regression checks, upgrade/rollback checks, cross-platform packaging and provenance verification.
 

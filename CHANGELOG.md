@@ -1,5 +1,43 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Opt-in per-cluster scheduled diagnostics, independent from the 10-second performance sampler, with bounded concurrency, per-run timeout, jitter, exponential backoff and cancellation on cluster deletion/shutdown.
+- Persistent Pending → Firing → Resolved alert lifecycle with cluster/rule/entity deduplication, partial-data protection, recovery transitions and bounded SQLite history.
+- Encrypted webhook URL configuration, public-DNS/SSRF validation, pinned-IP HTTPS delivery, retry queue, delivery history and test-notification action.
+- Diagnostics UI for schedule configuration, alert/event history and webhook delivery status.
+
+### Security
+- Webhook URLs are AES-256-GCM encrypted using `INSPECTOR_WEBHOOK_ENCRYPTION_KEY`; only public HTTPS DNS endpoints on port 443 are allowed. Redirects and environment proxies are disabled.
+
+### Documentation
+- Added `docs/continuous-diagnostics-alerting-1.4.0.md` and `docs/continuous-diagnostics-alerting-1.4.0.zh-CN.md`.
+
+### Added
+- Performance Analyzer history windows up to 6 hours, with 2h/6h queries and extended Offline Analysis evidence export.
+- Offline slow-log import for JSON/NDJSON and common Elasticsearch-style Java logs, with normalized events, query-shape fingerprints, literal redaction, top-query summaries and bounded GC/performance correlation.
+- Reproducible synthetic 1/10/50-node six-hour storage benchmark and a documented 24-hour/7-day roll-up design proposal.
+- GitHub community health files, issue forms, pull request checklist, contribution guide, security policy, support guide, governance and code ownership documentation.
+- Apache-2.0 license and project attribution notice.
+- CodeQL, Gitleaks and Dependency Review workflows; automatic PR labels.
+- Release SBOM generation and artifact provenance / SBOM attestations.
+- Installation, upgrade and troubleshooting guides.
+- Repository formatting defaults via `.editorconfig` and `.gitattributes`.
+
+### Security
+- Offline slow-log import caps file expansion and event counts, removes raw query source and redacts scalar query literals before evidence export.
+
+### Fixed
+- Keep historical backfill samples out of the five-minute in-memory hot tier; only recent observations are retained there.
+
+### Changed
+- Write new performance history into thirty-minute TSDB buckets for lower query and disk overhead while retaining read/expiry compatibility with existing five-minute bucket data.
+- Performance trends now compare node CPU/heap averages, peaks and deltas, expose sample coverage and gaps, and rank thread-pool hotspots with pool-local reset handling.
+- README now reflects Inspect 1.2.0 and links to the current contribution, release, installation and troubleshooting documentation.
+- CI and Release workflows enforce actionlint, Go formatting, full Go validation and the complete frontend test suite.
+- Dependabot now monitors the frontend lockfile under `/web`.
+
 ## [1.3.0] - 2026-12-13
 
 ### Added
@@ -53,29 +91,3 @@
 - SQLite cluster credentials are not encrypted at rest. The database file is created with owner-only permissions; protect database sidecars and backups.
 - The web UI has no login or application-level authorization. Keep the listener on loopback or put remote access behind a trusted authenticated TLS boundary.
 - Diagnostics are evidence-based hypotheses and recommendations, not proof of root cause.
-
-## [Unreleased]
-
-### Added
-- Performance Analyzer history windows up to 6 hours, with 2h/6h queries and extended Offline Analysis evidence export.
-- Offline slow-log import for JSON/NDJSON and common Elasticsearch-style Java logs, with normalized events, query-shape fingerprints, literal redaction, top-query summaries and bounded GC/performance correlation.
-- Reproducible synthetic 1/10/50-node six-hour storage benchmark and a documented 24-hour/7-day roll-up design proposal.
-- GitHub community health files, issue forms, pull request checklist, contribution guide, security policy, support guide, governance and code ownership documentation.
-- Apache-2.0 license and project attribution notice.
-- CodeQL, Gitleaks and Dependency Review workflows; automatic PR labels.
-- Release SBOM generation and artifact provenance / SBOM attestations.
-- Installation, upgrade and troubleshooting guides.
-- Repository formatting defaults via `.editorconfig` and `.gitattributes`.
-
-### Security
-- Offline slow-log import caps file expansion and event counts, removes raw query source and redacts scalar query literals before evidence export.
-
-### Fixed
-- Keep historical backfill samples out of the five-minute in-memory hot tier; only recent observations are retained there.
-
-### Changed
-- Write new performance history into thirty-minute TSDB buckets for lower query and disk overhead while retaining read/expiry compatibility with existing five-minute bucket data.
-- Performance trends now compare node CPU/heap averages, peaks and deltas, expose sample coverage and gaps, and rank thread-pool hotspots with pool-local reset handling.
-- README now reflects Inspect 1.2.0 and links to the current contribution, release, installation and troubleshooting documentation.
-- CI and Release workflows enforce actionlint, Go formatting, full Go validation and the complete frontend test suite.
-- Dependabot now monitors the frontend lockfile under `/web`.

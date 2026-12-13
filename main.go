@@ -80,6 +80,7 @@ func main() {
 		}
 	}
 	cancel()
+	api.Wait()
 	if err := app.Shutdown(); err != nil {
 		log.Printf("HTTP server shutdown: %v", err)
 	}

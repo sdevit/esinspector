@@ -298,3 +298,185 @@ INSERT INTO operation_audit(id,cluster_id,method,path,body,status_code,duration_
 		t.Fatalf("database mode = %o, want 600", got)
 	}
 }
+
+func TestDiagnosticAlertLifecycleDedupResolveAndReopen(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "alerts.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	cluster, err := s.SaveCluster(Cluster{Name: "alerts", Endpoint: "http://127.0.0.1:9200"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	finding := domain.DiagnosticFinding{ID: "heap:node-a", Code: "JVM_HEAP_PRESSURE", Severity: domain.DiagnosticWarning, Title: "Heap pressure", Summary: "Heap is high"}
+	at := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	events, err := s.ReconcileDiagnosticAlerts(cluster.ID, []domain.DiagnosticFinding{finding}, at, 2, "complete")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 0 {
+		t.Fatalf("pending alert emitted event: %+v", events)
+	}
+	alerts, err := s.ListDiagnosticAlerts(cluster.ID, "pending", 10)
+	if err != nil || len(alerts) != 1 || alerts[0].PendingCount != 1 {
+		t.Fatalf("pending state: %+v err=%v", alerts, err)
+	}
+	events, err = s.ReconcileDiagnosticAlerts(cluster.ID, []domain.DiagnosticFinding{finding}, at.Add(time.Minute), 2, "complete")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Transition != "firing" {
+		t.Fatalf("expected firing event: %+v", events)
+	}
+	events, err = s.ReconcileDiagnosticAlerts(cluster.ID, []domain.DiagnosticFinding{finding}, at.Add(2*time.Minute), 2, "complete")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 0 {
+		t.Fatalf("duplicate firing event: %+v", events)
+	}
+	events, err = s.ReconcileDiagnosticAlerts(cluster.ID, nil, at.Add(3*time.Minute), 2, "partial")
+	if err != nil || len(events) != 0 {
+		t.Fatalf("incomplete diagnostic must not resolve alert: events=%+v err=%v", events, err)
+	}
+	stillFiring, err := s.ListDiagnosticAlerts(cluster.ID, "firing", 10)
+	if err != nil || len(stillFiring) != 1 {
+		t.Fatalf("incomplete evidence resolved alert: %+v err=%v", stillFiring, err)
+	}
+	events, err = s.ReconcileDiagnosticAlerts(cluster.ID, nil, at.Add(4*time.Minute), 2, "complete")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Transition != "resolved" {
+		t.Fatalf("expected recovery event: %+v", events)
+	}
+	events, err = s.ReconcileDiagnosticAlerts(cluster.ID, []domain.DiagnosticFinding{finding}, at.Add(4*time.Minute), 2, "complete")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 0 {
+		t.Fatalf("reopened alert fired too early: %+v", events)
+	}
+	events, err = s.ReconcileDiagnosticAlerts(cluster.ID, []domain.DiagnosticFinding{finding}, at.Add(5*time.Minute), 2, "complete")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Transition != "firing" {
+		t.Fatalf("reopened alert did not fire: %+v", events)
+	}
+	history, err := s.ListDiagnosticAlertEvents(cluster.ID, 20)
+	if err != nil || len(history) != 3 {
+		t.Fatalf("event history: %d err=%v", len(history), err)
+	}
+	if err = s.DeleteCluster(cluster.ID); err != nil {
+		t.Fatal(err)
+	}
+	alerts, err = s.ListDiagnosticAlerts(cluster.ID, "", 10)
+	if err != nil || len(alerts) != 0 {
+		t.Fatalf("alerts not cascade-deleted: %+v err=%v", alerts, err)
+	}
+	history, err = s.ListDiagnosticAlertEvents(cluster.ID, 10)
+	if err != nil || len(history) != 0 {
+		t.Fatalf("events not cascade-deleted: %+v err=%v", history, err)
+	}
+}
+
+func TestAlertTransitionsCreateDurableNotificationOutbox(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "notification-outbox.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	cluster, err := s.SaveCluster(Cluster{Name: "outbox", Endpoint: "http://127.0.0.1:9200"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	finding := domain.DiagnosticFinding{ID: "node-1", Code: "NODE_HEAP_HIGH", Severity: domain.DiagnosticWarning, Title: "Heap high", Summary: "Heap usage is high", Recommendation: "Verify heap pressure and GC behavior", Evidence: []domain.DiagnosticEvidence{{EntityID: "node:node-1"}}}
+	at := time.Now().UTC()
+	if _, err = s.ReconcileDiagnosticAlerts(cluster.ID, []domain.DiagnosticFinding{finding}, at, 1, "complete"); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.ListNotificationDeliveries(cluster.ID, 10)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("outbox rows=%+v err=%v", rows, err)
+	}
+	if rows[0].Status != "queued" || rows[0].Transition != "firing" || rows[0].Attempts != 0 || rows[0].Severity != domain.DiagnosticWarning || rows[0].EntityID != "node:node-1" || rows[0].Recommendation == "" || rows[0].DataQualityStatus != "complete" || rows[0].WindowStart.IsZero() || rows[0].WindowEnd.IsZero() {
+		t.Fatalf("unexpected queued delivery payload: %+v", rows[0])
+	}
+	rows[0].Status = "sent"
+	rows[0].Attempts = 1
+	if err = s.UpdateNotificationDelivery(rows[0]); err != nil {
+		t.Fatal(err)
+	}
+	due, err := s.ListDueNotificationDeliveries(time.Now().Add(time.Minute), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(due) != 0 {
+		t.Fatalf("sent delivery returned as due: %+v", due)
+	}
+}
+
+func TestDiagnosticScheduleDefaultsDisabledAndValidatesInterval(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "schedule.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	c, err := s.SaveCluster(Cluster{Name: "schedule", Endpoint: "http://127.0.0.1:9200"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := s.GetDiagnosticScheduleConfig(c.ID)
+	if err != nil || cfg.Enabled || cfg.IntervalSeconds != 300 {
+		t.Fatalf("default schedule: %+v err=%v", cfg, err)
+	}
+	if _, err = s.SaveDiagnosticScheduleConfig(domain.DiagnosticScheduleConfig{ClusterID: c.ID, Enabled: true, IntervalSeconds: 30}); err == nil {
+		t.Fatal("too-short diagnostic interval accepted")
+	}
+	cfg, err = s.SaveDiagnosticScheduleConfig(domain.DiagnosticScheduleConfig{ClusterID: c.ID, Enabled: true, IntervalSeconds: 900})
+	if err != nil || !cfg.Enabled || cfg.IntervalSeconds != 900 {
+		t.Fatalf("save schedule: %+v err=%v", cfg, err)
+	}
+	if err = s.DeleteCluster(c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.GetDiagnosticScheduleConfig(c.ID); err != nil {
+		t.Fatalf("deleted cluster schedule should fall back to disabled default: %v", err)
+	}
+}
+
+func TestPartialEvidenceDoesNotAdvancePendingAlert(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "partial-alert.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	cluster, err := s.SaveCluster(Cluster{Name: "partial", Endpoint: "http://127.0.0.1:9200"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	finding := domain.DiagnosticFinding{ID: "heap-node", Code: "HEAP_PRESSURE", Severity: domain.DiagnosticWarning, Title: "Heap pressure", Summary: "Heap high"}
+	at := time.Now().UTC()
+	for i := 0; i < 2; i++ {
+		if _, err = s.ReconcileDiagnosticAlerts(cluster.ID, []domain.DiagnosticFinding{finding}, at.Add(time.Duration(i)*time.Minute), 2, "partial"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alerts, err := s.ListDiagnosticAlerts(cluster.ID, "pending", 10)
+	if err != nil || len(alerts) != 1 || alerts[0].PendingCount != 0 || alerts[0].DataQualityStatus != "partial" {
+		t.Fatalf("partial evidence advanced alert: %+v err=%v", alerts, err)
+	}
+	if _, err = s.ReconcileDiagnosticAlerts(cluster.ID, []domain.DiagnosticFinding{finding}, at.Add(2*time.Minute), 2, "complete"); err != nil {
+		t.Fatal(err)
+	}
+	alerts, err = s.ListDiagnosticAlerts(cluster.ID, "pending", 10)
+	if err != nil || len(alerts) != 1 || alerts[0].PendingCount != 1 {
+		t.Fatalf("first complete observation not counted: %+v err=%v", alerts, err)
+	}
+	events, err := s.ReconcileDiagnosticAlerts(cluster.ID, []domain.DiagnosticFinding{finding}, at.Add(3*time.Minute), 2, "complete")
+	if err != nil || len(events) != 1 || events[0].Transition != "firing" {
+		t.Fatalf("second complete observation did not fire: %+v err=%v", events, err)
+	}
+}
