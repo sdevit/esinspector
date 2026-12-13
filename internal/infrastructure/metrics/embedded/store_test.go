@@ -359,3 +359,23 @@ func TestSixHourRetentionReadsSamplesAcrossHistoricalBuckets(t *testing.T) {
 		t.Fatalf("six-hour query lost bucket samples: %+v", rows)
 	}
 }
+
+func TestStoreHotTierDoesNotRetainHistoricalBackfill(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "metrics"), 6*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	now := time.Now().UTC().Truncate(time.Second)
+	old := performanceSample(31, "backfill-node", now.Add(-time.Hour))
+	recent := performanceSample(31, "backfill-node", now.Add(-time.Minute))
+	if err = store.SavePerformanceSamples([]domain.PerformanceSample{old, recent}); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.hot) != 1 {
+		t.Fatalf("hot tier retained %d samples after historical backfill; want only the recent sample", len(store.hot))
+	}
+	if store.hot[0].ObservedAt != recent.ObservedAt {
+		t.Fatalf("hot tier retained wrong sample: got %s want %s", store.hot[0].ObservedAt, recent.ObservedAt)
+	}
+}

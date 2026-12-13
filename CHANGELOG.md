@@ -58,12 +58,16 @@
 
 ### Added
 - Performance Analyzer history windows up to 6 hours, with 2h/6h queries and extended Offline Analysis evidence export.
+- Reproducible synthetic 1/10/50-node six-hour storage benchmark and a documented 24-hour/7-day roll-up design proposal.
 - GitHub community health files, issue forms, pull request checklist, contribution guide, security policy, support guide, governance and code ownership documentation.
 - Apache-2.0 license and project attribution notice.
 - CodeQL, Gitleaks and Dependency Review workflows; automatic PR labels.
 - Release SBOM generation and artifact provenance / SBOM attestations.
 - Installation, upgrade and troubleshooting guides.
 - Repository formatting defaults via `.editorconfig` and `.gitattributes`.
+
+### Fixed
+- Keep historical backfill samples out of the five-minute in-memory hot tier; only recent observations are retained there.
 
 ### Changed
 - README now reflects Inspect 1.2.0 and links to the current contribution, release, installation and troubleshooting documentation.

@@ -379,11 +379,20 @@ func (s *Store) SavePerformanceSamples(samples []domain.PerformanceSample) error
 	cutoff := now.Add(-s.hotWindow)
 	kept := s.hot[:0]
 	for _, item := range s.hot {
-		if !item.ObservedAt.Before(cutoff) {
+		if !item.ObservedAt.Before(cutoff) && !item.ObservedAt.After(now) {
 			kept = append(kept, item)
 		}
 	}
-	s.hot = append(kept, validSamples...)
+	// Backfilled historical samples belong only in TSDB. Retaining the whole
+	// write batch in the hot tier can pin hours of data (and large label maps)
+	// in memory even though the hot tier serves only the recent five-minute
+	// window.
+	for _, item := range validSamples {
+		if !item.ObservedAt.Before(cutoff) && !item.ObservedAt.After(now) {
+			kept = append(kept, item)
+		}
+	}
+	s.hot = kept
 	if len(s.hot) > maxHotSamples {
 		s.hot = append([]domain.PerformanceSample(nil), s.hot[len(s.hot)-maxHotSamples:]...)
 	}
