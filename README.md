@@ -5,7 +5,7 @@
 [![GitHub Issues](https://img.shields.io/github/issues/sdevit/esinspector)](https://github.com/sdevit/esinspector/issues)
 [![License](https://img.shields.io/github/license/sdevit/esinspector)](LICENSE)
 
-**Current release:** [v1.2.0](https://github.com/sdevit/esinspector/releases/tag/v1.2.0)
+**Current release:** [v1.3.0](https://github.com/sdevit/esinspector/releases/tag/v1.3.0)
 
 **License:** [Apache License 2.0](LICENSE)
 
@@ -36,17 +36,17 @@ Inspect is a local-first inspection and operations console for Elasticsearch, Op
 ## Releases and dependency updates
 
 - Dependabot checks GitHub Actions, Go modules and pnpm-locked frontend dependencies weekly, grouping related updates into pull requests.
-- Pushing a `v*` tag runs the release pipeline: frontend/backend validation, cross-compilation and GitHub Release publication.
+- Pushing a `v*` tag runs the release pipeline: frontend/backend validation, deterministic Elasticsearch-backed Playwright browser acceptance, cross-compilation and GitHub Release publication.
 - Release archives are provided for Linux (amd64/arm64), macOS (amd64/arm64) and Windows (amd64), with a `SHA256SUMS` file.
 - To rebuild an existing tagged release, run the **Release** workflow manually and provide its tag.
 
-The release notes are in [CHANGELOG.md](CHANGELOG.md); release acceptance records are tracked in [Release Readiness 1.2.0](docs/release-readiness-1.2.0.md), and the release procedure is documented in [Release Process](docs/release-process.md). See [CONTRIBUTING.md](CONTRIBUTING.md) for development and contribution rules, [SECURITY.md](SECURITY.md) for private vulnerability reporting, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community expectations.
+The release notes are in [CHANGELOG.md](CHANGELOG.md); release acceptance records are tracked in [Release Readiness 1.3.0](docs/release-readiness-1.3.0.md), and the release procedure is documented in [Release Process](docs/release-process.md). See [CONTRIBUTING.md](CONTRIBUTING.md) for development and contribution rules, [SECURITY.md](SECURITY.md) for private vulnerability reporting, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community expectations.
 
 Create a release by pushing a version tag, for example:
 
 ```bash
-git tag v1.2.0
-git push origin v1.2.0
+git tag v1.3.0
+git push origin v1.3.0
 ```
 
 ## Development
@@ -58,6 +58,16 @@ make web
 make test
 make build
 ./inspect
+```
+
+For browser-level release acceptance, build the embedded frontend, install Playwright Chromium once, then run:
+
+```bash
+cd web
+pnpm install --frozen-lockfile
+pnpm run build
+pnpm exec playwright install chromium
+pnpm run test:e2e
 ```
 
 The product name and executable are `Inspect` / `inspect`; the default listener is `127.0.0.1:8080` and the existing default database remains `~/.esinspector/data.db` (database file permissions are restricted to the current user). Cluster credentials are stored in SQLite and are **not encrypted at rest**; protect the database, WAL/SHM files and backups with operating-system permissions and encryption at rest where required. Binding to localhost is intentional: the UI has no login or application-level user authentication, so do not expose it to an untrusted network. HTTPS and access control for remote deployments must be provided by a trusted reverse proxy/network boundary. TLS certificate verification can be disabled per cluster; use that option only for controlled environments. To listen on another interface, set `INSPECTOR_LISTEN` (legacy `ESINSPECTOR_LISTEN` remains supported) or pass `-listen` and protect access at the network layer.

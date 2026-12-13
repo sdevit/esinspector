@@ -29,7 +29,7 @@ Do not list internal refactors as user-visible features unless they change behav
 8. Verify attestations with GitHub CLI, for example:
 
 ```bash
-gh attestation verify inspect_1.2.0_linux_amd64.tar.gz \
+gh attestation verify inspect_1.3.0_linux_amd64.tar.gz \
   --repo sdevit/esinspector
 ```
 

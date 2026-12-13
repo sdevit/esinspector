@@ -1,6 +1,6 @@
 {
   "name": "inspect-web",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "scripts": {
     "dev": "vite --host 0.0.0.0",
@@ -18,7 +18,8 @@
     "check:i18n": "node scripts/check-i18n.cjs",
     "test:i18n": "vitest run --config vitest.config.ts src/shared/i18n/i18n.test.ts",
     "check:diagnostics-i18n": "node scripts/check-diagnostic-catalogs.cjs",
-    "check:ui-quality": "node scripts/check-ui-quality.cjs"
+    "check:ui-quality": "node scripts/check-ui-quality.cjs",
+    "test:e2e": "playwright test --config playwright.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -37,6 +38,7 @@
     "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",

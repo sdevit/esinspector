@@ -77,6 +77,22 @@ jobs:
       - name: Check initial JavaScript bundle budget
         run: pnpm run check:bundle
         working-directory: web
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: web
+      - name: Run browser release acceptance suite
+        run: pnpm run test:e2e
+        working-directory: web
+      - name: Upload browser failure artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-release-acceptance
+          path: |
+            web/playwright-report/
+            web/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Test backend
         run: go test -race ./...
       - name: Vet backend

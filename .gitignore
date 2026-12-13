@@ -19,3 +19,7 @@ web/src/.umi-production/
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+
+# Playwright browser acceptance artifacts
+web/playwright-report/
+web/test-results/

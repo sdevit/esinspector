@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.3.0] - 2026-12-13
+
+### Added
+- Playwright browser release gate backed by a deterministic Elasticsearch 8.15 REST mock.
+- Browser acceptance coverage for green/yellow/red cluster health, empty and large indices, unassigned shards, index mapping/details, shard inventory and recovery.
+- Browser acceptance coverage for proxy save/readback/update/clear with credential redaction, settings tabs, language and theme switching, responsive layout, dialogs, Select, Switch and Popover interactions.
+- Release failures retain Playwright screenshots, video, trace, HTML report and JUnit results as workflow artifacts.
+
+### Fixed
+- Corrected modal stacking so the dialog surface receives pointer input above its backdrop; connection form submission is covered by a real browser test.
+
+### Changed
+- Release and main CI now require the Playwright browser acceptance suite in addition to source-level tests and the single-binary smoke test.
+
 ## [1.2.0] - 2026-12-12
 
 ### Added
