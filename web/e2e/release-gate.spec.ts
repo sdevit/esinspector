@@ -185,6 +185,14 @@ test('extended performance retention windows, trend comparisons and offline evid
 
   await page.getByRole('button', { name: /Offline Analysis/i }).click();
   await expect(page.getByText(/up to 6 hours of retained performance samples/i)).toBeVisible();
+  const slowSection = page.locator('section').filter({ has: page.getByRole('heading', { name: /Import and analyze search slow logs/i }) });
+  const slowLine = `[${observedAt}][WARN ][i.s.s.query] [mock-node-1] [orders][0] took[42ms], took_millis[42], search_type[QUERY_THEN_FETCH], source[{\"query\":{\"match\":{\"email\":\"alice@example.com\"}}}], id[slow-event-1]`;
+  await slowSection.locator('input[type=file]').setInputFiles({ name: 'mock-node-1-slow.log', mimeType: 'text/plain', buffer: Buffer.from(slowLine) });
+  await expect(slowSection.getByText(/Slow-log events/i)).toBeVisible();
+  await expect(slowSection.getByText(/Top query fingerprints/i)).toBeVisible();
+  await expect(slowSection.getByText(/42.00 ms/i)).toBeVisible();
+  await expect(slowSection.getByText(/1 of the top 100 slow events align/i)).toBeVisible();
+  await expect(slowSection.getByText(/alice@example.com/i)).toHaveCount(0);
   const clusters = await page.request.get('http://127.0.0.1:18082/api/clusters');
   const cluster = (await clusters.json())[0];
   const history = await page.request.get(`http://127.0.0.1:18082/api/clusters/${cluster.id}/performance?range=6h`);

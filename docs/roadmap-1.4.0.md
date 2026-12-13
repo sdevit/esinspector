@@ -40,11 +40,12 @@ Move Inspect from cluster visibility toward continuous, explainable operational 
 
 ### P1 — Slow-log investigation
 
-- [ ] Add local/offline import for Elasticsearch/OpenSearch/Easysearch slow logs with format/version-aware parsers.
-- [ ] Normalize node, timestamp, index, shard, operation, took time, source event ID and sanitized query summary.
-- [ ] Redact credentials and configurable sensitive query literals before persistence/export.
-- [ ] Correlate imported slow logs with node telemetry and GC events only when node identity and timestamps align; show unmatched coverage.
-- [ ] Bound file size, decompression ratio, event count, memory, retention and export size; parser warnings must be visible.
+- [x] Add local/offline import for Elasticsearch/OpenSearch/Easysearch JSON/NDJSON and common Java slow-log text formats; current parser is fixture-tested, not version-certified.
+- [x] Normalize node, timestamp/timezone confidence, index, shard, operation, took time, source event ID and sanitized query summary/fingerprint.
+- [x] Redact all scalar query literals and remove credential-like fields before retaining/exporting normalized events; raw source text is not retained.
+- [x] Correlate imported slow logs with node telemetry and GC events only when node identity and explicit timezone timestamps align; show unmatched counts and use a documented ±90s tolerance for downsampled 6h history.
+- [x] Bound file size, gzip expansion/ratio, line/event/file/session counts and export data; parser warnings are visible.
+- [ ] Add sanitized product/version fixture corpus and live-verified Elasticsearch/OpenSearch/Easysearch logger-layout matrix; custom/multiline layouts remain unsupported.
 
 ### P2 — Cluster topology and capacity intelligence
 

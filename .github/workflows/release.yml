@@ -83,6 +83,9 @@ jobs:
       - name: Test GC log parser
         run: pnpm run test:gc-parser
         working-directory: web
+      - name: Test slow-log parser
+        run: pnpm run test:slow-log-parser
+        working-directory: web
       - name: Run complete frontend test suite
         run: pnpm exec vitest run --config vitest.config.ts --maxWorkers=1
         working-directory: web

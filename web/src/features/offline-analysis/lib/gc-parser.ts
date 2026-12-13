@@ -1,6 +1,7 @@
 export type GCEvent = {
   line: number;
   timestamp?: string;
+  timestamp_timezone_known?: boolean;
   uptime_seconds?: number;
   kind: 'young' | 'mixed' | 'full' | 'concurrent' | 'other';
   cause?: string;
@@ -37,13 +38,13 @@ function parseBytes(value: string | undefined): number | undefined {
   const power = unit.startsWith('G') ? 3 : unit.startsWith('M') ? 2 : unit.startsWith('K') ? 1 : 0;
   return Number.isFinite(amount) ? Math.round(amount * 1024 ** power) : undefined;
 }
-function parseTimestamp(line: string): { timestamp?: string; uptime_seconds?: number } {
+function parseTimestamp(line: string): { timestamp?: string; timestamp_timezone_known?: boolean; uptime_seconds?: number } {
   const iso = line.match(/^\[?(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)/);
-  if (iso) return { timestamp: iso[1] };
+  if (iso) return { timestamp: iso[1], timestamp_timezone_known: /(?:Z|[+-]\d{2}:?\d{2})/i.test(iso[0]) };
   const uptime = line.match(/^\s*(\d+(?:\.\d+)?)s:/);
   if (uptime) return { uptime_seconds: Number(uptime[1]) };
   const legacy = line.match(/^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?)\]/);
-  return legacy ? { timestamp: legacy[1] } : {};
+  return legacy ? { timestamp: legacy[1], timestamp_timezone_known: false } : {};
 }
 
 export function analyzeGCLog(text: string, fileName = 'gc.log'): GCAnalysis {
@@ -111,10 +112,11 @@ export function analyzeGCLog(text: string, fileName = 'gc.log'): GCAnalysis {
   };
   const warnings: string[] = [];
   if (!events.length) warnings.push('No recognizable GC pause events found. Check the JVM GC log format and ensure the file contains pause events.');
-  if (events.length && pauses.length < events.length) warnings.push(`${events.length - pauses.length} parsed events have no recognized pause duration.`);
+  if (events.some(event => event.timestamp && !event.timestamp_timezone_known)) warnings.push('Some GC timestamps have no explicit timezone; they are not aligned with cluster telemetry to avoid false time correlation.');
+  if (events.length && pauses.length < events.length) warnings.push('Some parsed GC events have no recognized pause duration.');
   if (!allocationRates.length && events.length > 1) warnings.push('Allocation rate could not be estimated: consecutive GC events need heap before/after values and comparable wall-clock timestamps or JVM uptime.');
   if (summary.full_count > 0) warnings.push('Full GC events were found; correlate their frequency and pause duration with allocation pressure and heap occupancy.');
   if (summary.pauses_over_1s > 0) warnings.push('One or more GC pauses exceeded 1 second; inspect request latency and affected node timelines.');
-  if (truncated) warnings.push('Only the first 25,000 recognized GC events are retained and included in summary statistics; later events are omitted to protect browser memory. Split very large logs into smaller time windows for complete analysis.');
+  if (truncated) warnings.push('Only the first 25,000 recognized GC events are retained; later events are omitted to protect browser memory.');
   return { file_name: fileName, file_size_bytes: new Blob([text]).size, total_lines: lines.length, parsed_events: events.length, events, summary, warnings, sample_unparsed_lines: unparsed };
 }

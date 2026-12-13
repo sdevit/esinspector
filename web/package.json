@@ -8,6 +8,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "test:gc-parser": "node scripts/test-gc-parser.cjs",
+    "test:slow-log-parser": "node scripts/test-slow-log-parser.cjs",
     "test:virtual-table": "vitest run --config vitest.config.ts src/shared/components/VirtualIndexTable.test.tsx",
     "check:bundle": "node scripts/check-bundle-budget.cjs",
     "test:stores": "vitest run --config vitest.config.ts src/shared/store/stores.test.tsx",
