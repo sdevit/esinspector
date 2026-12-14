@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useEffect, useState } from 'react';
 import { formatTime, formatDateTime } from '@/shared/lib/format';
 import '@/shared/i18n/features';
@@ -9,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { SelectField } from '@/components/ui/select';
 import { devtoolsService } from '../services/devtools';
 import { DataTable } from '@/components/ui/data-table';
-const t = i18n.getFixedT(null, 'features');
+const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, { ns: 'features', ...(options ?? {}) });
 
 const DEVTOOLS_SNIPPETS = [
  {label:"Cluster health",method:'GET',path:'/_cluster/health',body:'',hint:"查看集群健康状态、节点数和分片分配情况。"},
@@ -46,6 +47,7 @@ const Panel = ({ title, children, extra }: { title: string; children: React.Reac
 
 
 export function DevToolsPanel({clusterId}:{clusterId:number}) {
+  const { t } = useTranslation('features');
  const [method,setMethod]=useState(t("GET")); const [path,setPath]=useState('/_cluster/health'); const [body,setBody]=useState('');
  const [result,setResult]=useState<any>(); const [busy,setBusy]=useState(false); const [history,setHistory]=useState<any[]>([]); const [audit,setAudit]=useState<any[]>([]); const [operationMode,setOperationMode]=useState(false); const [modeExpiry,setModeExpiry]=useState(''); const [hint,setHint]=useState(t("选择一个 API 示例，或输入 API 路径。"));
  const [confirmKind,setConfirmKind]=useState<'mutation'|'enable'|null>(null);

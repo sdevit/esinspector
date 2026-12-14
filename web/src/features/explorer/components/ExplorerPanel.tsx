@@ -1,6 +1,6 @@
+import { useTranslation } from 'react-i18next';
 import React, { useDeferredValue, useEffect } from 'react';
 import '@/shared/i18n/features';
-import i18n from '@/shared/i18n';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/ui/toast';
 import { RefreshCw } from 'lucide-react';
@@ -14,13 +14,13 @@ import { DataTable } from '@/components/ui/data-table';
 import { useDataGridState } from '@/components/ui/use-data-grid-state';
 import { dataGridQueryKey, dataGridQueryParams } from '@/components/ui/data-grid-state';
 import { DataGridFilters, DataGridRequestStatus } from '@/components/ui/data-grid-controls';
-const t = i18n.getFixedT(null, 'features');
 
 const Tag = ({ children, tone = 'neutral' }: { children: React.ReactNode; tone?: string }) => <span className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${tone === 'red' ? 'bg-red-500/10 text-red-600' : tone === 'green' ? 'bg-emerald-500/10 text-emerald-600' : tone === 'blue' ? 'bg-blue-500/10 text-blue-600' : 'bg-muted text-muted-foreground'}`}>{children}</span>;
 const Stat = ({ label, value }: { label: string; value: React.ReactNode }) => <div className="rounded-lg border bg-card p-3"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div></div>;
 
 
 export function ExplorerPanel({ clusterId, mode }: ExplorerPanelProps) {
+  const { t } = useTranslation('features');
   const queryClient = useQueryClient();
   const grid = useDataGridState({ urlSync: true, urlPrefix: 'shards_', storageKey: `cluster-${clusterId}-shards`, initialState: { pageIndex: 0, pageSize: 200, sorting: { id: 'index', direction: 'asc' }, filters: {} } });
   const { state: gridState, setState: setGridState } = grid;

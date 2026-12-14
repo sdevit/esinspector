@@ -65,6 +65,30 @@ func TestNewRejectsInvalidEndpoint(t *testing.T) {
 	}
 }
 
+func TestIndicesSummarySkipsMappingsRequest(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/*/_mapping" {
+			t.Fatal("summary inventory must not request mappings")
+		}
+		if r.URL.Path != "/_cat/indices" {
+			t.Fatalf("unexpected path %q", r.URL.Path)
+		}
+		_ = json.NewEncoder(w).Encode([]map[string]any{{"index": "logs", "health": "green", "status": "open", "pri": "2", "rep": "1", "docs.count": "10", "docs.deleted": "1", "store.size": "1024", "pri.store.size": "512"}})
+	}))
+	defer srv.Close()
+	c, err := New(domain.Cluster{Endpoint: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := c.IndicesSummary(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Name != "logs" || rows[0].FieldCount != 0 || rows[0].StoreBytes != 1024 {
+		t.Fatalf("unexpected summary rows: %+v", rows)
+	}
+}
+
 func TestIndicesPreservesQueryParameters(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/*/_mapping" {

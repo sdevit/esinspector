@@ -36,6 +36,7 @@ function scan(dir) {
     if (entry.isDirectory()) { scan(file); continue; }
     if (!/\.(tsx|ts)$/.test(file) || file.includes('.test.')) continue;
     const source = fs.readFileSync(file, 'utf8');
+    if (source.includes('getFixedT(null')) { failed = true; console.error(`${path.relative(root, file)}: module-level fixed translator is forbidden; use useTranslation() in components`); }
     const kind = file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
     const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, kind);
     function visit(node) {

@@ -16,7 +16,7 @@ This document is the implementation contract for all Inspect frontend pages and 
 - Support both light and dark themes in the same change. Verify hover, focus, disabled, selected, loading, empty, error and popover states in both themes.
 - Prefer subtle surfaces, restrained gradients, soft elevation and clear hierarchy. Avoid excessive borders, nested cards, heavy shadows and large explanatory paragraphs.
 - Use color with meaning: red for critical/destructive, amber for warning, green for healthy/success, blue/primary for neutral emphasis. Do not color every data item identically when the color scale should communicate magnitude.
-- Keep spacing, radius, typography and icon sizing consistent. Use tabular numerals for metrics and align numeric columns.
+- Keep spacing, radius, typography and icon sizing consistent. Use tabular numerals for metrics and align numeric columns. Prefer a compact icon-only gear for column configuration; do not add explanatory copy when a familiar icon plus tooltip/accessible name is sufficient.
 - Avoid repeated titles and duplicate descriptions. A page heading should establish context once; sections should describe their own content.
 
 ## 3. Controls and interaction
@@ -28,7 +28,7 @@ This document is the implementation contract for all Inspect frontend pages and 
 - Dropdown labels must remain on one line unless the option is deliberately designed as a multi-line description. Use truncation for long values and preserve the trigger width and chevron alignment.
 - Popovers must be anchored to their trigger, stay within the viewport, have clear focus behavior and close on Escape/outside click unless the interaction explicitly requires modal-like protection.
 - Every clickable number, badge or summary metric must have a real destination or action. If its value is zero or no destination exists, do not style it as an active link.
-- Loading must be local to the operation. Do not reuse a page-wide loading flag for a feature request; unrelated navigation and controls must remain responsive.
+- Loading must be local to the operation. Do not reuse a page-wide loading flag for a feature request; unrelated navigation and controls must remain responsive. Long-running inspection must avoid optional heavyweight enrichment (for example, fetching all index mappings when only CAT index inventory is required), enforce a bounded server-side context and remain cancellable.
 - Long-running requests need cancellation or a bounded timeout, visible progress, duplicate-submit protection and an actionable error state. Never leave a button or page in a permanent busy state.
 
 ## 4. Tables and large datasets
@@ -38,7 +38,7 @@ This document is the implementation contract for all Inspect frontend pages and 
 - Define explicit widths/min-widths for dense operational columns. Header and body cells must share exactly the same sizing model; test horizontal scrolling and resizing.
 - Keep row heights predictable in virtualized tables. Do not mix native table layout and flex layout without explicitly synchronizing widths.
 - Long identifiers should truncate visually but remain available through title, copy or detail affordances.
-- Loading, refreshing, cached/partial, empty and error states must be distinct and localized. Do not display raw implementation strings such as “Showing cached results while updating” directly in JSX.
+- Loading, refreshing, cached/partial, empty and error states must be distinct and localized. Cached/refreshing status should be compact and secondary; avoid repeating paragraphs or implementation wording. Do not display raw implementation strings such as “Showing cached results while updating” directly in JSX.
 
 ## 5. Localization rules
 
@@ -49,7 +49,17 @@ This document is the implementation contract for all Inspect frontend pages and 
 - Keep technical identifiers, API paths, field names and product terms untranslated where appropriate; translate the surrounding explanation.
 - Run `pnpm check:i18n` and `pnpm test:i18n` after any copy/catalog change. Extend the checker when a new source of user-visible strings is introduced.
 
-## 6. Metrics and formatting
+## 6. Localization isolation and runtime fallback
+
+- Locale catalogs must have identical key sets, but key parity alone is not sufficient: every visible string must be reviewed in both languages for meaning, length, punctuation and terminology.
+- React components must use `useTranslation()` (or an equivalent subscribed hook). Do not keep `i18n.getFixedT()` at module scope: it can retain the language active when the lazy module was first evaluated.
+- Backend/API text is untrusted display content. Prefer stable message codes plus localized templates. Do not render server-provided English/Chinese prose directly into the opposite locale.
+- When a legacy record has no translation for its message code, show a localized neutral fallback (for example, “Diagnostic details unavailable” / “诊断详情暂不可用”). Do not silently fall back to the other language.
+- Technical identifiers may remain in a secondary details view, but must not be presented as user-facing titles or descriptions. Preserve them for copy/export/debugging where useful.
+- Error details may be shown in a dedicated expandable technical section; the primary status and action must remain localized.
+- Verify language switching while lazy-loaded pages are already mounted, not only after a full reload. Verify both directions: zh-CN → en-US and en-US → zh-CN.
+
+## 7. Metrics and formatting
 
 - Never render raw floating-point telemetry directly. Use shared formatters for percentages, bytes, counts, dates and durations.
 - Percentages must have a bounded precision (normally at most one decimal place), locale-aware decimal separators and a `%` sign. Convert percent values correctly when using `Intl.NumberFormat` with `style: 'percent'`.
@@ -57,16 +67,16 @@ This document is the implementation contract for all Inspect frontend pages and 
 - Missing or invalid values render as an em dash, not `NaN`, `Infinity`, `undefined` or an empty misleading zero.
 - Do not imply precision that the source data does not provide.
 
-## 7. Findings, status and context
+## 8. Findings, status and context
 
-- Separate actionable findings from normal status and supporting context.
+- Separate actionable findings from normal status and supporting context. Do not expose internal enum/message codes (such as `INSPECTION_HISTORY_CONTEXT`) in normal user-facing cards.
 - “No threshold findings” is a successful baseline outcome, not an alert or finding card. Show it as a calm success/information state.
 - Historical inspection context is supporting evidence, not a current fault. Present it separately from current findings and explain that it does not prove recurrence.
 - Summary counts greater than zero should navigate to the corresponding filtered finding list. Zero counts are not clickable.
 - Severity labels, recommendations, root causes and evidence must be localized; preserve raw machine codes only as secondary diagnostic metadata.
 - Never inflate actionable finding counts with metadata records or normal-state records.
 
-## 8. Accessibility and responsive behavior
+## 9. Accessibility and responsive behavior
 
 - Use semantic buttons, links, headings, tables, dialogs and tab roles. Do not make a `div` clickable when a button is appropriate.
 - All icon-only controls need accessible names. Preserve visible keyboard focus and logical tab order.
@@ -75,15 +85,15 @@ This document is the implementation contract for all Inspect frontend pages and 
 - Test narrow layouts, long translations, long identifiers and large text. Use wrapping for page-level toolbars but prevent awkward wrapping inside compact controls.
 - Sticky navigation and sidebars must remain visible while the main content scrolls; scroll containers must not trap keyboard users.
 
-## 9. Performance and request lifecycle
+## 10. Performance and request lifecycle
 
 - Keep expensive features lazy-loaded and preserve the initial bundle budget.
-- Use React Query for server state; provide stable query keys, cancellation signals and sensible stale/placeholder behavior.
+- Use React Query for server state; provide stable query keys, cancellation signals and sensible stale/placeholder behavior. For node-level telemetry with many thread pools, select the node first and show a compact sortable table/summary; never render every pool as a wall of repeated text cards.
 - Never block the main thread with large synchronous transforms. Paginate or virtualize large result sets and move expensive parsing off the render path where necessary.
 - A pending request must not disable the whole application. Disable only the initiating action or the controls that would conflict with that operation.
 - Handle timeout, abort, partial/cached data and retry distinctly. Do not hide errors behind indefinite spinners.
 
-## 10. Required verification before merge
+## 11. Required verification before merge
 
 For UI changes, run the relevant feature tests plus:
 

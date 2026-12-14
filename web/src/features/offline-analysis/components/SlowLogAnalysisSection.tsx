@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useMemo } from 'react';
 import { FileSearch, Trash2, UploadCloud } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,7 @@ import type { GCAnalysis } from '../lib/gc-parser';
 import { analyzeSlowLog, type SlowLogAnalysis, type SlowLogEvent } from '../lib/slow-log-parser';
 import type { PerformanceTrend, PerformanceSample } from '@/features/performance/types';
 
-const t = i18n.getFixedT(null, 'features');
+const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, { ns: 'features', ...(options ?? {}) });
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 64 * 1024 * 1024;
 const MAX_DECOMPRESSION_RATIO = 100;
@@ -66,6 +67,7 @@ export function SlowLogAnalysisSection({ analyses, onChange, performanceTrends, 
   performanceTrends: PerformanceTrend[];
   gcAnalyses: GCAnalysis[];
 }) {
+  const { t } = useTranslation('features');
   const totalEvents = analyses.reduce((sum, item) => sum + item.parsed_events, 0);
   const eventRows = useMemo(() => {
     const topEvents = analyses.flatMap(analysis => analysis.events.map((event, index) => ({ analysis, event, index })))

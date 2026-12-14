@@ -24,6 +24,13 @@ import { Card as UiCard, CardContent, CardHeader, CardTitle } from '@/components
 import { Badge as UiBadge } from '@/components/ui/badge';
 
 
+function InspectionQuickStart({ onRun }: { onRun: () => Promise<void> }) {
+  const { t } = useTranslation('common');
+  const [running, setRunning] = useState(false);
+  const run = async () => { if (running) return; setRunning(true); try { await onRun(); } finally { setRunning(false); } };
+  return <UiCard className="inspection-card"><CardHeader><div className="quick-icon"><Zap size={18}/></div><CardTitle>{t('Inspection quick start')}</CardTitle></CardHeader><CardContent className="inspection-card-content"><h4>{t('Find the cause, not just the symptom.')}</h4><p>{t('Run checks for JVM pressure, shard sizing, disk watermarks, cluster allocation and index hygiene.')}</p><ShadcnButton type="button" className="overview-inspection-button" onClick={run} disabled={running}>{running ? t('Running…') : t('Run cluster inspection')}</ShadcnButton></CardContent></UiCard>;
+}
+
 export default function Home() {
   const { t } = useTranslation('common');
   const queryClient = useQueryClient();
@@ -44,7 +51,6 @@ export default function Home() {
   const overview = overviewQuery.data;
   const indices = indicesQuery.data ?? [];
   const [loading, setLoading] = useState(false);
-  const [inspectionRunning, setInspectionRunning] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [authType, setAuthType] = useState('none');
   const [testing, setTesting] = useState(false);
@@ -82,10 +88,8 @@ export default function Home() {
 
   const runInspection = async () => {
     if (!clusterId) return;
-    setInspectionRunning(true);
     try { const result = await api.inspect(clusterId); setInspectionFindings(result.findings || []); }
-    catch (e: any) { toast.error(e.message || t('Inspection failed')); }
-    finally { setInspectionRunning(false); }
+    catch (e: any) { toast.error(e?.status === 502 ? t('Inspection failed. The cluster did not respond in time. Check cluster health and retry.') : e.message || t('Inspection failed')); }
   };
 
   useEffect(() => { setLoading(overviewQuery.isFetching || indicesQuery.isFetching); }, [overviewQuery.isFetching, indicesQuery.isFetching]);
@@ -155,7 +159,7 @@ export default function Home() {
               <div className="overview-progress-grid"><div><div className="metric-label">{t("JVM heap usage")} <b>{formatPercent(overview?.heap_percent || 0)}</b></div><div className="metric-track"><span style={{width: `${Math.min(100, overview?.heap_percent || 0)}%`}} className={(overview?.heap_percent || 0) >= 80 ? 'is-warning' : ''}/></div></div><div><div className="metric-label">{t("Disk usage")} <b>{formatPercent(overview?.disk_percent || 0)}</b></div><div className="metric-track"><span style={{width: `${Math.min(100, overview?.disk_percent || 0)}%`}} className={(overview?.disk_percent || 0) >= 90 ? 'is-warning' : ''}/></div></div></div>
               <div className="health-grid"><div><small>{t('Active shards')}</small><b>{overview?.active_shards ?? '—'}</b></div><div><small>{t('Relocating')}</small><b>{overview?.relocating_shards ?? '—'}</b></div><div><small>{t('Initializing')}</small><b>{overview?.initializing_shards ?? '—'}</b></div><div><small>{t('Data nodes')}</small><b>{overview?.data_nodes ?? '—'}</b></div></div>
             </CardContent></UiCard>
-            <UiCard className="inspection-card"><CardHeader><div className="quick-icon"><Zap size={18}/></div><CardTitle>{t('Inspection quick start')}</CardTitle></CardHeader><CardContent className="inspection-card-content"><h4>{t('Find the cause, not just the symptom.')}</h4><p>{t('Run checks for JVM pressure, shard sizing, disk watermarks, cluster allocation and index hygiene.')}</p><ShadcnButton className="overview-inspection-button" onClick={runInspection} disabled={inspectionRunning}>{inspectionRunning ? t('Running…') : t('Run cluster inspection')}</ShadcnButton></CardContent></UiCard>
+            <InspectionQuickStart onRun={runInspection}/>
           </div>
           <Suspense fallback={<FeatureFallback/>}><IndexStorageMap clusterId={clusterId!} indices={indices}/></Suspense>
           <UiCard className="table-card"><CardHeader><div className="overview-card-heading"><CardTitle className="largest-indices-title"><Database size={16}/>{t('Largest indices')}</CardTitle><ShadcnButton variant="link" onClick={()=>setActive('indices')}>{t('View all indices →')}</ShadcnButton></div></CardHeader><CardContent><Suspense fallback={<FeatureFallback/>}><VirtualIndexTable data={[...indices].sort((a,b)=>b.store_bytes-a.store_bytes).slice(0,5)} height={260} compact storageKey="overview-largest-indices"/></Suspense></CardContent></UiCard>
@@ -166,7 +170,7 @@ export default function Home() {
         </>}
         {active==='explorer' && <Suspense fallback={<FeatureFallback/>}><ExplorerPanel clusterId={clusterId!} mode="cluster"/></Suspense>}
         {active==='shards' && <Suspense fallback={<FeatureFallback/>}><ExplorerPanel clusterId={clusterId!} mode="shards"/></Suspense>}
-        {active==='inspection' && <Suspense fallback={<FeatureFallback/>}><InspectionPanel clusterId={clusterId!} onRun={runInspection} running={inspectionRunning}/></Suspense>}
+        {active==='inspection' && <Suspense fallback={<FeatureFallback/>}><InspectionPanel clusterId={clusterId!} onRun={runInspection}/></Suspense>}
         {active==='diagnostics' && <Suspense fallback={<FeatureFallback/>}><DiagnosticsPanel clusterId={clusterId!}/></Suspense> }
         {active==='performance' && <Suspense fallback={<FeatureFallback/>}><PerformancePanel clusterId={clusterId!}/></Suspense> }
         {active==='offline-analysis' && currentCluster && <Suspense fallback={<FeatureFallback/>}><OfflineAnalysisPanel cluster={currentCluster}/></Suspense>}

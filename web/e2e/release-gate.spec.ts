@@ -55,12 +55,65 @@ test('cluster connection, health states, indices, mapping, shards and recovery',
   await expect(page.getByRole('dialog', { name: /Visible columns/i })).toHaveCount(0);
 
   await page.getByRole('button', { name: /Shard Analyzer/i }).click();
-  await expect(page.getByText(/UNASSIGNED/i).first()).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText(/UNASSIGNED|未分配/i).first()).toBeVisible({ timeout: 10000 });
+  const shardColumnSettings = page.getByRole('button', { name: /Column settings/i });
+  await expect(shardColumnSettings).toBeVisible();
+  await expect(shardColumnSettings).not.toContainText(/Column|Columns/i);
+  await shardColumnSettings.click();
+  await expect(page.getByRole('dialog', { name: /Visible columns/i })).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Cluster Explorer/i }).click();
   await expect(page.getByText(/mock-node-1|Node/i).first()).toBeVisible({ timeout: 10000 });
   await page.getByRole('button', { name: /Shard Analyzer/i }).click();
   await expect(page.getByText(/Active recoveries/i)).toBeVisible();
   await expect(page.getByText('logs-2026.12', { exact: true }).last()).toBeVisible();
+});
+
+test('cluster inspection stays responsive while a request is pending', async ({ page }) => {
+  await connectMock(page);
+  await page.route('**/api/clusters/*/inspections', async route => {
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 1, status: 'completed', finding_count: 0, findings: [] }) });
+  });
+  const run = page.getByRole('button', { name: /Run cluster inspection/i });
+  expect(await run.evaluate(button => button.closest('form') !== null)).toBe(false);
+  await run.click({ noWaitAfter: true });
+  await expect(page.getByRole('button', { name: /Running/i })).toBeVisible();
+  const indices = page.getByRole('button', { name: /^Indices$/i });
+  await indices.click();
+  await expect(page.locator('.virtual-index-grid')).toBeVisible();
+});
+
+test('diagnostic rule configuration and node-selectable thread-pool hotspots', async ({ page }) => {
+  await connectMock(page);
+  await page.getByRole('button', { name: /Diagnostics/i }).click();
+  const rulesTab = page.getByRole('tab', { name: /Rule configuration/i });
+  await expect(rulesTab).toBeVisible();
+  await rulesTab.click();
+  await expect(page.getByText(/Settings are stored per cluster/i)).toBeVisible();
+  await expect(page.locator('.diagnostics-page input[type="number"]').first()).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole('switch').first()).toBeVisible();
+
+  await page.getByRole('button', { name: /Performance Analyzer/i }).click();
+  await page.getByRole('button', { name: /Collect now/i }).click();
+  await expect(page.getByText('Thread-pool hotspots', { exact: true })).toBeVisible({ timeout: 15000 });
+  const nodePicker = page.getByLabel('Select node');
+  await expect(nodePicker).toBeVisible();
+  await nodePicker.click();
+  await page.getByRole('option', { name: /mock-node-2/i }).click();
+  await expect(page.getByText('write', { exact: true })).toBeVisible();
+  await expect(page.getByText('Thread-pool hotspots', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: /Settings/i }).click();
+  await page.getByRole('tab', { name: /Appearance/i }).click();
+  await page.getByLabel(/Language/i).click();
+  await page.getByRole('option', { name: /简体中文/i }).click();
+  await page.getByRole('button', { name: /性能分析/i }).click();
+  await expect(page.getByText('线程池热点', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('选择节点')).toBeVisible();
+  await page.getByRole('button', { name: /故障诊断/i }).click();
+  await page.getByRole('tab', { name: /规则配置/i }).click();
+  await expect(page.getByText('设置按集群分别保存，并应用于后续诊断。')).toBeVisible();
 });
 
 test('proxy save, masked readback, replacement and clear', async ({ page }) => {

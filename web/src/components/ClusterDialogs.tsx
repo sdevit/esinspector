@@ -5,6 +5,8 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input, PasswordInput } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { SelectField } from '@/components/ui/select';
+import '@/shared/i18n/features';
+import { diagnosticMessage } from '@/shared/i18n/diagnostics';
 
 type Props = {
   wizardOpen: boolean;
@@ -25,7 +27,7 @@ export default function ClusterDialogs({ wizardOpen, setWizardOpen, authType, se
       <Dialog.Portal><Dialog.Backdrop className="dialog-overlay ui-dialog-backdrop"/><Dialog.Popup className="cluster-dialog inspection-dialog ui-dialog-popup">
         <Dialog.Title className="cluster-dialog-title">{t('Inspection completed')}</Dialog.Title>
         <Dialog.Description className="wizard-intro">{t('Findings from the latest cluster inspection.')}</Dialog.Description>
-        <div className="inspection-findings">{(inspectionFindings || []).length ? inspectionFindings?.map((finding, index) => <div key={`${finding.title}-${index}`} className={`inspection-finding severity-${finding.severity || 'info'}`}><strong>{t(finding.title)}</strong><p>{finding.detail}</p></div>) : <p>{t('No findings were reported.')}</p>}</div>
+        <div className="inspection-findings">{(inspectionFindings || []).length ? inspectionFindings?.map((finding, index) => <div key={`${finding.title}-${index}`} className={`inspection-finding severity-${finding.severity || 'info'}`}><strong>{diagnosticMessage(finding.message_code || finding.code, 'title', finding.message_params, finding.title, 'inspection')}</strong><p>{diagnosticMessage(finding.message_code || finding.code, 'summary', finding.message_params, finding.detail, 'inspection')}</p></div>) : <p>{t('No findings were reported.')}</p>}</div>
         <div className="cluster-dialog-actions"><Button onClick={() => setInspectionFindings(null)}>{t('Close')}</Button></div>
         <Dialog.Close className="dialog-close" aria-label={t('Close')}>×</Dialog.Close>
       </Dialog.Popup></Dialog.Portal>

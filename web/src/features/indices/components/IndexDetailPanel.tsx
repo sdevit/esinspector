@@ -1,11 +1,10 @@
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import '@/shared/i18n/features';
-import i18n from '@/shared/i18n';
 import { useIndexDetail } from '../hooks/useIndexDetail';
 import type { IndexDetailPanelProps } from '../types';
 import { formatBytes } from '@/shared/lib/format';
 import { DataTable } from '@/components/ui/data-table';
-const t = i18n.getFixedT(null, 'features');
 
 function JsonBlock({ value }: { value: unknown }) { return <pre className="index-json overflow-auto rounded-md bg-muted/50 p-3 text-xs">{JSON.stringify(value, null, 2)}</pre>; }
 function FieldTree({ nodes }: { nodes: any[] }) {
@@ -14,6 +13,7 @@ function FieldTree({ nodes }: { nodes: any[] }) {
 
 
 export function IndexDetailPanel({ clusterId, name }: IndexDetailPanelProps) {
+  const { t } = useTranslation('features');
   const detailQuery = useIndexDetail(clusterId, name);
   const detail = detailQuery.data;
   const stats = detail?.stats || {}; const prim = stats.primaries || {}; const docs = prim.docs || {}; const store = prim.store || {}; const indexing = prim.indexing || {}; const search = prim.search || {}; const segments = prim.segments || {};

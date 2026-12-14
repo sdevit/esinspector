@@ -96,5 +96,10 @@
   "Unknown error": "Unknown error",
   "Show password": "Show password",
   "Hide password": "Hide password",
-  "Back to top": "Back to top"
+  "Back to top": "Back to top",
+  "Inspection timed out. Check cluster availability and retry.": "Inspection timed out. Check cluster availability and retry.",
+  "Request was cancelled": "Request was cancelled",
+  "Unable to reach the Inspect service. Check that it is running and try again.": "Unable to reach the Inspect service. Check that it is running and try again.",
+  "Inspection failed. The cluster did not respond in time. Check cluster health and retry.": "Inspection failed. The cluster did not respond in time. Check cluster health and retry.",
+  "Request failed": "Request failed"
 }

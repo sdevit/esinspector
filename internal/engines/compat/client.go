@@ -206,6 +206,22 @@ func (c *Client) Overview(ctx context.Context) (Overview, error) {
 	}
 	return o, nil
 }
+
+// IndicesSummary returns the lightweight CAT inventory used by baseline inspection.
+// It intentionally skips the cluster-wide mappings request, which can be very large
+// and is only needed by the interactive explorer/index detail workflows.
+func (c *Client) IndicesSummary(ctx context.Context) ([]Index, error) {
+	var rows []map[string]any
+	if err := c.request(ctx, c.Endpoints.CatIndices, &rows); err != nil {
+		return nil, err
+	}
+	out := make([]Index, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, Index{Name: str(row, "index"), Health: str(row, "health"), Status: str(row, "status"), Primaries: atoi(row["pri"]), Replicas: atoi(row["rep"]), Docs: atoi64(row["docs.count"]), DeletedDocs: atoi64(row["docs.deleted"]), StoreBytes: atoi64(row["store.size"]), PrimaryStoreBytes: atoi64(row["pri.store.size"])})
+	}
+	return out, nil
+}
+
 func (c *Client) Indices(ctx context.Context) ([]Index, error) {
 	var rows []map[string]any
 	if e := c.request(ctx, c.Endpoints.CatIndices, &rows); e != nil {

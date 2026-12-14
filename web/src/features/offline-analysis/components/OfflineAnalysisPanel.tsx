@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useMemo, useState } from 'react';
 import '@/shared/i18n/features';
 import i18n from '@/shared/i18n';
@@ -15,7 +16,7 @@ import './offline-analysis.less';
 import { useGCAnalysisStore } from '@/shared/store/gc-analysis';
 import { useSlowLogAnalysisStore } from '@/shared/store/slow-log-analysis';
 import { SlowLogAnalysisSection } from './SlowLogAnalysisSection';
-const t = i18n.getFixedT(null, 'features');
+const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, { ns: 'features', ...(options ?? {}) });
 
 const MAX_GC_LOG_BYTES = 50 * 1024 * 1024;
 const MAX_DECOMPRESSED_GC_LOG_BYTES = 64 * 1024 * 1024;
@@ -42,6 +43,7 @@ async function readGCLogFile(file: File): Promise<string> {
 }
 
 export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
+  const { t } = useTranslation('features');
   const storedGCCluster = useGCAnalysisStore(state => state.clusterId);
   const storedGCAnalyses = useGCAnalysisStore(state => state.analyses);
   const setGCAnalyses = useGCAnalysisStore(state => state.setAnalyses);

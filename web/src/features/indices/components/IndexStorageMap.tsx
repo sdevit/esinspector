@@ -1,7 +1,7 @@
+import { useTranslation } from 'react-i18next';
 import React, { useMemo, useState } from 'react';
 import { Maximize2, Minimize2, X } from 'lucide-react';
 import '@/shared/i18n/features';
-import i18n from '@/shared/i18n';
 import { Dialog } from '@/components/ui/dialog';
 import type { IndexInfo } from '@/services/api';
 import { formatBytes, formatNumber } from '@/shared/lib/format';
@@ -10,7 +10,6 @@ import { layoutIndexTreemap, type StorageMetric } from '../lib/treemap';
 import './index-storage-map.less';
 import { SelectField } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-const t = i18n.getFixedT(null, 'features');
 
 const shareColor = (share: number, minShare: number, maxShare: number) => {
   const range = Math.max(0.000001, Math.log(maxShare) - Math.log(minShare));
@@ -22,6 +21,7 @@ const shareColor = (share: number, minShare: number, maxShare: number) => {
 const isClosed = (index: IndexInfo) => ['close', 'closed'].includes((index.status || '').toLowerCase());
 
 export function IndexStorageMap({ clusterId, indices }: { clusterId: number; indices: IndexInfo[] }) {
+  const { t } = useTranslation('features');
   const [metric, setMetric] = useState<StorageMetric>('store_bytes');
   const [query, setQuery] = useState('');
   const [health, setHealth] = useState('all');

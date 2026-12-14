@@ -96,5 +96,10 @@
   "Unknown error": "未知错误",
   "Show password": "显示密码",
   "Hide password": "隐藏密码",
-  "Back to top": "回到顶部"
+  "Back to top": "回到顶部",
+  "Inspection timed out. Check cluster availability and retry.": "集群巡检超时，请检查集群状态后重试。",
+  "Request was cancelled": "请求已取消",
+  "Unable to reach the Inspect service. Check that it is running and try again.": "无法连接到 Inspect 服务，请确认服务正在运行后重试。",
+  "Inspection failed. The cluster did not respond in time. Check cluster health and retry.": "集群未能及时响应，巡检失败。请检查集群状态后重试。",
+  "Request failed": "请求失败"
 }

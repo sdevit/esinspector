@@ -42,6 +42,8 @@ func (s *Service) client(id int64) (platformengine.EngineAdapter, error) {
 	return platformengine.NewEngineAdapter(c)
 }
 func (s *Service) Run(ctx context.Context, id int64) (map[string]any, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	cl, err := s.client(id)
 	if err != nil {
 		return nil, err
@@ -56,7 +58,14 @@ func (s *Service) Run(ctx context.Context, id int64) (map[string]any, error) {
 	if err := platformengine.RequireCapability(cl.Capabilities(), "index_inventory"); err != nil {
 		return nil, err
 	}
-	indices, err := cl.Indices(ctx)
+	var indices []platformengine.Index
+	if summary, ok := cl.(interface {
+		IndicesSummary(context.Context) ([]platformengine.Index, error)
+	}); ok {
+		indices, err = summary.IndicesSummary(ctx)
+	} else {
+		indices, err = cl.Indices(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}

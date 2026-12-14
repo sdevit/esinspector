@@ -1,3 +1,4 @@
+import i18n from '@/shared/i18n';
 import type { PerformanceResponse } from '@/features/performance/types';
 import type { DiagnosticReport, DiagnosticRun, DiagnosticRuleConfig, DiagnosticRuleDefinition, DiagnosticIntervention, DiagnosticRootCauseReview, DiagnosticKnowledgeEntry } from '@/features/diagnostics/types';
 export type Cluster = { id: number; name: string; endpoint: string; auth_type: string; engine?: string; version?: string; distribution?: string; status?: string };
@@ -15,14 +16,22 @@ export type ExplorerShard = { index: string; shard: string; primary: string; sta
 export type ExplorerShardPage = { items: ExplorerShard[]; total: number; page: number; page_size: number };
 export type ExplorerShardParams = { page: number; page_size: number; state?: string; q?: string; sort?: string; order?: 'asc' | 'desc'; filters?: Record<string,string> };
 export class ApiError extends Error {
-  constructor(message: string, readonly status?: number) { super(message); this.name = 'ApiError'; }
+  readonly detail: string;
+  constructor(message: string, readonly status?: number) {
+    const containsChinese = /[\u4e00-\u9fff]/.test(message);
+    const containsLatinWords = /[A-Za-z]{2,}/.test(message);
+    const localeMismatch = i18n.language.toLowerCase().startsWith('zh') ? !containsChinese && containsLatinWords : containsChinese;
+    super(localeMismatch ? i18n.t('Request failed', { ns: 'common' }) : message);
+    this.detail = message;
+    this.name = 'ApiError';
+  }
 }
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } });
   } catch (error) {
-    const message = (error instanceof Error && error.name === 'TimeoutError') ? 'The cluster inspection timed out after 90 seconds. Check cluster availability and retry.' : (init?.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) ? 'Request was cancelled' : 'Unable to reach the Inspect service. Check that it is running and try again.';
+    const message = (error instanceof Error && error.name === 'TimeoutError') ? i18n.t('Inspection timed out. Check cluster availability and retry.', { ns: 'common' }) : (init?.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) ? i18n.t('Request was cancelled', { ns: 'common' }) : i18n.t('Unable to reach the Inspect service. Check that it is running and try again.', { ns: 'common' });
     throw new ApiError(message);
   }
   const body = await response.json().catch(() => ({}));
@@ -64,7 +73,7 @@ export const api = {
   diagnosticRuleCatalog: (id: number) => call<DiagnosticRuleDefinition[]>(`/api/clusters/${id}/diagnostics/rules/catalog`),
   diagnosticRules: (id: number) => call<DiagnosticRuleConfig>(`/api/clusters/${id}/diagnostics/rules`),
   saveDiagnosticRules: (id: number, config: DiagnosticRuleConfig) => call<DiagnosticRuleConfig>(`/api/clusters/${id}/diagnostics/rules`, { method: 'PUT', body: JSON.stringify(config) }),
-  inspect: (id: number) => call<any>(`/api/clusters/${id}/inspections`, { method: 'POST', signal: AbortSignal.timeout(90_000) }),
+  inspect: (id: number) => call<any>(`/api/clusters/${id}/inspections`, { method: 'POST', signal: AbortSignal.timeout(35_000) }),
   history: (id: number, signal?: AbortSignal) => call<any[]>(`/api/clusters/${id}/inspections`, {signal}),
   devtools: (id:number, data:{method:string;path:string;body:string;confirmed?:boolean}) => call<DevtoolsResult>(`/api/clusters/${id}/devtools`,{method:'POST',body:JSON.stringify(data)}),
   devtoolsHistory: (id:number) => call<DevtoolsEntry[]>(`/api/clusters/${id}/devtools/history`),
