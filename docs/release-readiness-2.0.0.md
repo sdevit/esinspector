@@ -33,10 +33,11 @@
 
 - Previous release: `v1.4.0` — https://github.com/sdevit/esinspector/releases/tag/v1.4.0
 - Previous storage-fix source: `9abd2acc6f03690afa58f3eed91221cb9d22fd60`.
-- Code and feature baseline tested before the version-number correction: `9226ae338df12e7343c6d3310a1e8dd8e615eafc`. The final `v2.0.0` candidate must be the current `main` HEAD after the version correction and must pass the exact-tag Release workflow.
-- Release-preparation CI: https://github.com/sdevit/esinspector/actions/runs/49206030369 — success (includes Playwright 10/10, Go tests/vet, versioned binary build and release smoke test).
-- Release-preparation CodeQL: https://github.com/sdevit/esinspector/actions/runs/49206030322 — success.
-- Release-preparation Secret Scan: https://github.com/sdevit/esinspector/actions/runs/49206030319 — success.
+- Code and feature baseline tested before the version-number correction: `9226ae338df12e7343c6d3310a1e8dd8e615eafc`. Final v2.0.0 version-correction commit: `a18c623db7a67aa7088a4b095c4309e2b3b611fe`.
+- Core baseline CI: https://github.com/sdevit/esinspector/actions/runs/49206030369 — success (includes Playwright 10/10, Go tests/vet, versioned binary build and release smoke test).
+- Final v2.0.0 candidate CI: https://github.com/sdevit/esinspector/actions/runs/49206484882 — success.
+- Final v2.0.0 candidate CodeQL: https://github.com/sdevit/esinspector/actions/runs/49206485095 — success.
+- Final v2.0.0 candidate Secret Scan: https://github.com/sdevit/esinspector/actions/runs/49206484858 — success.
 - The exact release tag must still run the full Release workflow; main-branch evidence is not a substitute.
 
 ## Release gates
@@ -45,7 +46,7 @@
 - [x] Changelog includes feature scope, upgrade notes and known limitations.
 - [x] README release instructions no longer recommend reusing the published `v1.4.0` tag.
 - [x] Core code baseline `9226ae3` passed main CI, CodeQL and Secret Scan before the version-number correction.
-- [ ] Final `v2.0.0` version-correction commit passes main CI, CodeQL and Secret Scan.
+- [x] Final `v2.0.0` version-correction commit `a18c623` passes main CI, CodeQL and Secret Scan.
 - [ ] Review final diff, dependencies, open issues and security findings.
 - [ ] Exact-tag Release workflow passes: frontend checks, Playwright, Go race tests/vet, single-binary smoke test and all five platform builds.
 - [ ] Verify Linux amd64/arm64, macOS amd64/arm64 and Windows amd64 archive contents and binary formats.
