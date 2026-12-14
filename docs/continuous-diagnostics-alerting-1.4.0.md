@@ -39,7 +39,7 @@ The durable state machine is:
 
 Configure in Global Settings → Network → Diagnostic alert webhook.
 
-- Set a random `INSPECTOR_WEBHOOK_ENCRYPTION_KEY` of at least 32 bytes on the server before saving a URL. `ESINSPECTOR_WEBHOOK_ENCRYPTION_KEY` is accepted as a legacy alias. The URL is encrypted with AES-256-GCM using a SHA-256-derived key and is never returned by the settings API. Keep the key stable across restarts, backups and restores. Losing/changing it makes the saved URL undecryptable; clear and reconfigure it after key loss.
+- Set a random `INSPECTOR_WEBHOOK_ENCRYPTION_KEY` of at least 32 bytes on the server before saving a URL. The URL is encrypted with AES-256-GCM using a SHA-256-derived key and is never returned by the settings API. Keep the key stable across restarts, backups and restores. Losing/changing it makes the saved URL undecryptable; clear and reconfigure it after key loss.
 - Only HTTPS DNS hostnames on port 443 are accepted. IP literals, userinfo and URL fragments are rejected. Every DNS answer must be public; loopback, private, link-local, multicast, carrier-grade NAT and reserved/documentation ranges are blocked.
 - The sender resolves again for each delivery, pins the validated IP addresses in its dialer (mitigating DNS rebinding), does not use environment proxies and never follows redirects. TLS hostname verification remains enabled (TLS 1.2 minimum).
 - Requests have an 8-second timeout. Response bodies are read only up to 4 KiB. Error history stores sanitized error text/status, never the URL or response body.

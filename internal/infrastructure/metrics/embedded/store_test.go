@@ -29,12 +29,12 @@ func performanceSample(clusterID int64, nodeID string, at time.Time) domain.Perf
 // TestStoreRecoversDataAcrossProcessRestart. This verifies recovery after the
 // original process has exited, not merely after closing and reopening a Store.
 func TestStoreProcessRestartHelper(t *testing.T) {
-	mode := os.Getenv("ESINSPECTOR_STORAGE_HELPER_MODE")
+	mode := os.Getenv("INSPECT_STORAGE_HELPER_MODE")
 	if mode == "" {
 		return
 	}
-	path := os.Getenv("ESINSPECTOR_STORAGE_HELPER_PATH")
-	observedMillis, err := strconv.ParseInt(os.Getenv("ESINSPECTOR_STORAGE_HELPER_TIME"), 10, 64)
+	path := os.Getenv("INSPECT_STORAGE_HELPER_PATH")
+	observedMillis, err := strconv.ParseInt(os.Getenv("INSPECT_STORAGE_HELPER_TIME"), 10, 64)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,9 +72,9 @@ func TestStoreRecoversDataAcrossProcessRestart(t *testing.T) {
 	for _, mode := range []string{"write", "read"} {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestStoreProcessRestartHelper$")
 		cmd.Env = append(os.Environ(),
-			"ESINSPECTOR_STORAGE_HELPER_MODE="+mode,
-			"ESINSPECTOR_STORAGE_HELPER_PATH="+path,
-			"ESINSPECTOR_STORAGE_HELPER_TIME="+strconv.FormatInt(observed.UnixMilli(), 10),
+			"INSPECT_STORAGE_HELPER_MODE="+mode,
+			"INSPECT_STORAGE_HELPER_PATH="+path,
+			"INSPECT_STORAGE_HELPER_TIME="+strconv.FormatInt(observed.UnixMilli(), 10),
 		)
 		if output, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("storage helper process (%s) failed: %v\n%s", mode, err, output)

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -21,11 +22,18 @@ import (
 var version = "dev"
 
 func main() {
-	addr := flag.String("listen", config.Env("INSPECTOR_LISTEN", "ESINSPECTOR_LISTEN", "127.0.0.1:8080"), "HTTP listen address (default is localhost for safety)")
-	dbPath := flag.String("db", config.Env("INSPECTOR_DB", "ESINSPECTOR_DB", defaultDB()), "SQLite database path")
-	metricsPath := flag.String("metrics-dir", config.Env("INSPECTOR_METRICS_DIR", "ESINSPECTOR_METRICS_DIR", ""), "embedded performance metrics directory (default: alongside SQLite database)")
-	metricsRetention := flag.String("metrics-retention", config.Env("INSPECTOR_METRICS_RETENTION", "ESINSPECTOR_METRICS_RETENTION", "60m"), "performance history retention (5m to 6h)")
+	dataDir := flag.String("data-dir", config.Env("INSPECTOR_DATA_DIR", defaultDataDir()), "application data directory")
+	addr := flag.String("listen", config.Env("INSPECTOR_LISTEN", "127.0.0.1:8080"), "HTTP listen address (default is localhost for safety)")
+	dbPath := flag.String("db", config.Env("INSPECTOR_DB", ""), "SQLite database path (default: <data-dir>/data.db)")
+	metricsPath := flag.String("metrics-dir", config.Env("INSPECTOR_METRICS_DIR", ""), "embedded performance metrics directory (default: <data-dir>/performance-metrics)")
+	metricsRetention := flag.String("metrics-retention", config.Env("INSPECTOR_METRICS_RETENTION", "60m"), "performance history retention (5m to 6h)")
 	flag.Parse()
+	if *dbPath == "" {
+		*dbPath = filepath.Join(*dataDir, "data.db")
+	}
+	if *metricsPath == "" {
+		*metricsPath = filepath.Join(*dataDir, "performance-metrics")
+	}
 	st, err := sqlite.Open(*dbPath)
 	if err != nil {
 		log.Fatal(err)
@@ -37,13 +45,6 @@ func main() {
 	}
 	if err := platformhttp.SetGlobalProxy(proxyURL); err != nil {
 		log.Fatalf("load global proxy: %v", err)
-	}
-	if *metricsPath == "" {
-		base := filepath.Dir(*dbPath)
-		if *dbPath == ":memory:" {
-			base = "./data"
-		}
-		*metricsPath = filepath.Join(base, "performance-metrics")
 	}
 	retention, err := time.ParseDuration(*metricsRetention)
 	if err != nil {
@@ -85,10 +86,27 @@ func main() {
 		log.Printf("HTTP server shutdown: %v", err)
 	}
 }
-func defaultDB() string {
-	home, e := os.UserHomeDir()
-	if e != nil {
-		return "./data/esinspector.db"
+func defaultDataDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return filepath.Join(".", "data", "inspect")
 	}
-	return filepath.Join(home, ".esinspector", "data.db")
+	return platformDataDir(home, runtime.GOOS, os.Getenv("XDG_DATA_HOME"), os.Getenv("LOCALAPPDATA"))
+}
+
+func platformDataDir(home, goos, xdgDataHome, localAppData string) string {
+	switch goos {
+	case "darwin":
+		return filepath.Join(home, "Library", "Application Support", "inspect")
+	case "windows":
+		if localAppData != "" {
+			return filepath.Join(localAppData, "inspect")
+		}
+		return filepath.Join(home, "AppData", "Local", "inspect")
+	default:
+		if filepath.IsAbs(xdgDataHome) {
+			return filepath.Join(xdgDataHome, "inspect")
+		}
+		return filepath.Join(home, ".local", "share", "inspect")
+	}
 }

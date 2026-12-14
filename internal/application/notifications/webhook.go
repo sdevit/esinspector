@@ -67,9 +67,6 @@ func New(settings Settings, records repository.NotificationRepository) *Service 
 }
 func (s *Service) encryptionKey() ([]byte, error) {
 	raw := os.Getenv("INSPECTOR_WEBHOOK_ENCRYPTION_KEY")
-	if raw == "" {
-		raw = os.Getenv("ESINSPECTOR_WEBHOOK_ENCRYPTION_KEY")
-	}
 	if strings.TrimSpace(raw) == "" {
 		return nil, errors.New("INSPECTOR_WEBHOOK_ENCRYPTION_KEY must be set before configuring a webhook")
 	}

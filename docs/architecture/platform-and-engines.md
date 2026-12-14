@@ -14,12 +14,12 @@ The architecture is split into three responsibilities:
 
 | Package | Responsibility |
 | --- | --- |
-| `platform/config` | Product-neutral environment configuration with legacy `ESINSPECTOR_*` fallback |
+| `platform/config` | Product-neutral environment configuration with explicit defaults |
 | `platform/httpclient` | Shared HTTP transport creation, proxy configuration, authentication-aware request execution, bounded response reads and connection pools |
 | `platform/httpserver` | Fiber runtime, middleware and frontend/API routing |
 | `platform/engine` | Distribution identity, version and explicit engine override |
 
-The default executable is `inspect` (`BINARY ?= inspect`). Existing `ESINSPECTOR_*` environment variables remain accepted to avoid breaking deployments. The default data directory remains `~/.esinspector` so an upgrade does not silently create a second empty database.
+The default executable is `inspect` (`BINARY ?= inspect`). Runtime configuration uses the `INSPECTOR_*` environment namespace only. The default data root is the operating-system user config directory plus `inspect`; `-data-dir` / `INSPECTOR_DATA_DIR` selects another root, with `data.db` and `performance-metrics/` beneath it by default. `-db` / `INSPECTOR_DB` and `-metrics-dir` / `INSPECTOR_METRICS_DIR` independently override the stores.
 
 ## Engine identification
 

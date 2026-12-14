@@ -39,7 +39,7 @@
 
 在“全局设置 → 网络 → 诊断告警 Webhook”中配置。
 
-- 保存 URL 前，必须在服务端设置 `INSPECTOR_WEBHOOK_ENCRYPTION_KEY`；旧别名 `ESINSPECTOR_WEBHOOK_ENCRYPTION_KEY` 仍可使用。URL 使用 AES-256-GCM 加密，密钥由环境变量经 SHA-256 派生。设置 API 永远不会返回 URL。重启、备份和恢复期间必须保持密钥一致；丢失或更换密钥后，原 URL 将无法解密，需要清除并重新配置。
+- 保存 URL 前，必须在服务端设置 `INSPECTOR_WEBHOOK_ENCRYPTION_KEY`。URL 使用 AES-256-GCM 加密，密钥由环境变量经 SHA-256 派生。设置 API 永远不会返回 URL。重启、备份和恢复期间必须保持密钥一致；丢失或更换密钥后，原 URL 将无法解密，需要清除并重新配置。
 - 只允许 443 端口的 HTTPS DNS 主机名。拒绝 IP 字面量、userinfo 和 URL fragment。DNS 的所有解析结果都必须是公网地址；回环、私有、链路本地、组播、运营商级 NAT 和保留/文档地址段均会被拦截。
 - 每次投递都会重新解析 DNS，并将已验证 IP 固定到 Dialer，降低 DNS Rebinding 风险；不使用环境代理，也不跟随 HTTP 重定向。TLS 主机名校验保持开启，最低 TLS 1.2。
 - 请求超时 8 秒；响应体最多读取 4 KiB。投递历史只保存经过清理的错误文本/状态码，不保存 URL 或响应体。
