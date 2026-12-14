@@ -20,10 +20,14 @@
     "test:i18n": "vitest run --config vitest.config.ts src/shared/i18n/i18n.test.ts",
     "check:diagnostics-i18n": "node scripts/check-diagnostic-catalogs.cjs",
     "check:ui-quality": "node scripts/check-ui-quality.cjs",
-    "test:e2e": "playwright test --config playwright.config.ts"
+    "test:e2e": "playwright test --config playwright.config.ts",
+    "prepare:monaco": "node scripts/prepare-monaco.cjs",
+    "predev": "corepack pnpm prepare:monaco",
+    "prebuild": "corepack pnpm prepare:monaco"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@monaco-editor/react": "^4.7.0",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",
     "@tanstack/react-table": "^8.21.3",
@@ -32,6 +36,7 @@
     "clsx": "^2.1.1",
     "i18next": "^25.10.10",
     "lucide-react": "^1.90.0",
+    "monaco-editor": "^0.58.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-i18next": "^16.6.6",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isMutatingDevtoolsRequest } from './DevToolsPanel';
+import { isMutatingDevtoolsRequest, parseConsoleRequest } from './DevToolsPanel';
 
 describe('DevTools operation safety policy', () => {
   it('allows GET requests without operation mode', () => {
@@ -13,4 +13,12 @@ describe('DevTools operation safety policy', () => {
   it.each(['PUT', 'PATCH', 'DELETE', 'POST'])('requires operation mode for mutating method %s', method => {
     expect(isMutatingDevtoolsRequest(method, '/my-index/_doc/1')).toBe(true);
   });
+});
+
+describe('Kibana-style Console request parsing', () => {
+  it('parses the active editor request without relying on delayed React state', () => {
+    expect(parseConsoleRequest('GET /_cluster/health')).toEqual({ method: 'GET', path: '/_cluster/health', body: '' });
+    expect(parseConsoleRequest('POST /logs-*/_search\n{\n  \"query\": { \"match_all\": {} }\n}')).toEqual({ method: 'POST', path: '/logs-*/_search', body: '{\n  \"query\": { \"match_all\": {} }\n}' });
+  });
+  it('returns null for an incomplete request line', () => { expect(parseConsoleRequest('GET')).toBeNull(); });
 });

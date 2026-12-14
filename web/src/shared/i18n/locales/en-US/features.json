@@ -1107,5 +1107,12 @@
   "UNASSIGNED": "Unassigned",
   "RELOCATING": "Relocating",
   "INITIALIZING": "Initializing",
-  "Open findings for inspection": "Open findings for inspection"
+  "Open findings for inspection": "Open findings for inspection",
+  "Run shortcut": "Ctrl/⌘ + Enter to run",
+  "Format shortcut": "Ctrl/⌘ + I to format",
+  "Elasticsearch request body": "Elasticsearch request body",
+  "Value": "Value",
+  "Elasticsearch REST API": "Elasticsearch REST API",
+  "URL parameter": "URL parameter",
+  "Enter a valid Console request line": "Enter a valid Console request line"
 }

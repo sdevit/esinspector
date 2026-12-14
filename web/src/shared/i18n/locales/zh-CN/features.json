@@ -1107,5 +1107,12 @@
   "UNASSIGNED": "未分配",
   "RELOCATING": "迁移中",
   "INITIALIZING": "初始化中",
-  "Open findings for inspection": "查看本次巡检问题"
+  "Open findings for inspection": "查看本次巡检问题",
+  "Run shortcut": "Ctrl/⌘ + Enter 执行",
+  "Format shortcut": "Ctrl/⌘ + I 格式化",
+  "Elasticsearch request body": "Elasticsearch 请求体",
+  "Value": "值",
+  "Elasticsearch REST API": "Elasticsearch REST API",
+  "URL parameter": "URL 参数",
+  "Enter a valid Console request line": "请输入有效的 Console 请求行"
 }

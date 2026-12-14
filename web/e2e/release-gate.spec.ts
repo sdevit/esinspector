@@ -69,6 +69,68 @@ test('cluster connection, health states, indices, mapping, shards and recovery',
   await expect(page.getByText('logs-2026.12', { exact: true }).last()).toBeVisible();
 });
 
+test('DevTools uses a Kibana-style editor with REST and request-body completion', async ({ page }) => {
+  await connectMock(page);
+  const indicesResponse = page.waitForResponse(response => response.url().includes('/api/clusters/') && response.url().endsWith('/indices'));
+  await page.getByRole('button', { name: /DevTools|开发者工具/i }).click();
+  const indexData = await (await indicesResponse).json();
+  expect(indexData.length).toBeGreaterThan(0);
+  const editor = page.locator('.inspect-console-editor .monaco-editor');
+  await expect(editor).toBeVisible({ timeout: 20000 });
+  const editorAssets = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name).filter(url => url.toLowerCase().includes('monaco') || url.includes('/vs/loader.js')));
+  expect(editorAssets.length).toBeGreaterThan(0);
+  expect(await page.evaluate(urls => urls.every(url => new URL(url).origin === window.location.origin), editorAssets)).toBe(true);
+
+  await editor.click({ position: { x: 50, y: 20 } });
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('GET /_cat');
+  await page.keyboard.press('Control+Space');
+  await expect(page.getByRole('listbox', { name: 'Suggest' })).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText('/_cat/indices', { exact: true }).first()).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await editor.click({ position: { x: 50, y: 20 } });
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('GET /logs');
+  await page.keyboard.press('Control+Space');
+  await expect(page.getByText('logs-2026.12', { exact: true }).first()).toBeVisible({ timeout: 10000 });
+
+  await page.keyboard.press('Escape');
+  await editor.click({ position: { x: 50, y: 20 } });
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('POST /_search');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('{');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('"query": {');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('"');
+  await page.keyboard.press('Control+Space');
+  await expect(page.getByRole('listbox', { name: 'Suggest' })).toBeVisible({ timeout: 10000 });
+
+  await page.keyboard.press('Escape');
+  await editor.click({ position: { x: 50, y: 20 } });
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('POST /_search');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('{\"size\":10,\"query\":{\"match_all\":{}}}');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+I');
+  await expect(page.locator('.view-lines')).toContainText('\"size\": 10');
+
+  await editor.click({ position: { x: 50, y: 20 } });
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('GET /_cluster/health');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByText('200', { exact: true }).first()).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText(/Ctrl\/⌘ \+ Enter/)).toBeVisible();
+});
+
 test('cluster inspection stays responsive while a request is pending', async ({ page }) => {
   await connectMock(page);
   await page.route('**/api/clusters/*/inspections', async route => {

@@ -2,6 +2,7 @@
 node_modules/
 web/node_modules/
 web/.public/
+web/public/monaco/
 .public/
 dist/
 esinspector

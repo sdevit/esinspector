@@ -31,6 +31,16 @@ This document is the implementation contract for all Inspect frontend pages and 
 - Loading must be local to the operation. Do not reuse a page-wide loading flag for a feature request; unrelated navigation and controls must remain responsive. Long-running inspection must avoid optional heavyweight enrichment (for example, fetching all index mappings when only CAT index inventory is required), enforce a bounded server-side context and remain cancellable.
 - Long-running requests need cancellation or a bounded timeout, visible progress, duplicate-submit protection and an actionable error state. Never leave a button or page in a permanent busy state.
 
+## 3.1 Elasticsearch Dev Tools Console
+
+- The DevTools request surface follows Kibana Console conventions. Use Monaco Editor (the editor used by modern Kibana Console), not a collection of separate method/path/body text fields or a home-grown textarea editor.
+- Use the Console request line format (`GET /_cluster/health`, followed by an optional JSON body). Keep the request editor and response viewer as adjacent panes on desktop and stack them only on narrow screens.
+- Provide context-aware completion for HTTP methods, Elasticsearch REST endpoints, URL parameters, live cluster index names, and Elasticsearch Query DSL / aggregation structures. Completion must use the active cluster's data and must not eagerly fetch every mapping. If mapped-field completion is added, load only the explicitly referenced concrete index and bound the returned field count.
+- Highlight HTTP verbs, request paths, JSON keys, strings, numbers, booleans, comments and brackets. Support JSON body formatting and keyboard execution (`Ctrl/⌘ + Enter`) and formatting (`Ctrl/⌘ + I`).
+- Keep Monaco assets self-hosted and included in the application build. The product must work in offline/restricted environments; never depend on a public CDN at runtime. Load the editor only with the DevTools feature so it does not affect the initial JavaScript budget.
+- Preserve Inspect's request allowlist, operation-mode confirmation, audit log, request history and cluster-scoped transport. Kibana-style editor behavior does not imply Kibana backend/API access or bypass the safety policy.
+- Verify completion in both request-line and JSON-body contexts, including dynamic index names, keyboard execution, formatting, dark/light themes, and no external network requests for editor assets.
+
 ## 4. Tables and large datasets
 
 - Use shared DataGrid patterns for ordinary tables. Use virtualization only when row counts justify it.
