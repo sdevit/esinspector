@@ -17,7 +17,7 @@ const OfflineAnalysisPanel = lazy(() => import('@/features/offline-analysis').th
 const SettingsPanel = lazy(() => import('@/features/settings').then(m => ({ default: m.SettingsPanel })));
 const FeatureFallback = () => { const { t } = useTranslation('common'); return <div className="feature-loading" role="status">{t('Loading module…')}</div>; };
 import { useSettingsStore } from '@/shared/store/settings';
-import { formatNumber } from '@/shared/lib/format';
+import { formatNumber, formatPercent } from '@/shared/lib/format';
 const VirtualIndexTable = lazy(() => import('@/shared/components/VirtualIndexTable').then(m => ({ default: m.VirtualIndexTable })));
 import { Button as ShadcnButton } from '@/components/ui/button';
 import { Card as UiCard, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -44,6 +44,7 @@ export default function Home() {
   const overview = overviewQuery.data;
   const indices = indicesQuery.data ?? [];
   const [loading, setLoading] = useState(false);
+  const [inspectionRunning, setInspectionRunning] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [authType, setAuthType] = useState('none');
   const [testing, setTesting] = useState(false);
@@ -81,10 +82,10 @@ export default function Home() {
 
   const runInspection = async () => {
     if (!clusterId) return;
-    setLoading(true);
+    setInspectionRunning(true);
     try { const result = await api.inspect(clusterId); setInspectionFindings(result.findings || []); }
-    catch (e: any) { toast.error(e.message); }
-    finally { setLoading(false); }
+    catch (e: any) { toast.error(e.message || t('Inspection failed')); }
+    finally { setInspectionRunning(false); }
   };
 
   useEffect(() => { setLoading(overviewQuery.isFetching || indicesQuery.isFetching); }, [overviewQuery.isFetching, indicesQuery.isFetching]);
@@ -141,7 +142,7 @@ export default function Home() {
       </div>
     <main className="main-content">
       {!clusters.length && active !== 'settings' ? <div className="welcome"><div className="welcome-icon"><AppWindow size={28}/></div><h2>{t('Your clusters, understood.')}</h2><p className="welcome-description">{t('Connect an Elasticsearch, OpenSearch, or Easysearch cluster to begin inspecting its health and performance.')}</p><ShadcnButton size="lg" onClick={() => {setAuthType('none');setConnectionError(null);setWizardOpen(true);}}><Plus size={18}/>{t('Connect your first cluster')}</ShadcnButton></div> : <div className="page-content" aria-busy={loading}>
-        <div className="page-heading"><div><h2>{active==='overview'?t("Cluster overview"):active==='indices'?t("Index explorer"):active==='explorer'?t('Cluster Explorer'):active==='shards'?t('Shard Analyzer'):active==='inspection'?t("Cluster inspections"):active==='diagnostics'?t("Cluster diagnostics"):active==='performance'?t("Cluster performance"):active==='offline-analysis'?t("Export evidence and analyze GC logs"):active==='settings'?t('Global Settings'):t("Guided DevTools")}</h2><p className="page-subtitle">{active === 'settings' ? t("Application preferences and connection defaults") : active === 'settings' ? '' : (/elasticsearch/i.test(overview?.distribution || currentCluster?.distribution || '') ? 'Elasticsearch' : (overview?.distribution || currentCluster?.distribution || 'Elasticsearch'))}</p></div>{active==='inspection' && <ShadcnButton onClick={runInspection}><Zap size={16}/>{t('Run inspection')}</ShadcnButton>}</div>
+        <div className="page-heading"><div><h2>{active==='overview'?t("Cluster overview"):active==='indices'?t("Index explorer"):active==='explorer'?t('Cluster Explorer'):active==='shards'?t('Shard Analyzer'):active==='inspection'?t("Cluster inspections"):active==='diagnostics'?t("Cluster diagnostics"):active==='performance'?t("Cluster performance"):active==='offline-analysis'?t("Export evidence and analyze GC logs"):active==='settings'?t('Global Settings'):t("Guided DevTools")}</h2><p className="page-subtitle">{active === 'settings' ? t("Application preferences and connection defaults") : active === 'settings' ? '' : (/elasticsearch/i.test(overview?.distribution || currentCluster?.distribution || '') ? 'Elasticsearch' : (overview?.distribution || currentCluster?.distribution || 'Elasticsearch'))}</p></div></div>
         {active==='overview' && <>
           <div className="overview-stat-grid">{[
             [t("Nodes"), overview?.nodes, t("Cluster members")],
@@ -151,10 +152,10 @@ export default function Home() {
           ].map(([label, value, hint]) => <UiCard key={String(label)} className="overview-stat-card"><CardContent className="overview-stat-content"><span>{label}</span><strong>{value ?? '—'}</strong><small>{hint}</small></CardContent></UiCard>)}</div>
           <div className="overview-main-grid">
             <UiCard><CardHeader><div className="overview-card-heading"><CardTitle>{t('Cluster health')}</CardTitle><UiBadge variant={overview?.status === 'green' ? 'success' : overview?.status === 'yellow' ? 'warning' : 'destructive'}>{overview?.status || 'unknown'}</UiBadge></div></CardHeader><CardContent>
-              <div className="overview-progress-grid"><div><div className="metric-label">{t("JVM heap usage")} <b>{overview?.heap_percent || 0}%</b></div><div className="metric-track"><span style={{width: `${Math.min(100, overview?.heap_percent || 0)}%`}} className={(overview?.heap_percent || 0) >= 80 ? 'is-warning' : ''}/></div></div><div><div className="metric-label">{t("Disk usage")} <b>{overview?.disk_percent || 0}%</b></div><div className="metric-track"><span style={{width: `${Math.min(100, overview?.disk_percent || 0)}%`}} className={(overview?.disk_percent || 0) >= 90 ? 'is-warning' : ''}/></div></div></div>
+              <div className="overview-progress-grid"><div><div className="metric-label">{t("JVM heap usage")} <b>{formatPercent(overview?.heap_percent || 0)}</b></div><div className="metric-track"><span style={{width: `${Math.min(100, overview?.heap_percent || 0)}%`}} className={(overview?.heap_percent || 0) >= 80 ? 'is-warning' : ''}/></div></div><div><div className="metric-label">{t("Disk usage")} <b>{formatPercent(overview?.disk_percent || 0)}</b></div><div className="metric-track"><span style={{width: `${Math.min(100, overview?.disk_percent || 0)}%`}} className={(overview?.disk_percent || 0) >= 90 ? 'is-warning' : ''}/></div></div></div>
               <div className="health-grid"><div><small>{t('Active shards')}</small><b>{overview?.active_shards ?? '—'}</b></div><div><small>{t('Relocating')}</small><b>{overview?.relocating_shards ?? '—'}</b></div><div><small>{t('Initializing')}</small><b>{overview?.initializing_shards ?? '—'}</b></div><div><small>{t('Data nodes')}</small><b>{overview?.data_nodes ?? '—'}</b></div></div>
             </CardContent></UiCard>
-            <UiCard className="inspection-card"><CardHeader><div className="quick-icon"><Zap size={18}/></div><CardTitle>{t('Inspection quick start')}</CardTitle></CardHeader><CardContent className="inspection-card-content"><h4>{t('Find the cause, not just the symptom.')}</h4><p>{t('Run checks for JVM pressure, shard sizing, disk watermarks, cluster allocation and index hygiene.')}</p><ShadcnButton className="overview-inspection-button" onClick={runInspection}>{t('Run cluster inspection')}</ShadcnButton></CardContent></UiCard>
+            <UiCard className="inspection-card"><CardHeader><div className="quick-icon"><Zap size={18}/></div><CardTitle>{t('Inspection quick start')}</CardTitle></CardHeader><CardContent className="inspection-card-content"><h4>{t('Find the cause, not just the symptom.')}</h4><p>{t('Run checks for JVM pressure, shard sizing, disk watermarks, cluster allocation and index hygiene.')}</p><ShadcnButton className="overview-inspection-button" onClick={runInspection} disabled={inspectionRunning}>{inspectionRunning ? t('Running…') : t('Run cluster inspection')}</ShadcnButton></CardContent></UiCard>
           </div>
           <Suspense fallback={<FeatureFallback/>}><IndexStorageMap clusterId={clusterId!} indices={indices}/></Suspense>
           <UiCard className="table-card"><CardHeader><div className="overview-card-heading"><CardTitle className="largest-indices-title"><Database size={16}/>{t('Largest indices')}</CardTitle><ShadcnButton variant="link" onClick={()=>setActive('indices')}>{t('View all indices →')}</ShadcnButton></div></CardHeader><CardContent><Suspense fallback={<FeatureFallback/>}><VirtualIndexTable data={[...indices].sort((a,b)=>b.store_bytes-a.store_bytes).slice(0,5)} height={260} compact storageKey="overview-largest-indices"/></Suspense></CardContent></UiCard>
@@ -165,7 +166,7 @@ export default function Home() {
         </>}
         {active==='explorer' && <Suspense fallback={<FeatureFallback/>}><ExplorerPanel clusterId={clusterId!} mode="cluster"/></Suspense>}
         {active==='shards' && <Suspense fallback={<FeatureFallback/>}><ExplorerPanel clusterId={clusterId!} mode="shards"/></Suspense>}
-        {active==='inspection' && <Suspense fallback={<FeatureFallback/>}><InspectionPanel clusterId={clusterId!} onRun={runInspection}/></Suspense>}
+        {active==='inspection' && <Suspense fallback={<FeatureFallback/>}><InspectionPanel clusterId={clusterId!} onRun={runInspection} running={inspectionRunning}/></Suspense>}
         {active==='diagnostics' && <Suspense fallback={<FeatureFallback/>}><DiagnosticsPanel clusterId={clusterId!}/></Suspense> }
         {active==='performance' && <Suspense fallback={<FeatureFallback/>}><PerformancePanel clusterId={clusterId!}/></Suspense> }
         {active==='offline-analysis' && currentCluster && <Suspense fallback={<FeatureFallback/>}><OfflineAnalysisPanel cluster={currentCluster}/></Suspense>}

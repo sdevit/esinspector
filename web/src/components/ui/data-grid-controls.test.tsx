@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DataGridRequestStatus } from './data-grid-controls';
+import i18n from '@/shared/i18n';
 
 describe('DataGridRequestStatus', () => {
   it('announces an upstream error and exposes retry', () => {
@@ -13,10 +14,12 @@ describe('DataGridRequestStatus', () => {
     expect(screen.getByRole('alert').textContent).toContain('Unable to reach the Inspect service');
     fireEvent.click(screen.getByRole('button',{name:'Retry'})); expect(retry).toHaveBeenCalledOnce();
   });
-  it('shows cached/partial state and keeps refresh available', () => {
+  it('shows localized cached/partial state and keeps refresh available', async () => {
+    await i18n.changeLanguage('zh-CN');
     const refresh = vi.fn(); render(<DataGridRequestStatus loading={false} refreshing={false} partial onRefresh={refresh}/>);
-    expect(screen.getByText('Showing cached results while updating')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button',{name:'Refresh'})); expect(refresh).toHaveBeenCalledOnce();
+    expect(screen.getByText('正在更新，当前显示缓存结果')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'刷新'})); expect(refresh).toHaveBeenCalledOnce();
+    await i18n.changeLanguage('en-US');
   });
   it('shows loading and empty states', () => {
     const {rerender}=render(<DataGridRequestStatus loading/>); expect(screen.getByRole('status')).toBeTruthy();

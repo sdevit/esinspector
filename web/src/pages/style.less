@@ -223,11 +223,14 @@
 .virtual-shard-scroll { width: 100%; overflow: auto; border: 1px solid var(--console-border); border-radius: 6px; }
 .virtual-shard-grid { border-collapse: separate; border-spacing: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
 .virtual-shard-grid thead { position: sticky; top: 0; z-index: 2; }
-.virtual-shard-grid th { height: 38px; padding: 0 10px; background: var(--console-surface-subtle); color: var(--console-muted); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--console-border); }
+.virtual-shard-grid th { display:flex; align-items:center; flex:0 0 auto; height: 38px; padding: 0 10px; background: var(--console-surface-subtle); color: var(--console-muted); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--console-border); }
 .virtual-shard-grid tbody { display: block; }
 .virtual-shard-grid thead tr { display: flex; }
 .virtual-shard-grid td { display: flex; align-items: center; min-width: 0; overflow: hidden; padding: 0 10px; border-bottom: 1px solid var(--console-border); white-space: nowrap; text-overflow: ellipsis; }
 .virtual-shard-row { left: 0; }
+.virtual-shard-grid th, .virtual-shard-grid td { box-sizing:border-box; }
+.virtual-shard-grid th span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.virtual-shard-scroll:focus-visible { outline:2px solid var(--console-accent); outline-offset:2px; }
 .virtual-shard-row:hover { background: var(--console-row-hover); }
 .shard-pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 7px; background: var(--console-surface-subtle); color: var(--console-muted); font-size: 10px; }
 .shard-pill.is-primary { background: #eaf1ff; color: #245bd5; }

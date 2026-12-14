@@ -21,3 +21,8 @@ export function formatTime(value: string | number | Date) {
   if (!Number.isFinite(date.getTime())) return '—';
   return new Intl.DateTimeFormat(i18n.resolvedLanguage || i18n.language || undefined, { timeStyle: 'medium' }).format(date);
 }
+
+export function formatPercent(value: number, maximumFractionDigits = 1) {
+  if (!Number.isFinite(value)) return '—';
+  return new Intl.NumberFormat(i18n.resolvedLanguage || i18n.language || undefined, { style: 'percent', maximumFractionDigits, minimumFractionDigits: 0 }).format(value / 100);
+}

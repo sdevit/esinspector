@@ -28,8 +28,8 @@ func TestDefaultEngineFindsIndependentIssues(t *testing.T) {
 }
 func TestDefaultEngineReportsHealthyBaseline(t *testing.T) {
 	got := Default().Run(Snapshot{})
-	if len(got) != 1 || got[0].Code != "NO_FINDINGS" {
-		t.Fatalf("unexpected healthy result: %+v", got)
+	if len(got) != 0 {
+		t.Fatalf("healthy baseline must not create a synthetic finding: %+v", got)
 	}
 }
 

@@ -300,7 +300,7 @@
   "No active shard recoveries": "没有正在进行的分片恢复",
   "Could not refresh cluster topology": "无法刷新集群拓扑",
   "Inspection failed": "巡检失败",
-  "Running…": "正在运行…",
+  "Running…": "正在巡检…",
   "Run full inspection": "执行完整巡检",
   "Unavailable": "不可用",
   "Telemetry unavailable": "遥测数据不可用",
@@ -569,7 +569,7 @@
   "shards": "分片",
   "index": "索引",
   "diagnostics": "诊断",
-  "No threshold findings": "没有超过阈值的发现",
+  "No threshold findings": "未发现超出阈值的问题",
   "Cluster health is red": "集群健康状态为红色",
   "Cluster health is yellow": "集群健康状态为黄色",
   "Open index has no replica copies": "开启的索引没有副本",
@@ -1081,5 +1081,13 @@
   "Every 24 hours": "每 24 小时",
   "Color indicates relative storage share": "颜色表示存储占比",
   "Maximize": "最大化",
-  "Restore": "还原"
+  "Restore": "还原",
+  "Column settings": "列设置",
+  "Showing cached results while updating": "正在更新，当前显示缓存结果",
+  "No results": "暂无数据",
+  "Updating…": "正在更新…",
+  "Up to date": "数据已是最新",
+  "Historical context": "历史巡检上下文",
+  "Historical observations are supporting context, not a current alert.": "历史观测仅用于辅助分析，不代表当前仍存在告警。",
+  "The enabled baseline checks found no issues above their configured thresholds.": "已启用的基线检查未发现超出配置阈值的问题。"
 }

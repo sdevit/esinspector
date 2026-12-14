@@ -39,9 +39,6 @@ func (e *Engine) Run(s Snapshot) []Finding {
 			out[i].MessageParams = inspectionMessageParams(out[i].Evidence)
 		}
 	}
-	if len(out) == 0 {
-		out = append(out, Finding{Severity: "info", Code: "NO_FINDINGS", Title: "No threshold findings", Detail: "The current baseline checks did not detect issues above their configured thresholds.", Recommendation: "Continue monitoring and add scenario-specific inspection rules for your workload."})
-	}
 	for i := range out {
 		out[i].MessageCode = out[i].Code
 		if out[i].MessageParams == nil {

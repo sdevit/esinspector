@@ -1081,5 +1081,13 @@
   "Every 24 hours": "Every 24 hours",
   "Color indicates relative storage share": "Color indicates relative storage share",
   "Maximize": "Maximize",
-  "Restore": "Restore"
+  "Restore": "Restore",
+  "Column settings": "Column settings",
+  "Showing cached results while updating": "Showing cached results while updating",
+  "No results": "No results",
+  "Updating…": "Updating…",
+  "Up to date": "Up to date",
+  "Historical context": "Historical context",
+  "Historical observations are supporting context, not a current alert.": "Historical observations are supporting context, not a current alert.",
+  "The enabled baseline checks found no issues above their configured thresholds.": "The enabled baseline checks found no issues above their configured thresholds."
 }

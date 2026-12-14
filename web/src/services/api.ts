@@ -22,7 +22,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } });
   } catch (error) {
-    const message = (init?.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) ? 'Request was cancelled' : 'Unable to reach the Inspect service. Check that it is running and try again.';
+    const message = (error instanceof Error && error.name === 'TimeoutError') ? 'The cluster inspection timed out after 90 seconds. Check cluster availability and retry.' : (init?.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) ? 'Request was cancelled' : 'Unable to reach the Inspect service. Check that it is running and try again.';
     throw new ApiError(message);
   }
   const body = await response.json().catch(() => ({}));
@@ -64,7 +64,7 @@ export const api = {
   diagnosticRuleCatalog: (id: number) => call<DiagnosticRuleDefinition[]>(`/api/clusters/${id}/diagnostics/rules/catalog`),
   diagnosticRules: (id: number) => call<DiagnosticRuleConfig>(`/api/clusters/${id}/diagnostics/rules`),
   saveDiagnosticRules: (id: number, config: DiagnosticRuleConfig) => call<DiagnosticRuleConfig>(`/api/clusters/${id}/diagnostics/rules`, { method: 'PUT', body: JSON.stringify(config) }),
-  inspect: (id: number) => call<any>(`/api/clusters/${id}/inspections`, { method: 'POST' }),
+  inspect: (id: number) => call<any>(`/api/clusters/${id}/inspections`, { method: 'POST', signal: AbortSignal.timeout(90_000) }),
   history: (id: number, signal?: AbortSignal) => call<any[]>(`/api/clusters/${id}/inspections`, {signal}),
   devtools: (id:number, data:{method:string;path:string;body:string;confirmed?:boolean}) => call<DevtoolsResult>(`/api/clusters/${id}/devtools`,{method:'POST',body:JSON.stringify(data)}),
   devtoolsHistory: (id:number) => call<DevtoolsEntry[]>(`/api/clusters/${id}/devtools/history`),

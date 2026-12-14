@@ -8,19 +8,27 @@ const languages = ['en-US', 'zh-CN'];
 let failed = false;
 const catalogs = Object.fromEntries(languages.map(language => [language, Object.fromEntries(namespaces.map(namespace => [namespace, JSON.parse(fs.readFileSync(path.join(localeRoot, language, `${namespace}.json`), 'utf8'))]))]));
 const keys = new Set();
+function flattenKeys(value, prefix = '') {
+  return Object.entries(value).flatMap(([key, child]) => {
+    const path = prefix ? `${prefix}.${key}` : key;
+    return child && typeof child === 'object' && !Array.isArray(child)
+      ? flattenKeys(child, path)
+      : [path];
+  }).sort();
+}
 for (const namespace of namespaces) {
-  const reference = Object.keys(catalogs['en-US'][namespace]).sort();
+  const reference = flattenKeys(catalogs['en-US'][namespace]);
   for (const language of languages) {
-    const current = catalogs[language][namespace];
-    const missing = reference.filter(key => !Object.hasOwn(current, key));
-    const extra = Object.keys(current).filter(key => !Object.hasOwn(catalogs['en-US'][namespace], key));
-    for (const key of Object.keys(current)) keys.add(key);
+    const current = flattenKeys(catalogs[language][namespace]);
+    const missing = reference.filter(key => !current.includes(key));
+    const extra = current.filter(key => !reference.includes(key));
+    for (const key of current) keys.add(key);
     if (missing.length || extra.length) {
       failed = true;
       console.error(`${namespace}/${language}: missing [${missing.join(', ')}], extra [${extra.join(', ')}]`);
     }
   }
-  console.log(`${namespace}: ${reference.length} keys present in both locales`);
+  console.log(`${namespace}: ${reference.length} nested keys present in both locales`);
 }
 function scan(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

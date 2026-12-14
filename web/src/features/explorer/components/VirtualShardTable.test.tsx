@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import { VirtualShardTable } from './VirtualShardTable';
+import { fireEvent, screen } from '@testing-library/react';
 import type { ExplorerShard } from '@/services/api';
 import i18n from '@/shared/i18n';
 
@@ -19,6 +20,16 @@ describe('VirtualShardTable', () => {
     await waitFor(() => expect([...container.querySelectorAll('thead th')].map(cell => cell.textContent)).toContain('索引'));
     expect(container.querySelector('thead')?.textContent).toContain('分片');
     expect(container.querySelector('tbody')?.textContent).toContain('主分片');
+  });
+
+
+  it('uses a compact icon-only column settings control', async () => {
+    await i18n.changeLanguage('en-US');
+    render(<VirtualShardTable data={makeShards(3)} total={3}/>);
+    const trigger = screen.getByRole('button', { name: 'Column settings' });
+    expect(trigger.textContent).toBe('');
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Visible columns' })).toBeTruthy();
   });
 
   it.each([200, 10_000])('bounds rendered DOM rows for %i shard records', async count => {
