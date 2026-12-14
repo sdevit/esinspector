@@ -1,11 +1,11 @@
-# Inspect 1.5.0 Release Readiness
+# Inspect 2.0.0 Release Readiness
 
 ## Release decision
 
-- Target release: `v1.5.0` (feature release).
+- Target release: `v2.0.0` (major release: the default data root and supported environment-variable namespace changed without automatic legacy migration).
 - Previous published release: `v1.4.0`.
 - Candidate branch: `main`.
-- Frontend package metadata: `1.5.0`.
+- Frontend package metadata: `2.0.0`.
 - Candidate scope: Kibana-style Monaco DevTools Console, offline/self-hosted editor assets, workspace and inspection UX refinements, standardized Inspect data directories, and embedded VictoriaMetrics process-ownership protection.
 - Publication status: preparation only. Do not create or push the tag until all exact-tag gates below pass and the release owner authorizes publication.
 
@@ -26,14 +26,14 @@
 - Back up SQLite `data.db` and its `-wal` / `-shm` sidecars with Inspect stopped. Downgrading the executable does not reverse schema migrations.
 - Elasticsearch, OpenSearch and Easysearch live version/security-role certification is not claimed. Arbitrary custom slow-log logger layouts and multiline JSON are not certified.
 - Performance history remains capped at six hours; 24-hour/7-day roll-ups and formal production resource budgets remain deferred.
-- Third-party production webhook delivery has not been live-certified and is at-least-once; receivers must deduplicate by `event_id` / `Idempotency-Key`.
+- Third-party production webhook delivery has not been live-certified and is at-least-once; receivers must deduplicate by `event_id` / `Idempotency-Key`. Keep `INSPECTOR_WEBHOOK_ENCRYPTION_KEY` stable (random, at least 32 bytes); changing it makes saved webhook URLs unreadable.
 - The UI has no application login/authorization. Remote access requires a trusted authenticated TLS boundary. Cluster credentials in SQLite are not encrypted at rest.
 
 ## Candidate source and baseline evidence
 
 - Previous release: `v1.4.0` — https://github.com/sdevit/esinspector/releases/tag/v1.4.0
 - Previous storage-fix source: `9abd2acc6f03690afa58f3eed91221cb9d22fd60`.
-- Release-preparation source: `9226ae338df12e7343c6d3310a1e8dd8e615eafc`.
+- Code and feature baseline tested before the version-number correction: `9226ae338df12e7343c6d3310a1e8dd8e615eafc`. The final `v2.0.0` candidate must be the current `main` HEAD after the version correction and must pass the exact-tag Release workflow.
 - Release-preparation CI: https://github.com/sdevit/esinspector/actions/runs/49206030369 — success (includes Playwright 10/10, Go tests/vet, versioned binary build and release smoke test).
 - Release-preparation CodeQL: https://github.com/sdevit/esinspector/actions/runs/49206030322 — success.
 - Release-preparation Secret Scan: https://github.com/sdevit/esinspector/actions/runs/49206030319 — success.
@@ -41,10 +41,11 @@
 
 ## Release gates
 
-- [x] Version selected as `1.5.0` and frontend package metadata updated.
+- [x] Version selected as `2.0.0` and frontend package metadata updated. The major bump follows the documented SemVer rule for incompatible configuration/data-directory changes.
 - [x] Changelog includes feature scope, upgrade notes and known limitations.
 - [x] README release instructions no longer recommend reusing the published `v1.4.0` tag.
-- [x] Release-preparation commit `9226ae3` pushed; CI, CodeQL and Secret Scan all pass.
+- [x] Core code baseline `9226ae3` passed main CI, CodeQL and Secret Scan before the version-number correction.
+- [ ] Final `v2.0.0` version-correction commit passes main CI, CodeQL and Secret Scan.
 - [ ] Review final diff, dependencies, open issues and security findings.
 - [ ] Exact-tag Release workflow passes: frontend checks, Playwright, Go race tests/vet, single-binary smoke test and all five platform builds.
 - [ ] Verify Linux amd64/arm64, macOS amd64/arm64 and Windows amd64 archive contents and binary formats.
@@ -54,4 +55,4 @@
 
 ## Publication policy
 
-Do not move or overwrite `v1.4.0`. Publish `v1.5.0` from the exact validated commit only after explicit release authorization. If any exact-tag gate fails, fix the source, create a new candidate commit and rerun the checks before tagging.
+Do not move or overwrite `v1.4.0`. Publish `v2.0.0` from the exact validated commit only after explicit release authorization. If any exact-tag gate fails, fix the source, create a new candidate commit and rerun the checks before tagging.

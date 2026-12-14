@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.5.0] - 2026-12-14
+## [2.0.0] - 2026-12-14
 
 ### Added
 - Kibana Console-style DevTools editor powered by Monaco, with REST endpoint, URL parameter, dynamic index and Elasticsearch Query DSL completion, syntax highlighting, formatting and keyboard shortcuts.
@@ -19,6 +19,7 @@
 - The default data directory changed from the legacy `.esinspector` location to the platform-specific `inspect` application-data directory. No automatic data migration is performed. Existing test data remains in the old directory; to continue using it, stop Inspect and explicitly point the new binary at the old root with `-data-dir` (or copy a consistent backup while Inspect is stopped). The old `ESINSPECTOR_*` environment-variable names are not supported; use the documented `INSPECTOR_*` names.
 - Frontend preferences use the `inspect-preferences` key; preferences stored under the previous key are not imported.
 - Only one Inspect process may use a given `performance-metrics` directory at a time. Stop the other process or configure a separate data root before starting another instance.
+- Keep `INSPECTOR_WEBHOOK_ENCRYPTION_KEY` stable (random, at least 32 bytes) and retain it across restarts and backups; changing it makes previously encrypted webhook URLs unreadable.
 - Before upgrading, stop Inspect and back up `data.db` together with its `-wal` / `-shm` sidecars. SQLite schema migrations are not reversed by downgrading the executable.
 
 ### Known limitations
