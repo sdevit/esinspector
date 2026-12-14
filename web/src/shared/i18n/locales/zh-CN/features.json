@@ -134,6 +134,8 @@
   "Visible total:": "当前可见总计：",
   "Index storage treemap": "索引存储矩形树图",
   "Index storage proportional map": "索引存储比例图",
+  "Each color represents an index": "每种颜色代表一个索引",
+  "Use arrow keys to move between indices and Enter to inspect.": "使用方向键切换索引，按 Enter 打开分析。",
   "Area is proportional to": "矩形面积与以下指标成正比：",
   "across the currently visible indices.": "基于当前可见索引计算。",
   "Select a tile to open its Index Profiler.": "选择矩形以打开对应的索引分析器。",

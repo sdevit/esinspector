@@ -5,7 +5,9 @@ export type TreemapRect = { index: IndexInfo; x: number; y: number; width: numbe
 type Item = { index: IndexInfo; bytes: number; weight: number };
 type Rect = { x: number; y: number; width: number; height: number };
 
-/** Byte-weighted recursive partitioning: each leaf area equals its exact share of total bytes. */
+/** Byte-weighted partitioning with prefix sums and an explicit stack.
+ * Avoids recursive calls and repeated array slicing on large or skewed clusters.
+ */
 export function layoutIndexTreemap(indices: IndexInfo[], metric: StorageMetric, width = 1000, height = 560): TreemapRect[] {
   const items: Item[] = indices.map(index => {
     const bytes = Number(index[metric]);
@@ -14,28 +16,44 @@ export function layoutIndexTreemap(indices: IndexInfo[], metric: StorageMetric, 
   }).filter(item => item.weight > 0).sort((a, b) => b.weight - a.weight || a.index.name.localeCompare(b.index.name));
   const total = items.reduce((sum, item) => sum + item.weight, 0);
   if (!items.length || !(total > 0) || !(width > 0) || !(height > 0)) return [];
-  const result: TreemapRect[] = [];
-  const partition = (subset: Item[], rect: Rect, subsetTotal: number): void => {
-    if (subset.length === 1) {
-      const item = subset[0];
-      result.push({ ...rect, index: item.index, bytes: item.bytes, share: item.weight / total });
-      return;
+
+  const prefix = new Float64Array(items.length + 1);
+  for (let i = 0; i < items.length; i++) prefix[i + 1] = prefix[i] + items[i].weight;
+  const result: TreemapRect[] = new Array(items.length);
+  const stack: Array<{ start: number; end: number; rect: Rect }> = [
+    { start: 0, end: items.length, rect: { x: 0, y: 0, width, height } },
+  ];
+
+  while (stack.length) {
+    const current = stack.pop()!;
+    const { start, end, rect } = current;
+    if (end - start === 1) {
+      const item = items[start];
+      result[start] = { ...rect, index: item.index, bytes: item.bytes, share: item.weight / total };
+      continue;
     }
-    let split = 1;
-    let firstTotal = subset[0].weight;
-    while (split < subset.length - 1 && firstTotal < subsetTotal / 2) firstTotal += subset[split++].weight;
-    const secondTotal = subsetTotal - firstTotal;
+
+    const subsetTotal = prefix[end] - prefix[start];
+    const target = prefix[start] + subsetTotal / 2;
+    let low = start + 1;
+    let high = end - 1;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (prefix[mid] < target) low = mid + 1;
+      else high = mid;
+    }
+    const split = low;
+    const firstTotal = prefix[split] - prefix[start];
     const ratio = firstTotal / subsetTotal;
     if (rect.width >= rect.height) {
       const firstWidth = rect.width * ratio;
-      partition(subset.slice(0, split), { x: rect.x, y: rect.y, width: firstWidth, height: rect.height }, firstTotal);
-      partition(subset.slice(split), { x: rect.x + firstWidth, y: rect.y, width: rect.width - firstWidth, height: rect.height }, secondTotal);
+      stack.push({ start: split, end, rect: { x: rect.x + firstWidth, y: rect.y, width: rect.width - firstWidth, height: rect.height } });
+      stack.push({ start, end: split, rect: { x: rect.x, y: rect.y, width: firstWidth, height: rect.height } });
     } else {
       const firstHeight = rect.height * ratio;
-      partition(subset.slice(0, split), { x: rect.x, y: rect.y, width: rect.width, height: firstHeight }, firstTotal);
-      partition(subset.slice(split), { x: rect.x, y: rect.y + firstHeight, width: rect.width, height: rect.height - firstHeight }, secondTotal);
+      stack.push({ start: split, end, rect: { x: rect.x, y: rect.y + firstHeight, width: rect.width, height: rect.height - firstHeight } });
+      stack.push({ start, end: split, rect: { x: rect.x, y: rect.y, width: rect.width, height: firstHeight } });
     }
-  };
-  partition(items, { x: 0, y: 0, width, height }, total);
+  }
   return result;
 }

@@ -1,6 +1,8 @@
 import i18n from '@/shared/i18n';
 import type { PerformanceResponse } from '@/features/performance/types';
 import type { DiagnosticReport, DiagnosticRun, DiagnosticRuleConfig, DiagnosticRuleDefinition, DiagnosticIntervention, DiagnosticRootCauseReview, DiagnosticKnowledgeEntry } from '@/features/diagnostics/types';
+export type RuntimeProfileSnapshot = { timestamp:string; go_version:string; goroutines:number; gomaxprocs:number; cgo_calls:number; heap_alloc_bytes:number; heap_inuse_bytes:number; heap_sys_bytes:number; stack_inuse_bytes:number; stack_sys_bytes:number; sys_bytes:number; total_alloc_bytes:number; mallocs:number; frees:number; num_gc:number; last_gc_at?:string; gc_cpu_fraction:number; process_cpu_seconds:number; process_rss_bytes:number };
+export type RuntimeProfileResponse = { enabled:boolean; snapshot?:RuntimeProfileSnapshot };
 export type Cluster = { id: number; name: string; endpoint: string; auth_type: string; engine?: string; version?: string; distribution?: string; status?: string };
 export type Overview = { name: string; version: string; distribution: string; engine: string; status: string; nodes: number; data_nodes: number; indices: number; shards: number; active_shards: number; relocating_shards: number; initializing_shards: number; unassigned_shards: number; heap_percent: number; disk_percent: number; docs: number; store_bytes: number };
 export type DevtoolsEntry = { id:number; cluster_id:number; method:string; path:string; body:string; status_code:number; duration_ms:number; created_at:string };
@@ -39,6 +41,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 export const api = {
+  runtimeProfile: () => call<RuntimeProfileResponse>('/api/runtime/profile'),
   settings: () => call<{proxy_configured:boolean;proxy_display_url:string}>('/api/settings'),
   saveSettings: (proxy_url:string) => call<{proxy_configured:boolean;proxy_display_url:string}>('/api/settings',{method:'PUT',body:JSON.stringify({proxy_url})}),
   webhookSettings: () => call<{configured:boolean}>('/api/notifications/webhook'),

@@ -14,6 +14,7 @@ import (
 	inspectionapp "github.com/sdevit/esinspector/internal/application/inspection"
 	notifications "github.com/sdevit/esinspector/internal/application/notifications"
 	performanceapp "github.com/sdevit/esinspector/internal/application/performance"
+	"github.com/sdevit/esinspector/internal/application/runtimeprofile"
 	platformhttp "github.com/sdevit/esinspector/internal/platform/httpclient"
 	"github.com/sdevit/esinspector/internal/repository"
 	"strings"
@@ -54,6 +55,7 @@ type Server struct {
 	ScheduleRecords repository.DiagnosticScheduleRepository
 	Notifications   *notifications.Service
 	Mux             *http.ServeMux
+	ProfileEnabled  bool
 	Settings        interface {
 		GetAppSetting(string) (string, error)
 		SaveAppSetting(string, string) error
@@ -75,7 +77,7 @@ func New(clusters repository.ClusterRepository, inspections repository.Inspectio
 		SaveAppSetting(string, string) error
 	})
 	alertRecords, _ := inspections.(repository.DiagnosticAlertRepository)
-	v := &Server{Settings: settings, Clusters: clusterapp.New(clusters), Performance: performanceService, AlertRecords: alertRecords, Inspections: inspectionapp.New(clusters, inspections, diagnosticRecords, performanceRecords), DevTools: devtoolsapp.New(clusters, devtools), Mux: http.NewServeMux()}
+	v := &Server{ProfileEnabled: true, Settings: settings, Clusters: clusterapp.New(clusters), Performance: performanceService, AlertRecords: alertRecords, Inspections: inspectionapp.New(clusters, inspections, diagnosticRecords, performanceRecords), DevTools: devtoolsapp.New(clusters, devtools), Mux: http.NewServeMux()}
 	scheduleRecords, _ := inspections.(repository.DiagnosticScheduleRepository)
 	v.ScheduleRecords = scheduleRecords
 	if alertRecords != nil && scheduleRecords != nil {
@@ -109,6 +111,7 @@ func (s *Server) Start(ctx context.Context) {
 	}
 }
 func (s *Server) routes() {
+	s.Mux.HandleFunc("/api/runtime/profile", s.runtimeProfile)
 	s.Mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, map[string]any{"status": "ok", "version": Version})
 	})
@@ -131,6 +134,19 @@ func (s *Server) routes() {
 		write(w, http.StatusOK, rows)
 	})
 }
+func (s *Server) runtimeProfile(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodGet {
+		method(w)
+		return
+	}
+	if !s.ProfileEnabled {
+		write(w, http.StatusOK, map[string]any{"enabled": false})
+		return
+	}
+	write(w, http.StatusOK, map[string]any{"enabled": true, "snapshot": runtimeprofile.Read()})
+}
+
 func (s *Server) clusters(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:

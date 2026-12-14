@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.1.0] - 2026-12-14
+
+### Added
+- Runtime Profile page and `GET /api/runtime/profile` endpoint for live process resource monitoring, including Go heap/runtime memory, goroutines, GC counters, allocation rate and process CPU; enabled by default with a production-only opt-out.
+- Bilingual Runtime Profile documentation and UI, with two-second active-page sampling and a bounded 60-sample in-memory history.
+
+### Changed
+- Reworked Index Storage Map rendering to use a distinct multi-color palette and canvas-based drawing, preserving storage-proportional tile areas while improving large-index responsiveness.
+- Replaced recursive treemap construction with an iterative layout algorithm to avoid deep recursion and reduce large-catalog rendering risk.
+- Improved index health presentation with clear green/amber/red status indicators and corrected dark-theme handling for the storage-map detail popup.
+
+### Fixed
+- Prevented the storage-map visualization from relying on a low-contrast gradient and corrected popup theme inheritance in dark mode.
+- Improved responsiveness when rendering large index collections and added a 50,000-index stress acceptance test.
+
+### Known limitations
+- Process RSS is currently reported on Linux; other operating systems continue to expose Go runtime memory metrics but report RSS as unavailable.
+- Runtime Profile is a lightweight live monitor, not a full pprof capture/analysis interface. It does not expose raw heap dumps, goroutine stacks or pprof control endpoints.
+- The web UI has no application login/authorization. Remote access requires a trusted authenticated TLS boundary.
+
 ## [2.0.0] - 2026-12-14
 
 ### Added

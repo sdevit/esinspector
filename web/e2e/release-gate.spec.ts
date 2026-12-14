@@ -28,6 +28,25 @@ async function connectMock(page: import('@playwright/test').Page) {
   await expect(page.getByText('Inspect E2E ES').first()).toBeVisible();
 }
 
+
+test('runtime profile is available without a cluster and streams process resource samples', async ({ page }) => {
+  let sample = 0;
+  await page.route('**/api/runtime/profile', route => {
+    const current = sample++;
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: true, snapshot: { timestamp: new Date(Date.now() + current * 2000).toISOString(), go_version: 'go1.27.5', goroutines: 42 + current, gomaxprocs: 8, cgo_calls: 3, heap_alloc_bytes: 32 * 1024 * 1024, heap_inuse_bytes: 36 * 1024 * 1024, heap_sys_bytes: 64 * 1024 * 1024, stack_inuse_bytes: 2 * 1024 * 1024, stack_sys_bytes: 4 * 1024 * 1024, sys_bytes: 80 * 1024 * 1024, total_alloc_bytes: 120 * 1024 * 1024 + current * 2 * 1024 * 1024, mallocs: 10000, frees: 8000, num_gc: 12, gc_cpu_fraction: 0.002, process_cpu_seconds: 10.5 + current * 0.5, process_rss_bytes: 96 * 1024 * 1024 } }) });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /Runtime Profile/i }).click();
+  await expect(page.getByText('Live process monitor')).toBeVisible();
+  await expect(page.getByText('42', { exact: true })).toBeVisible();
+  await expect(page.getByText('96.0 MB', { exact: true })).toBeVisible();
+  await expect(page.getByText('32.0 MB', { exact: true })).toBeVisible();
+  const cpuMetric = page.locator('article').filter({ hasText: 'Process CPU' }).locator('strong');
+  const allocationMetric = page.locator('article').filter({ hasText: 'Allocation rate' }).locator('strong');
+  await expect(cpuMetric).toHaveText(/\d+\.\d+%/, { timeout: 7000 });
+  await expect(allocationMetric).toHaveText(/\d.*\/s$/, { timeout: 7000 });
+});
+
 test('cluster connection, health states, indices, mapping, shards and recovery', async ({ page }) => {
   await connectMock(page);
   await expect(page.locator('.cluster-context-copy span')).toHaveText('Elasticsearch');
@@ -219,16 +238,23 @@ test('proxy save, masked readback, replacement and clear', async ({ page }) => {
   await expect(page.getByText(/A global proxy is configured/i)).toHaveCount(0);
 });
 
-test('treemap colors, profiler maximize, sticky sidebar and back-to-top', async ({ page }) => {
+test('large index treemap stays responsive, uses distinct colors and inherits dark profiler theme', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('inspect-preferences', JSON.stringify({ theme: 'dark' })));
+  const largeIndices = Array.from({ length: 50_000 }, (_, i) => ({ name: `stress-index-${String(i).padStart(5, '0')}`, health: ['green', 'yellow', 'red'][i % 3], status: 'open', primaries: 1, replicas: 1, docs: i * 100, deleted_docs: 0, store_bytes: (50_001 - i) * 4096, primary_store_bytes: (50_001 - i) * 2048, field_count: 30 }));
+  await page.route('**/api/clusters/*/indices', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(largeIndices) }));
   await connectMock(page);
-  const tiles = page.locator('.storage-map-tile rect');
-  await expect(tiles).toHaveCount(3);
-  const fills = await tiles.evaluateAll(elements => [...new Set(elements.map(element => element.getAttribute('fill')))]);
-  expect(fills.length).toBeGreaterThan(1);
+  const map = page.locator('.storage-map-canvas-surface');
+  const mapReadyAt = Date.now();
+  await expect(map).toHaveAttribute('data-tile-count', '50000', { timeout: 15000 });
+  expect(Date.now() - mapReadyAt).toBeLessThan(10_000);
+  expect(Number(await map.getAttribute('data-palette-size'))).toBeGreaterThan(1);
 
-  await page.locator('.storage-map-tile').first().click();
+  await map.focus();
+  await map.press('Enter');
   const profiler = page.locator('.storage-profiler-popup');
   await expect(profiler).toBeVisible();
+  await expect(profiler).toHaveClass(/theme-dark/);
+  await expect.poll(() => profiler.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe('rgb(255, 255, 255)');
   const initialBox = await profiler.boundingBox();
   expect(initialBox).not.toBeNull();
   await page.getByRole('button', { name: /Maximize/i }).click();

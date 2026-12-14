@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useState, type FormEvent } from 'reac
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/ui/toast';
-import { AlertTriangle, AppWindow, Activity, ArrowUp, ChevronLeft, ChevronRight, CircleGauge, Database, FileSearch, Layers3, Network, Plus, RefreshCw, Settings, SlidersHorizontal, Wrench, ShieldCheck, Zap } from 'lucide-react';
+import { AlertTriangle, AppWindow, Activity, ArrowUp, ChevronLeft, ChevronRight, CircleGauge, Database, FileSearch, Layers3, Network, Plus, RefreshCw, Settings, SlidersHorizontal, Wrench, ShieldCheck, Zap, Cpu } from 'lucide-react';
 import { api } from '@/services/api';
 import './style.less';
 const ClusterDialogs = lazy(() => import('@/components/ClusterDialogs'));
@@ -15,6 +15,7 @@ const DevToolsPanel = lazy(() => import('@/features/devtools').then(m => ({ defa
 const PerformancePanel = lazy(() => import('@/features/performance').then(m => ({ default: m.PerformancePanel })));
 const OfflineAnalysisPanel = lazy(() => import('@/features/offline-analysis').then(m => ({ default: m.OfflineAnalysisPanel })));
 const SettingsPanel = lazy(() => import('@/features/settings').then(m => ({ default: m.SettingsPanel })));
+const RuntimeProfilePanel = lazy(() => import('@/features/runtime-profile').then(m => ({ default: m.RuntimeProfilePanel })));
 const FeatureFallback = () => { const { t } = useTranslation('common'); return <div className="feature-loading" role="status">{t('Loading module…')}</div>; };
 import { useSettingsStore } from '@/shared/store/settings';
 import { formatNumber, formatPercent } from '@/shared/lib/format';
@@ -95,7 +96,7 @@ export default function Home() {
   useEffect(() => { setLoading(overviewQuery.isFetching || indicesQuery.isFetching); }, [overviewQuery.isFetching, indicesQuery.isFetching]);
 
   const currentCluster = clusters.find(c => c.id === clusterId);
-  const pageLabels: Record<string, string> = { overview: t('Overview'), indices: t('Indices'), explorer: t('Cluster Explorer'), shards: t('Shard Analyzer'), inspection: t('Inspections'), diagnostics: t('Diagnostics'), performance: t('Performance Analyzer'), 'offline-analysis': t('Offline Analysis'), devtools: t('DevTools'), settings: t('Global Settings') };
+  const pageLabels: Record<string, string> = { overview: t('Overview'), indices: t('Indices'), explorer: t('Cluster Explorer'), shards: t('Shard Analyzer'), inspection: t('Inspections'), diagnostics: t('Diagnostics'), performance: t('Performance Analyzer'), 'offline-analysis': t('Offline Analysis'), devtools: t('DevTools'), 'runtime-profile': t('Runtime Profile'), settings: t('Global Settings') };
   const currentPageLabel = pageLabels[active] || t('Overview');
 
   const navigation = [
@@ -108,6 +109,7 @@ export default function Home() {
     { key: 'performance', label: t('Performance Analyzer'), icon: Activity },
     { key: 'offline-analysis', label: t('Offline Analysis'), icon: FileSearch },
     { key: 'devtools', label: t('DevTools'), icon: Wrench },
+    { key: 'runtime-profile', label: t('Runtime Profile'), icon: Cpu },
     { key: 'settings', label: t('Settings'), icon: SlidersHorizontal },
   ];
 
@@ -145,8 +147,8 @@ export default function Home() {
         </div>
       </div>
     <main className="main-content">
-      {!clusters.length && active !== 'settings' ? <div className="welcome"><div className="welcome-icon"><AppWindow size={28}/></div><h2>{t('Your clusters, understood.')}</h2><p className="welcome-description">{t('Connect an Elasticsearch, OpenSearch, or Easysearch cluster to begin inspecting its health and performance.')}</p><ShadcnButton size="lg" onClick={() => {setAuthType('none');setConnectionError(null);setWizardOpen(true);}}><Plus size={18}/>{t('Connect your first cluster')}</ShadcnButton></div> : <div className="page-content" aria-busy={loading}>
-        <div className="page-heading"><div><h2>{active==='overview'?t("Cluster overview"):active==='indices'?t("Index explorer"):active==='explorer'?t('Cluster Explorer'):active==='shards'?t('Shard Analyzer'):active==='inspection'?t("Cluster inspections"):active==='diagnostics'?t("Cluster diagnostics"):active==='performance'?t("Cluster performance"):active==='offline-analysis'?t("Export evidence and analyze GC logs"):active==='settings'?t('Global Settings'):t("Guided DevTools")}</h2><p className="page-subtitle">{active === 'settings' ? t("Application preferences and connection defaults") : active === 'settings' ? '' : (/elasticsearch/i.test(overview?.distribution || currentCluster?.distribution || '') ? 'Elasticsearch' : (overview?.distribution || currentCluster?.distribution || 'Elasticsearch'))}</p></div></div>
+      {!clusters.length && active !== 'settings' && active !== 'runtime-profile' ? <div className="welcome"><div className="welcome-icon"><AppWindow size={28}/></div><h2>{t('Your clusters, understood.')}</h2><p className="welcome-description">{t('Connect an Elasticsearch, OpenSearch, or Easysearch cluster to begin inspecting its health and performance.')}</p><ShadcnButton size="lg" onClick={() => {setAuthType('none');setConnectionError(null);setWizardOpen(true);}}><Plus size={18}/>{t('Connect your first cluster')}</ShadcnButton></div> : <div className="page-content" aria-busy={loading}>
+        <div className="page-heading"><div><h2>{active==='overview'?t("Cluster overview"):active==='indices'?t("Index explorer"):active==='explorer'?t('Cluster Explorer'):active==='shards'?t('Shard Analyzer'):active==='inspection'?t("Cluster inspections"):active==='diagnostics'?t("Cluster diagnostics"):active==='performance'?t("Cluster performance"):active==='offline-analysis'?t("Export evidence and analyze GC logs"):active==='runtime-profile'?t('Runtime Profile'):active==='settings'?t('Global Settings'):t("Guided DevTools")}</h2><p className="page-subtitle">{active === 'settings' || active === 'runtime-profile' ? '' : (/elasticsearch/i.test(overview?.distribution || currentCluster?.distribution || '') ? 'Elasticsearch' : (overview?.distribution || currentCluster?.distribution || 'Elasticsearch'))}</p></div></div>
         {active==='overview' && <>
           <div className="overview-stat-grid">{[
             [t("Nodes"), overview?.nodes, t("Cluster members")],
@@ -175,6 +177,7 @@ export default function Home() {
         {active==='performance' && <Suspense fallback={<FeatureFallback/>}><PerformancePanel clusterId={clusterId!}/></Suspense> }
         {active==='offline-analysis' && currentCluster && <Suspense fallback={<FeatureFallback/>}><OfflineAnalysisPanel cluster={currentCluster}/></Suspense>}
         {active==='devtools' && <Suspense fallback={<FeatureFallback/>}><DevToolsPanel clusterId={clusterId!}/></Suspense>}
+        {active==='runtime-profile' && <Suspense fallback={<FeatureFallback/>}><RuntimeProfilePanel/></Suspense>}
         {active==='settings' && <Suspense fallback={<FeatureFallback/>}><SettingsPanel/></Suspense>}
       </div>}
     </main></div>

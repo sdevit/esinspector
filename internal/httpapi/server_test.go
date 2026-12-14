@@ -554,3 +554,40 @@ func TestDiagnosticScheduleAPIIsOptInAndValidated(t *testing.T) {
 		t.Fatalf("enable schedule: %d %s", res.Code, res.Body.String())
 	}
 }
+
+func TestRuntimeProfileEndpointDefaultsEnabledAndCanBeDisabled(t *testing.T) {
+	st, err := sqlite.Open(filepath.Join(t.TempDir(), "runtime-profile.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv := New(st, st, st)
+	request := httptest.NewRequest(http.MethodGet, "/api/runtime/profile", nil)
+	response := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", response.Code, response.Body.String())
+	}
+	var enabled struct {
+		Enabled  bool           `json:"enabled"`
+		Snapshot map[string]any `json:"snapshot"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &enabled); err != nil {
+		t.Fatal(err)
+	}
+	if !enabled.Enabled || enabled.Snapshot["goroutines"] == nil || enabled.Snapshot["heap_alloc_bytes"] == nil {
+		t.Fatalf("incomplete runtime profile response: %+v", enabled)
+	}
+	srv.ProfileEnabled = false
+	response = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(response, request)
+	var disabled struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &disabled); err != nil {
+		t.Fatal(err)
+	}
+	if disabled.Enabled {
+		t.Fatal("expected runtime profile disabled response")
+	}
+}

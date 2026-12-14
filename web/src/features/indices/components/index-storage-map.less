@@ -2,9 +2,10 @@
 .storage-map-legend { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; font-size: 12px; }
 .storage-map-legend > span { display: inline-flex; align-items: center; gap: 7px; }
 .storage-map-legend i { width: 30px; height: 9px; border-radius: 99px; display: inline-block; }
-.storage-map-gradient { background: linear-gradient(90deg,hsl(265 66% 48%),hsl(208 66% 50%),hsl(150 66% 53%)); }
+.storage-map-palette { width: 34px !important; height: 10px !important; border-radius: 3px !important; background: linear-gradient(90deg,#2563eb 0 20%,#0891b2 20% 40%,#0f9f78 40% 60%,#ea580c 60% 80%,#7c3aed 80%); }
 .storage-map-canvas { width: 100%; height: clamp(280px, 42vw, 520px); overflow: hidden; border-radius: 10px; background: hsl(var(--muted)/.45); box-shadow: inset 0 0 0 1px hsl(var(--border)); }
-.storage-map-canvas svg { width: 100%; height: 100%; display: block; }
+.storage-map-canvas-surface { width: 100%; height: 100%; display: block; outline: none; cursor: crosshair; }
+.storage-map-canvas-surface:focus-visible { box-shadow: inset 0 0 0 3px hsl(var(--ring)); }
 .storage-map-tile { cursor: pointer; outline: none; }
 .storage-map-tile rect { transition: opacity .15s ease, filter .15s ease, stroke-width .15s ease; }
 .storage-map-tile:hover rect, .storage-map-tile:focus-visible rect { filter: brightness(1.12) saturate(1.12); stroke: #fff; stroke-width: 4; }
@@ -19,7 +20,7 @@
 .storage-profiler-icon { display:inline-flex; width:34px; height:34px; align-items:center; justify-content:center; border:0; border-radius:9px; background:transparent; color:hsl(var(--muted-foreground)); cursor:pointer; }
 .storage-profiler-icon:hover { background:hsl(var(--accent)); color:hsl(var(--foreground)); }
 .storage-profiler-popup > .index-detail { min-height:0; overflow:auto; overscroll-behavior:contain; padding-right:2px; }
-.theme-dark .storage-profiler-popup { background:#111c2e !important; border-color:#334155; color:#e2e8f0 !important; }
-.theme-dark .storage-profiler-popup .index-detail .rounded-lg.border { border-color:#334155; background:rgba(15,23,42,.45); }
-.theme-dark .storage-profiler-popup .index-detail pre { background:rgba(2,6,23,.55); color:#cbd5e1; }
+.storage-profiler-popup.theme-dark { background:#111c2e !important; border-color:#334155; color:#e2e8f0 !important; }
+.storage-profiler-popup.theme-dark .index-detail .rounded-lg.border { border-color:#334155; background:rgba(15,23,42,.45); }
+.storage-profiler-popup.theme-dark .index-detail pre { background:rgba(2,6,23,.55); color:#cbd5e1; }
 @media(max-width:700px) { .storage-profiler-viewport { padding:8px; } .storage-profiler-popup,.storage-profiler-popup.is-maximized { width:calc(100vw - 16px); height:calc(100dvh - 16px); max-height:none; padding:14px; border-radius:14px; } }

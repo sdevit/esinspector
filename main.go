@@ -60,6 +60,7 @@ func main() {
 		}
 	}()
 	api := httpapi.New(st, st, st, metricsStore)
+	api.ProfileEnabled = config.RuntimeProfileEnabled()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	api.Start(ctx)

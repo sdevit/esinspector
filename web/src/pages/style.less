@@ -513,3 +513,13 @@ html:has(.theme-dark), body:has(.theme-dark), body:has(.theme-dark) #root { back
 .theme-dark .virtual-index-hint { color:#8292a8; }
 
 .proxy-info-row { display:flex; min-height:30px; align-items:center; justify-content:space-between; gap:12px; color:hsl(var(--muted-foreground)); font-size:12px; }
+
+/* Compact, color-only index health status. Accessible labels remain available to assistive technology. */
+.index-health-indicator { display:inline-flex; width:28px; height:28px; align-items:center; justify-content:center; border-radius:8px; background:transparent; }
+.index-health-indicator i { display:block; width:9px; height:9px; border-radius:50%; box-shadow:0 0 0 3px currentColor; opacity:.95; }
+.index-health-indicator.is-green { color:#10b981; }
+.index-health-indicator.is-yellow { color:#f59e0b; }
+.index-health-indicator.is-red { color:#ef4444; }
+.theme-dark .index-health-indicator.is-green { color:#34d399; }
+.theme-dark .index-health-indicator.is-yellow { color:#fbbf24; }
+.theme-dark .index-health-indicator.is-red { color:#fb7185; }

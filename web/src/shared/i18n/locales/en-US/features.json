@@ -134,6 +134,8 @@
   "Visible total:": "Visible total:",
   "Index storage treemap": "Index storage treemap",
   "Index storage proportional map": "Index storage proportional map",
+  "Each color represents an index": "Each color represents an index",
+  "Use arrow keys to move between indices and Enter to inspect.": "Use arrow keys to move between indices and Enter to inspect.",
   "Area is proportional to": "Area is proportional to",
   "across the currently visible indices.": "across the currently visible indices.",
   "Select a tile to open its Index Profiler.": "Select a tile to open its Index Profiler.",

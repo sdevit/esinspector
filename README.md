@@ -125,3 +125,7 @@ Backend dependencies point inward: domain models and repository ports do not dep
 ## Project governance and community
 
 Inspect welcomes focused, evidence-backed contributions. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Bug reports and feature proposals use the GitHub issue forms. Security issues must be reported privately; see [SECURITY.md](SECURITY.md). Project decision-making and release responsibilities are described in [GOVERNANCE.md](GOVERNANCE.md).
+
+## Runtime Profile
+
+The live **Runtime Profile** monitor is enabled by default. To disable it in production only, set `INSPECTOR_ENV=production` and `INSPECTOR_PROFILE_ENABLED=false`, then restart. See [Runtime Profile](docs/runtime-profile.md).

@@ -34,6 +34,16 @@ describe('VirtualIndexTable', () => {
     });
   });
 
+  it('renders health as a compact color dot with an accessible status label', async () => {
+    const data = makeIndices(3).map((item, index) => ({ ...item, health: ['green', 'yellow', 'red'][index] }));
+    const { container } = render(<VirtualIndexTable data={data} />);
+    expect(container.querySelectorAll('.index-health-indicator')).toHaveLength(3);
+    expect(screen.getByRole('img', { name: 'green' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'yellow' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'red' })).toBeTruthy();
+    expect(container.querySelector('.index-health-indicator')?.textContent).toBe('');
+  });
+
   it('selects an index from its name cell', async () => {
     const selected: string[] = [];
     const { container } = render(<VirtualIndexTable data={makeIndices(100)} onSelect={record => selected.push(record.name)} />);

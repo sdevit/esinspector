@@ -12,3 +12,19 @@ func TestEnvUsesValueOrFallback(t *testing.T) {
 		t.Fatalf("got %q, want default", got)
 	}
 }
+
+func TestRuntimeProfileEnabledDefaultsOnAndOnlyProductionCanDisable(t *testing.T) {
+	t.Setenv("INSPECTOR_PROFILE_ENABLED", "false")
+	t.Setenv("INSPECTOR_ENV", "development")
+	if !RuntimeProfileEnabled() {
+		t.Fatal("runtime profile must stay enabled outside production")
+	}
+	t.Setenv("INSPECTOR_ENV", "production")
+	if RuntimeProfileEnabled() {
+		t.Fatal("production override should disable runtime profile")
+	}
+	t.Setenv("INSPECTOR_PROFILE_ENABLED", "true")
+	if !RuntimeProfileEnabled() {
+		t.Fatal("explicit production enable should enable runtime profile")
+	}
+}

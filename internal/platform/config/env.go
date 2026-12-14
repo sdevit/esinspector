@@ -10,3 +10,13 @@ func Env(name, fallback string) string {
 	}
 	return fallback
 }
+
+// RuntimeProfileEnabled enables the live process monitor by default. Disabling
+// it is honored only when INSPECTOR_ENV=production, so development and test
+// environments cannot accidentally lose their diagnostic visibility.
+func RuntimeProfileEnabled() bool {
+	if os.Getenv("INSPECTOR_ENV") != "production" {
+		return true
+	}
+	return Env("INSPECTOR_PROFILE_ENABLED", "true") != "false"
+}

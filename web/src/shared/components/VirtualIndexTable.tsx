@@ -14,7 +14,6 @@ import {
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
 import { formatBytes, formatNumber } from '@/shared/lib/format';
 import type { IndexInfo } from '@/services/api';
 import { Popover, PopoverContent } from '@/components/ui/popover';
@@ -28,7 +27,7 @@ type Props = { data: IndexInfo[]; onSelect?: (index: IndexInfo) => void; height?
 function createColumns(t: (key: string) => string): ColumnDef<IndexInfo>[] {
   return [
   { accessorKey: 'name', header: t('Index'), cell: ({ row }) => <span className="virtual-index-name">{row.original.name}</span>, size: 280 },
-  { accessorKey: 'health', header: t('Health'), cell: ({ getValue }) => { const value = String(getValue()); return <Badge variant={value === 'green' ? 'success' : value === 'yellow' ? 'warning' : 'destructive'}>{t(value)}</Badge>; }, size: 95 },
+  { accessorKey: 'health', header: t('Health'), cell: ({ getValue }) => { const value = String(getValue() || 'unknown').toLowerCase(); const tone = value === 'green' ? 'green' : value === 'yellow' ? 'yellow' : 'red'; return <span className={`index-health-indicator is-${tone}`} role="img" aria-label={t(value)} title={t(value)}><i aria-hidden="true"/></span>; }, size: 64 },
   { accessorKey: 'primaries', header: t('Primary shards'), cell: ({ getValue }) => formatNumber(Number(getValue())), size: 120 },
   { accessorKey: 'replicas', header: t('Replicas'), cell: ({ getValue }) => formatNumber(Number(getValue())), size: 95 },
   { accessorKey: 'docs', header: t('Documents'), cell: ({ getValue }) => formatNumber(Number(getValue())), size: 130 },
