@@ -7,7 +7,7 @@ import zhSettings from './locales/zh-CN/settings.json';
 
 export const supportedLanguages = ['zh-CN', 'en-US'] as const;
 export type SupportedLanguage = (typeof supportedLanguages)[number];
-const LANGUAGE_KEY = 'esinspector-preferences';
+const LANGUAGE_KEY = 'inspect-preferences';
 
 function detectLanguage(): SupportedLanguage {
   if (typeof window === 'undefined') return 'en-US';

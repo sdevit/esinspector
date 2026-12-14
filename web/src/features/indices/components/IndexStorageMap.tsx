@@ -54,7 +54,7 @@ export function IndexStorageMap({ clusterId, indices }: { clusterId: number; ind
       </div> : <div className="flex min-h-40 items-center justify-center text-sm text-muted-foreground">{filtered.length ? t("No indices with measurable storage") : t("No indices match the current filters")}</div>}
       <footer className="storage-map-footer mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground"><span>{t("Area is proportional to")} {metric === 'store_bytes' ? t("total store bytes") : t("primary store bytes")} {t("across the currently visible indices.")}</span><span>{t("Select a tile to open its Index Profiler.")}</span></footer>
     </section>
-    <Dialog.Root open={!!selected} onOpenChange={open => { if (!open) setSelected(undefined); }}>
+    <Dialog.Root open={!!selected} onOpenChange={(open, eventDetails) => { if (!open && eventDetails.reason !== 'outside-press') setSelected(undefined); }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="ui-dialog-backdrop fixed inset-0 z-50 bg-black/50" />
         <Dialog.Viewport className="fixed inset-0 z-50 flex items-center justify-center p-3">

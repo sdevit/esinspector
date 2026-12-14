@@ -3,6 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from './confirm-dialog';
 
 describe('ConfirmDialog', () => {
+  it('does not close when the user presses outside the dialog', async () => {
+    const onOpenChange = vi.fn();
+    render(<ConfirmDialog open onOpenChange={onOpenChange} title="Confirm" confirmLabel="OK" onConfirm={() => undefined}/>);
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
   it('requires an explicit confirmation and exposes a destructive action', async () => {
     const onConfirm = vi.fn();
     const onOpenChange = vi.fn();

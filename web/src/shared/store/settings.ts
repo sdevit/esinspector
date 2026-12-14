@@ -12,10 +12,10 @@ type Preferences = {
   setSidebarCollapsed: (value: boolean) => void;
 };
 type Snapshot = Pick<Preferences, 'language' | 'theme' | 'layout' | 'sidebarCollapsed'>;
-const STORAGE_KEY = 'esinspector-preferences';
+const STORAGE_KEY = 'inspect-preferences';
 const listeners = new Set<() => void>();
 function readInitial(): Snapshot {
-  const defaults: Snapshot = { language: i18n.language === 'zh-CN' ? 'zh-CN' : 'en-US', theme: 'light', layout: 'comfortable', sidebarCollapsed: false };
+  const defaults: Snapshot = { language: i18n.language === 'zh-CN' ? 'zh-CN' : 'en-US', theme: 'light', layout: 'comfortable', sidebarCollapsed: true };
   if (typeof window === 'undefined') return defaults;
   try {
     const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '{}');

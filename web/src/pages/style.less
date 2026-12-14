@@ -410,3 +410,74 @@
 /* Base UI dialog portal: the modal surface must sit above its backdrop. */
 .ui-dialog-popup, .cluster-dialog { position: fixed; z-index: 101 !important; pointer-events: auto; }
 .dialog-overlay, .ui-dialog-backdrop { z-index: 100 !important; }
+
+/* Final shell polish: stable viewport, immediate sidebar and quiet navigation. */
+html, body, #root { min-height: 100%; }
+html, body { overscroll-behavior-y: none; }
+body { background: #f5f7fb; }
+#root { min-height: 100dvh; }
+.app-shell { min-height: 100dvh; overflow-x: clip; overscroll-behavior-y: none; }
+.app-sider { transition: none !important; }
+.app-menu-item { border: 0 !important; box-shadow: none !important; border-radius: 12px; min-height: 43px; }
+.app-menu-item:hover { transform: none; background: rgba(100,116,139,.075); }
+.app-menu-item.is-selected,
+.app-menu-item.is-selected:hover {
+  color: #1d4ed8;
+  background: linear-gradient(105deg, rgba(59,130,246,.14), rgba(99,102,241,.075) 72%, rgba(255,255,255,0));
+  box-shadow: none !important;
+  font-weight: 650;
+}
+.app-menu-item.is-selected::before { display: none !important; }
+.app-menu-item.is-selected .app-menu-icon {
+  color: #fff;
+  background: linear-gradient(145deg,#3b82f6,#6366f1);
+  box-shadow: 0 4px 11px rgba(59,130,246,.24);
+}
+.app-sider.is-collapsed .app-menu-item.is-selected { background: rgba(59,130,246,.105); }
+.theme-dark .app-menu-item.is-selected,
+.theme-dark .app-menu-item.is-selected:hover { color: #bfdbfe; background: linear-gradient(105deg,rgba(59,130,246,.24),rgba(99,102,241,.10) 72%,transparent); box-shadow:none !important; }
+.theme-dark .app-menu-item.is-selected .app-menu-icon { color:#fff; background:linear-gradient(145deg,#2563eb,#6366f1); }
+.theme-dark.app-shell { background:#0b1220; }
+.theme-dark ~ body, body:has(.theme-dark) { background:#0b1220; }
+.theme-dark .app-menu-item:hover { background:rgba(148,163,184,.09); }
+.topbar-refresh.ui-button { width:36px; height:36px; padding:0; border:0 !important; border-radius:11px; background:transparent; color:#64748b; box-shadow:none !important; }
+.topbar-refresh.ui-button:hover { background:rgba(100,116,139,.09); color:#2563eb; }
+.theme-dark .topbar-refresh.ui-button { color:#94a3b8; }
+.theme-dark .topbar-refresh.ui-button:hover { background:rgba(148,163,184,.12); color:#bfdbfe; }
+.sidebar-toggle.ui-button { border:0 !important; box-shadow:none !important; border-radius:10px; }
+
+/* Settings uses a compact, persistent right rail instead of ambiguous horizontal tabs. */
+.settings-page { display:block; }
+.settings-layout { display:grid; grid-template-columns:minmax(0,1fr) 184px; align-items:start; gap:24px; }
+.settings-tab-panel { min-width:0; }
+.settings-tabs {
+  position:sticky; top:84px; display:flex; width:100%; flex-direction:column; align-items:stretch; gap:5px;
+  padding:8px; border:0; border-radius:16px; background:rgba(255,255,255,.62);
+  box-shadow:0 8px 26px rgba(15,23,42,.045); backdrop-filter:blur(14px);
+}
+.settings-nav-caption { padding:7px 10px 9px; color:hsl(var(--muted-foreground)); font-size:9px; font-weight:750; letter-spacing:.12em; }
+.settings-tab {
+  position:relative; display:flex; width:100%; min-height:42px; justify-content:flex-start; gap:11px;
+  border:0 !important; border-radius:10px; padding:0 11px; color:hsl(var(--muted-foreground));
+  background:transparent; font-size:12px; font-weight:550; text-align:left;
+}
+.settings-tab > svg { flex:0 0 auto; color:#8794a7; }
+.settings-tab > span:nth-child(2) { flex:1; }
+.settings-tab:hover { color:hsl(var(--foreground)); background:rgba(100,116,139,.075); }
+.settings-tab[aria-selected="true"] { color:#1d4ed8; background:linear-gradient(100deg,rgba(59,130,246,.13),rgba(99,102,241,.065)); box-shadow:none; font-weight:650; }
+.settings-tab[aria-selected="true"] > svg { color:#2563eb; }
+.settings-tab-indicator { width:6px; height:6px; flex:0 0 6px !important; border-radius:50%; background:transparent; }
+.settings-tab[aria-selected="true"] .settings-tab-indicator { background:#3b82f6; box-shadow:0 0 0 3px rgba(59,130,246,.10); }
+.theme-dark .settings-tabs { background:rgba(15,23,42,.72); box-shadow:0 8px 26px rgba(0,0,0,.15); }
+.theme-dark .settings-tab[aria-selected="true"] { color:#bfdbfe; background:linear-gradient(100deg,rgba(59,130,246,.24),rgba(99,102,241,.10)); }
+.theme-dark .settings-tab[aria-selected="true"] > svg { color:#93c5fd; }
+.theme-dark .settings-tab:hover { background:rgba(148,163,184,.10); }
+@media (max-width: 900px) {
+  .settings-layout { grid-template-columns:minmax(0,1fr); gap:14px; }
+  .settings-tabs { position:sticky; top:62px; z-index:15; order:-1; flex-direction:row; overflow-x:auto; padding:6px; border-radius:12px; }
+  .settings-nav-caption { display:none; }
+  .settings-tab { width:auto; min-width:0; min-height:38px; flex:1 0 auto; justify-content:center; padding:0 12px; }
+  .settings-tab-indicator { display:none; }
+}
+html { background:#f5f7fb; }
+html:has(.theme-dark), body:has(.theme-dark), body:has(.theme-dark) #root { background:#0b1220; }

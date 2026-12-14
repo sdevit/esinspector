@@ -27,9 +27,18 @@ assert('Switch exposes one consistent visual and accessibility state',
 assert('Select popup repositions on scroll and resize',
   select.includes("window.addEventListener('scroll',onViewportChange,true)") && select.includes("window.addEventListener('resize',onViewportChange)"),
   'fixed-position listboxes must track their trigger when viewport or scroll containers move');
-assert('Settings use accessible horizontal tabs',
-  settings.includes('role="tablist"') && settings.includes('role="tab"') && settings.includes('role="tabpanel"') && settings.includes('aria-controls') && settings.includes('aria-labelledby'),
-  'settings sections must use linked tab and tabpanel semantics');
+assert('Settings use accessible right-rail navigation',
+  settings.includes('role="tablist"') && settings.includes('aria-orientation="vertical"') && settings.includes('role="tab"') && settings.includes('role="tabpanel"') && settings.includes('aria-controls') && settings.includes('aria-labelledby') && read('pages/style.less').includes('.settings-tabs {\n  position:sticky'),
+  'settings sections must use linked tab semantics and a sticky right-side navigation rail');
+assert('Sidebar defaults to collapsed without width animation',
+  read('shared/store/settings.ts').includes('sidebarCollapsed: true') && read('pages/style.less').includes('.app-sider { transition: none !important; }'),
+  'collapsed is the first-run default and toggling must not animate expensive layout reflows');
+assert('Refresh is an accessible icon-only ghost action',
+  /variant="ghost" size="icon" className="topbar-refresh"/.test(app) && /className="topbar-refresh"[^>]*aria-label=/.test(app),
+  'refresh must keep its accessible name without a text label or visible outline');
+assert('Dialogs ignore outside presses',
+  read('components/ClusterDialogs.tsx').includes("eventDetails.reason !== 'outside-press'") && read('components/ui/confirm-dialog.tsx').includes("eventDetails.reason !== 'outside-press'"),
+  'modal dialogs stay open until an explicit close action or Escape');
 assert('Settings form actions align to the trailing edge',
   /\.settings-form-actions\s*\{[^}]*justify-content:\s*flex-end/s.test(read('pages/style.less')),
   'proxy form actions must be right aligned');

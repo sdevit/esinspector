@@ -16,7 +16,7 @@ export interface ConfirmDialogProps {
   children?: React.ReactNode;
 }
 export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, cancelLabel = 'Cancel', onConfirm, destructive = true, busy = false, children }: ConfirmDialogProps) {
-  return <Dialog.Root open={open} onOpenChange={next => { if (!busy) onOpenChange(next); }}>
+  return <Dialog.Root open={open} onOpenChange={(next, eventDetails) => { if (!busy && (next || eventDetails.reason !== 'outside-press')) onOpenChange(next); }}>
     <Dialog.Portal>
       <Dialog.Backdrop className="ui-dialog-backdrop" />
       <Dialog.Viewport className="ui-dialog-viewport">

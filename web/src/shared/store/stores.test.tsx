@@ -12,7 +12,7 @@ describe('lightweight external stores', () => {
     const { result: setTheme } = renderHook(() => useSettingsStore(state => state.setTheme));
     act(() => setTheme.current('dark'));
     expect(result.current).toBe('dark');
-    expect(JSON.parse(localStorage.getItem('esinspector-preferences') || '{}')).toMatchObject({ theme: 'dark' });
+    expect(JSON.parse(localStorage.getItem('inspect-preferences') || '{}')).toMatchObject({ theme: 'dark' });
   });
 
 

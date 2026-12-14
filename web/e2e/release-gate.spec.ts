@@ -63,8 +63,18 @@ test('cluster connection, health states, indices, mapping, shards and recovery',
 
 test('proxy save, masked readback, replacement and clear', async ({ page }) => {
   await page.goto('/');
+  await expect(page.locator('.app-sider')).toHaveClass(/is-collapsed/);
+  const refreshButton = page.getByRole('button', { name: /Refresh/i });
+  await expect(refreshButton).toBeVisible();
+  await expect(refreshButton).not.toContainText('Refresh');
   await page.getByRole('button', { name: /Settings/i }).click();
   await expect(page.getByRole('tablist', { name: /Settings sections/i })).toBeVisible();
+  const settingsRail = await page.locator('.settings-tabs').boundingBox();
+  const settingsContent = await page.locator('.settings-tab-panel').boundingBox();
+  expect(settingsRail).not.toBeNull();
+  expect(settingsContent).not.toBeNull();
+  expect(settingsRail!.x).toBeGreaterThan(settingsContent!.x);
+  await expect(page.locator('.settings-tabs')).toHaveCSS('position', 'sticky');
   await expect(page.getByRole('tab', { name: /Network/i })).toHaveAttribute('aria-selected', 'true');
   const proxy = page.getByLabel(/Proxy URL/i);
   await proxy.fill('http://alice:secret@127.0.0.1:7890?token=hidden#fragment');
@@ -87,10 +97,10 @@ test('settings tabs, locale, themes, switch, select and responsive layouts', asy
   const language = page.getByLabel(/Language/i);
   await language.click();
   await page.getByRole('option', { name: /简体中文/i }).click();
-  await expect(page.locator('h1', { hasText: '全局设置' })).toBeVisible();
+  await expect(page.locator('.page-heading h2', { hasText: '全局设置' })).toBeVisible();
   await page.getByLabel(/语言/).click();
   await page.getByRole('option', { name: /English/i }).click();
-  await expect(page.locator('h1', { hasText: 'Global Settings' })).toBeVisible();
+  await expect(page.locator('.page-heading h2', { hasText: 'Global Settings' })).toBeVisible();
   await page.getByLabel(/Theme/i).click();
   const popup = page.getByRole('listbox');
   await expect(popup).toBeVisible();
@@ -108,17 +118,20 @@ test('settings tabs, locale, themes, switch, select and responsive layouts', asy
   await page.getByRole('option', { name: /Dark/i }).click();
   await expect(page.locator('.app-shell')).toHaveClass(/theme-dark/);
   const sidebarSwitch = page.getByRole('switch', { name: /Collapse sidebar by default/i });
+  await expect(sidebarSwitch).toHaveAttribute('aria-checked', 'true');
+  await sidebarSwitch.click();
+  await expect(sidebarSwitch).toHaveAttribute('aria-checked', 'false');
   await sidebarSwitch.click();
   await expect(sidebarSwitch).toHaveAttribute('aria-checked', 'true');
   await expect(sidebarSwitch).toHaveAttribute('data-checked', '');
-  await page.getByRole('tab', { name: /Workspace defaults/i }).click();
+  await page.getByRole('tab', { name: /^Workspace$/i }).click();
   await expect(page.getByText(/Preferences are stored in this browser/i)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('tablist', { name: /Settings sections/i })).toBeVisible();
   await page.screenshot({ path: 'test-results/mobile-settings.png', fullPage: true });
 });
 
-test('dialog dismissal by Escape, outside click and scroll-safe input', async ({ page }) => {
+test('dialog dismissal by Escape, outside click protection and scroll-safe input', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 600 });
   await page.goto('/');
   await page.locator('.topbar-actions').getByRole('button', { name: /Add cluster/i }).click();
@@ -135,6 +148,8 @@ test('dialog dismissal by Escape, outside click and scroll-safe input', async ({
   await page.locator('.topbar-actions').getByRole('button', { name: /Add cluster/i }).click();
   await expect(dialog).toBeVisible();
   await page.locator('.ui-dialog-backdrop').click({ position: { x: 5, y: 5 } });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 });
 

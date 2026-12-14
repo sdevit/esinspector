@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Globe, Palette, PanelsTopLeft, Save, SlidersHorizontal } from 'lucide-react';
+import { Globe, Palette, PanelsTopLeft, Save } from 'lucide-react';
 import { toast } from '@/components/ui/toast';
 import { api } from '@/services/api';
 import { useSettingsStore } from '@/shared/store/settings';
@@ -64,19 +64,14 @@ export function SettingsPanel() {
   const tabs = [
     { id: 'network' as const, label: t('Network'), icon: Globe },
     { id: 'appearance' as const, label: t('Appearance'), icon: Palette },
-    { id: 'workspace' as const, label: t('Workspace defaults'), icon: PanelsTopLeft },
+    { id: 'workspace' as const, label: t('Workspace'), icon: PanelsTopLeft },
   ];
 
-  return <div className="settings-page space-y-5">
-    <div className="page-heading">
-      <div><h1 className="text-2xl font-semibold tracking-tight">{t('Global Settings')}</h1><p className="mt-1 text-sm text-muted-foreground">{t('Application-wide connection, appearance and workspace preferences.')}</p></div>
-    </div>
-    <div className="settings-tabs" role="tablist" aria-label={t('Settings sections')}>
-      {tabs.map(({id,label,icon:Icon}) => <button key={id} id={`settings-tab-${id}`} type="button" role="tab" aria-selected={activeTab===id} aria-controls={`settings-panel-${id}`} className="settings-tab" onClick={()=>setActiveTab(id)}><Icon size={15}/>{label}</button>)}
-    </div>
+  return <div className="settings-page">
+    <div className="settings-layout">
     <section id={`settings-panel-${activeTab}`} role="tabpanel" aria-labelledby={`settings-tab-${activeTab}`} className="settings-tab-panel">
       {activeTab === 'network' && <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2"><Globe className="size-4" />{t('Network · Global proxy')}</CardTitle><CardDescription>{t('Configure the server-side outbound proxy used by cluster connections and background collection.')}</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Globe className="size-4" />{t('Global proxy')}</CardTitle><CardDescription>{t('Configure the server-side outbound proxy used by cluster connections and background collection.')}</CardDescription></CardHeader>
         <CardContent className="space-y-4">
           <div className="rounded-md border border-blue-500/30 bg-blue-500/5 p-3 text-sm"><strong>{t('Server-side outbound proxy')}</strong><p className="mt-1 text-muted-foreground">{t("The proxy is used by all Elasticsearch-compatible cluster connections and background performance collection. Leave empty to use the server's HTTP_PROXY / HTTPS_PROXY environment settings. Changes affect new connections; restart restores the saved configuration.")}</p></div>
           {proxyConfigured && <div role="status" className="rounded-md border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm"><strong>{t('A global proxy is configured')}</strong>{proxyDisplayURL && <p className="mt-1 font-mono text-xs">{proxyDisplayURL}</p>}<p className="mt-1 text-muted-foreground">{t('For security, proxy credentials are hidden. The endpoint above omits username, password, query and fragment. Re-enter the full proxy URL only when changing it; use an empty value to disable the application-level proxy.')}</p></div>}
@@ -92,7 +87,7 @@ export function SettingsPanel() {
         </CardContent>
       </Card>}
       {activeTab === 'appearance' && <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2"><Palette className="size-4" />{t('Appearance')}</CardTitle><CardDescription>{t('Choose the visual theme and information density.')}</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Palette className="size-4" />{t('Display preferences')}</CardTitle><CardDescription>{t('Choose the visual theme and information density.')}</CardDescription></CardHeader>
         <CardContent className="grid gap-5 sm:grid-cols-2">
           <div><label className={fieldClass} htmlFor="settings-language">{t('Language')}</label><SelectField id="settings-language" className={selectClass} value={language} onValueChange={value => setLanguage(value as typeof language)} options={[{value:"zh-CN",label:t('简体中文')},{value:"en-US",label:t('English')}]} /><p className="mt-1 text-xs text-muted-foreground">{t('Choose the display language.')}</p></div>
           <div><label className={fieldClass} htmlFor="settings-theme">{t('Theme')}</label><SelectField id="settings-theme" className={selectClass} value={theme} onValueChange={value => setTheme(value as typeof theme)} options={[{value:"light",label:t('Light')},{value:"dark",label:t('Dark')},{value:"system",label:t('System')}]} /><p className="mt-1 text-xs text-muted-foreground">{t('System follows the operating system preference.')}</p></div>
@@ -105,5 +100,10 @@ export function SettingsPanel() {
         <CardContent><p className="text-sm text-muted-foreground">{t('Preferences are stored in this browser. Network proxy settings are stored in the local Inspect database and apply to all users of this server instance.')}</p></CardContent>
       </Card>}
     </section>
+    <nav className="settings-tabs" role="tablist" aria-orientation="vertical" aria-label={t('Settings sections')}>
+      <span className="settings-nav-caption">{t('PREFERENCES')}</span>
+      {tabs.map(({id,label,icon:Icon}) => <button key={id} id={`settings-tab-${id}`} type="button" role="tab" aria-selected={activeTab===id} aria-controls={`settings-panel-${id}`} className="settings-tab" onClick={()=>setActiveTab(id)}><Icon size={16}/><span>{label}</span><span className="settings-tab-indicator"/></button>)}
+    </nav>
+    </div>
   </div>;
 }

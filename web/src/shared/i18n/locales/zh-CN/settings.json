@@ -57,5 +57,9 @@
   "Test notification delivered successfully.": "测试通知投递成功。",
   "Webhook test failed": "Webhook 测试失败",
   "Set a random 32-byte-or-longer INSPECTOR_WEBHOOK_ENCRYPTION_KEY on the server before saving.": "保存前请在服务端设置至少 32 字节的随机 INSPECTOR_WEBHOOK_ENCRYPTION_KEY。",
-  "Set a random 32-byte-or-longer INSPECTOR_WEBHOOK_ENCRYPTION_KEY on the server before saving. Keep the key stable across restarts and backups; changing it makes the saved webhook URL unreadable.": "保存前请在服务端设置至少 32 字节的随机 INSPECTOR_WEBHOOK_ENCRYPTION_KEY。重启和备份恢复期间必须保持密钥不变；更换密钥将导致已保存的 Webhook URL 无法解密。"
+  "Set a random 32-byte-or-longer INSPECTOR_WEBHOOK_ENCRYPTION_KEY on the server before saving. Keep the key stable across restarts and backups; changing it makes the saved webhook URL unreadable.": "保存前请在服务端设置至少 32 字节的随机 INSPECTOR_WEBHOOK_ENCRYPTION_KEY。重启和备份恢复期间必须保持密钥不变；更换密钥将导致已保存的 Webhook URL 无法解密。",
+  "Workspace": "工作区",
+  "PREFERENCES": "偏好设置",
+  "Global proxy": "全局代理",
+  "Display preferences": "显示偏好"
 }

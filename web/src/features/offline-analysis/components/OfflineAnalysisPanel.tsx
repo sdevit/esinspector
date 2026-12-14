@@ -93,7 +93,7 @@ export function OfflineAnalysisPanel({ cluster }: { cluster: Cluster }) {
     setExporting(true);
     try {
       const bundle = {
-        format: 'esinspector-ai-analysis',
+        format: 'inspect-ai-analysis',
         schema_version: '1.2.0',
         exported_at: new Date().toISOString(),
         cluster: { name: cluster.name, version: cluster.version, distribution: cluster.distribution },

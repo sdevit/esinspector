@@ -21,7 +21,7 @@ type Props = {
 export default function ClusterDialogs({ wizardOpen, setWizardOpen, authType, setAuthType, testing, connectionError, onWizardSubmit, inspectionFindings, setInspectionFindings }: Props) {
   const { t } = useTranslation('common');
   return <>
-    <Dialog.Root open={inspectionFindings !== null} onOpenChange={open => { if (!open) setInspectionFindings(null); }}>
+    <Dialog.Root open={inspectionFindings !== null} onOpenChange={(open, eventDetails) => { if (!open && eventDetails.reason !== 'outside-press') setInspectionFindings(null); }}>
       <Dialog.Portal><Dialog.Backdrop className="dialog-overlay ui-dialog-backdrop"/><Dialog.Popup className="cluster-dialog inspection-dialog ui-dialog-popup">
         <Dialog.Title className="cluster-dialog-title">{t('Inspection completed')}</Dialog.Title>
         <Dialog.Description className="wizard-intro">{t('Findings from the latest cluster inspection.')}</Dialog.Description>
@@ -30,7 +30,7 @@ export default function ClusterDialogs({ wizardOpen, setWizardOpen, authType, se
         <Dialog.Close className="dialog-close" aria-label={t('Close')}>×</Dialog.Close>
       </Dialog.Popup></Dialog.Portal>
     </Dialog.Root>
-    <Dialog.Root open={wizardOpen} onOpenChange={open => { if (!testing) setWizardOpen(open); }}>
+    <Dialog.Root open={wizardOpen} onOpenChange={(open, eventDetails) => { if (!testing && (open || eventDetails.reason !== 'outside-press')) setWizardOpen(open); }}>
       <Dialog.Portal><Dialog.Backdrop className="dialog-overlay ui-dialog-backdrop"/><Dialog.Popup className="cluster-dialog ui-dialog-popup">
         <Dialog.Title className="cluster-dialog-title">{t('Connect a cluster')}</Dialog.Title>
         <Dialog.Description className="wizard-intro">{t('Connect to an Elasticsearch, OpenSearch, or Easysearch cluster. Credentials are stored locally in your SQLite database.')}</Dialog.Description>

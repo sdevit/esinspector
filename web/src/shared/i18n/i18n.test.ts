@@ -38,7 +38,7 @@ describe('application internationalization', () => {
     await waitFor(() => expect(i18n.language).toBe('zh-CN'));
     expect(result.current.language).toBe('zh-CN');
     expect(i18n.t('Overview')).toBe('总览');
-    expect(JSON.parse(localStorage.getItem('esinspector-preferences') || '{}').language).toBe('zh-CN');
+    expect(JSON.parse(localStorage.getItem('inspect-preferences') || '{}').language).toBe('zh-CN');
     act(() => result.current.setLanguage('en-US'));
     await waitFor(() => expect(i18n.language).toBe('en-US'));
     expect(i18n.t('Overview')).toBe('Overview');

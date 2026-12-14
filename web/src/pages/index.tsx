@@ -133,7 +133,7 @@ export default function Home() {
             <span className="cluster-context-dot" />
             <div className="cluster-context-copy"><b>{currentCluster.name}</b><span>{currentCluster.distribution || 'Search engine'}{currentCluster.version ? ` · ${currentCluster.version}` : ''}</span></div>
           </div> : <UiBadge variant="secondary" className="connection-state">{t('NO CLUSTER')}</UiBadge>}
-          <ShadcnButton variant="outline" className="topbar-refresh" onClick={() => {refreshClusters(); if(clusterId) {queryClient.invalidateQueries({queryKey:['cluster',clusterId]});}}}><RefreshCw size={15}/>{t('Refresh')}</ShadcnButton>
+          <ShadcnButton variant="ghost" size="icon" className="topbar-refresh" title={t('Refresh')} aria-label={t('Refresh')} onClick={() => {refreshClusters(); if(clusterId) {queryClient.invalidateQueries({queryKey:['cluster',clusterId]});}}}><RefreshCw size={16}/></ShadcnButton>
           <ShadcnButton onClick={() => {setAuthType('none');setConnectionError(null);setWizardOpen(true);}}><Plus size={15}/>{t('Add cluster')}</ShadcnButton>
         </div>
       </div>

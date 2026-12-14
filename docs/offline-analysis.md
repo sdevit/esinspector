@@ -4,7 +4,7 @@ Inspect's Offline Analysis workspace creates a point-in-time JSON evidence bundl
 
 ## Export package
 
-The `esinspector-ai-analysis` package contains:
+The `inspect-ai-analysis` package contains:
 
 - Cluster distribution and version (no connection endpoint or credentials).
 - Cluster overview, node inventory, shard topology and index inventory.

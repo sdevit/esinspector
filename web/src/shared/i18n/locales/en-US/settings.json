@@ -57,5 +57,9 @@
   "Test notification delivered successfully.": "Test notification delivered successfully.",
   "Webhook test failed": "Webhook test failed",
   "Set a random 32-byte-or-longer INSPECTOR_WEBHOOK_ENCRYPTION_KEY on the server before saving.": "Set a random 32-byte-or-longer INSPECTOR_WEBHOOK_ENCRYPTION_KEY on the server before saving.",
-  "Set a random 32-byte-or-longer INSPECTOR_WEBHOOK_ENCRYPTION_KEY on the server before saving. Keep the key stable across restarts and backups; changing it makes the saved webhook URL unreadable.": "Set a random 32-byte-or-longer INSPECTOR_WEBHOOK_ENCRYPTION_KEY on the server before saving. Keep the key stable across restarts and backups; changing it makes the saved webhook URL unreadable."
+  "Set a random 32-byte-or-longer INSPECTOR_WEBHOOK_ENCRYPTION_KEY on the server before saving. Keep the key stable across restarts and backups; changing it makes the saved webhook URL unreadable.": "Set a random 32-byte-or-longer INSPECTOR_WEBHOOK_ENCRYPTION_KEY on the server before saving. Keep the key stable across restarts and backups; changing it makes the saved webhook URL unreadable.",
+  "Workspace": "Workspace",
+  "PREFERENCES": "PREFERENCES",
+  "Global proxy": "Global proxy",
+  "Display preferences": "Display preferences"
 }
