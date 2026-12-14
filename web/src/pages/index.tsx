@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useState, type FormEvent } from 'reac
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/ui/toast';
-import { AlertTriangle, AppWindow, Activity, ChevronLeft, ChevronRight, CircleGauge, Database, FileSearch, Layers3, Network, Plus, RefreshCw, Settings, SlidersHorizontal, Wrench, ShieldCheck, Zap } from 'lucide-react';
+import { AlertTriangle, AppWindow, Activity, ArrowUp, ChevronLeft, ChevronRight, CircleGauge, Database, FileSearch, Layers3, Network, Plus, RefreshCw, Settings, SlidersHorizontal, Wrench, ShieldCheck, Zap } from 'lucide-react';
 import { api } from '@/services/api';
 import './style.less';
 const ClusterDialogs = lazy(() => import('@/components/ClusterDialogs'));
@@ -50,6 +50,8 @@ export default function Home() {
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [inspectionFindings, setInspectionFindings] = useState<any[] | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<string | undefined>();
+  const [showBackToTop, setShowBackToTop] = useState(false);
+  useEffect(() => { const update = () => setShowBackToTop(window.scrollY > 360); update(); window.addEventListener('scroll', update, { passive: true }); return () => window.removeEventListener('scroll', update); }, []);
 
   const refreshClusters = async () => {
     try { const rows = await queryClient.fetchQuery({ queryKey: ['clusters'], queryFn: api.clusters, staleTime: 0 }); if (!clusterId && rows.length) setClusterId(rows[0].id); }
@@ -131,7 +133,7 @@ export default function Home() {
         <div className="topbar-actions">
           {currentCluster ? <div className="cluster-context">
             <span className="cluster-context-dot" />
-            <div className="cluster-context-copy"><b>{currentCluster.name}</b><span>{currentCluster.distribution || 'Search engine'}{currentCluster.version ? ` · ${currentCluster.version}` : ''}</span></div>
+            <div className="cluster-context-copy"><b>{currentCluster.name}</b><span>{/elasticsearch/i.test(currentCluster.distribution || '') ? 'Elasticsearch' : (currentCluster.distribution || 'Elasticsearch')}</span></div>
           </div> : <UiBadge variant="secondary" className="connection-state">{t('NO CLUSTER')}</UiBadge>}
           <ShadcnButton variant="ghost" size="icon" className="topbar-refresh" title={t('Refresh')} aria-label={t('Refresh')} onClick={() => {refreshClusters(); if(clusterId) {queryClient.invalidateQueries({queryKey:['cluster',clusterId]});}}}><RefreshCw size={16}/></ShadcnButton>
           <ShadcnButton onClick={() => {setAuthType('none');setConnectionError(null);setWizardOpen(true);}}><Plus size={15}/>{t('Add cluster')}</ShadcnButton>
@@ -139,7 +141,7 @@ export default function Home() {
       </div>
     <main className="main-content">
       {!clusters.length && active !== 'settings' ? <div className="welcome"><div className="welcome-icon"><AppWindow size={28}/></div><h2>{t('Your clusters, understood.')}</h2><p className="welcome-description">{t('Connect an Elasticsearch, OpenSearch, or Easysearch cluster to begin inspecting its health and performance.')}</p><ShadcnButton size="lg" onClick={() => {setAuthType('none');setConnectionError(null);setWizardOpen(true);}}><Plus size={18}/>{t('Connect your first cluster')}</ShadcnButton></div> : <div className="page-content" aria-busy={loading}>
-        <div className="page-heading"><div><h2>{active==='overview'?t("Cluster overview"):active==='indices'?t("Index explorer"):active==='explorer'?t('Cluster Explorer'):active==='shards'?t('Shard Analyzer'):active==='inspection'?t("Cluster inspections"):active==='diagnostics'?t("Cluster diagnostics"):active==='performance'?t("Cluster performance"):active==='offline-analysis'?t("Export evidence and analyze GC logs"):active==='settings'?t('Global Settings'):t("Guided DevTools")}</h2><p className="page-subtitle">{active === 'settings' ? t("Application preferences and connection defaults") : active === 'settings' ? '' : (overview?.distribution || currentCluster?.distribution || 'Elasticsearch')}</p></div>{active==='inspection' && <ShadcnButton onClick={runInspection}><Zap size={16}/>{t('Run inspection')}</ShadcnButton>}</div>
+        <div className="page-heading"><div><h2>{active==='overview'?t("Cluster overview"):active==='indices'?t("Index explorer"):active==='explorer'?t('Cluster Explorer'):active==='shards'?t('Shard Analyzer'):active==='inspection'?t("Cluster inspections"):active==='diagnostics'?t("Cluster diagnostics"):active==='performance'?t("Cluster performance"):active==='offline-analysis'?t("Export evidence and analyze GC logs"):active==='settings'?t('Global Settings'):t("Guided DevTools")}</h2><p className="page-subtitle">{active === 'settings' ? t("Application preferences and connection defaults") : active === 'settings' ? '' : (/elasticsearch/i.test(overview?.distribution || currentCluster?.distribution || '') ? 'Elasticsearch' : (overview?.distribution || currentCluster?.distribution || 'Elasticsearch'))}</p></div>{active==='inspection' && <ShadcnButton onClick={runInspection}><Zap size={16}/>{t('Run inspection')}</ShadcnButton>}</div>
         {active==='overview' && <>
           <div className="overview-stat-grid">{[
             [t("Nodes"), overview?.nodes, t("Cluster members")],
@@ -155,7 +157,7 @@ export default function Home() {
             <UiCard className="inspection-card"><CardHeader><div className="quick-icon"><Zap size={18}/></div><CardTitle>{t('Inspection quick start')}</CardTitle></CardHeader><CardContent className="inspection-card-content"><h4>{t('Find the cause, not just the symptom.')}</h4><p>{t('Run checks for JVM pressure, shard sizing, disk watermarks, cluster allocation and index hygiene.')}</p><ShadcnButton className="overview-inspection-button" onClick={runInspection}>{t('Run cluster inspection')}</ShadcnButton></CardContent></UiCard>
           </div>
           <Suspense fallback={<FeatureFallback/>}><IndexStorageMap clusterId={clusterId!} indices={indices}/></Suspense>
-          <UiCard className="table-card"><CardHeader><div className="overview-card-heading"><CardTitle>{t('Largest indices')}</CardTitle><ShadcnButton variant="link" onClick={()=>setActive('indices')}>{t('View all indices →')}</ShadcnButton></div></CardHeader><CardContent><Suspense fallback={<FeatureFallback/>}><VirtualIndexTable data={[...indices].sort((a,b)=>b.store_bytes-a.store_bytes).slice(0,5)} height={260} compact storageKey="overview-largest-indices"/></Suspense></CardContent></UiCard>
+          <UiCard className="table-card"><CardHeader><div className="overview-card-heading"><CardTitle className="largest-indices-title"><Database size={16}/>{t('Largest indices')}</CardTitle><ShadcnButton variant="link" onClick={()=>setActive('indices')}>{t('View all indices →')}</ShadcnButton></div></CardHeader><CardContent><Suspense fallback={<FeatureFallback/>}><VirtualIndexTable data={[...indices].sort((a,b)=>b.store_bytes-a.store_bytes).slice(0,5)} height={260} compact storageKey="overview-largest-indices"/></Suspense></CardContent></UiCard>
         </>}
         {active==='indices' && <>
           <Suspense fallback={<FeatureFallback/>}><IndexStorageMap clusterId={clusterId!} indices={indices}/></Suspense>
@@ -171,6 +173,7 @@ export default function Home() {
         {active==='settings' && <Suspense fallback={<FeatureFallback/>}><SettingsPanel/></Suspense>}
       </div>}
     </main></div>
+    {showBackToTop && <button type="button" className="back-to-top" onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })} aria-label={t('Back to top')} title={t('Back to top')}><ArrowUp size={18}/></button>}
     <Suspense fallback={null}><ClusterDialogs wizardOpen={wizardOpen} setWizardOpen={setWizardOpen} authType={authType} setAuthType={setAuthType} testing={testing} connectionError={connectionError} onWizardSubmit={submitWizard} inspectionFindings={inspectionFindings} setInspectionFindings={setInspectionFindings}/></Suspense>
   </div>;
 }

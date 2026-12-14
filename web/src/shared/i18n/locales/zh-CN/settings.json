@@ -61,5 +61,7 @@
   "Workspace": "工作区",
   "PREFERENCES": "偏好设置",
   "Global proxy": "全局代理",
-  "Display preferences": "显示偏好"
+  "Display preferences": "显示偏好",
+  "Proxy security details": "代理安全说明",
+  "Proxy configuration details": "代理配置说明"
 }

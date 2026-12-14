@@ -130,7 +130,8 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
 .ui-select-trigger:hover:not(:disabled) { border-color: hsl(var(--primary) / .42); background: hsl(var(--control-hover)); }
 .ui-select-trigger:focus-visible, .ui-select-trigger.is-open { outline: none; border-color: hsl(var(--primary) / .72); box-shadow: 0 0 0 3px hsl(var(--primary) / .12); }
 .ui-select-trigger:disabled { opacity: .52; cursor: not-allowed; }
-.ui-select-chevron { display: inline-flex; color: hsl(var(--muted-foreground)); transition: transform .16s ease; }
+.ui-select-current { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ui-select-chevron { display: inline-flex; flex:0 0 auto; color: hsl(var(--muted-foreground)); transition: transform .16s ease; }
 .ui-select-trigger.is-open .ui-select-chevron { transform: rotate(180deg); color: hsl(var(--primary)); }
 .ui-select-popup {
   min-width: 120px; overflow: auto;
@@ -141,7 +142,7 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
 }
 .ui-select-item {
   position: relative; display: flex; min-height: 34px; align-items: center; justify-content: space-between; gap: 12px;
-  border-radius: 7px; padding: 7px 9px; color: hsl(var(--foreground)); font-size: 13px; line-height: 1.35;
+  border-radius: 7px; padding: 7px 9px; color: hsl(var(--foreground)); font-size: 13px; line-height: 1.35; white-space:nowrap;
   cursor: pointer; outline: none; user-select: none; transition: background .12s ease, color .12s ease;
 }
 .ui-select-item[data-highlighted="true"] { background: hsl(var(--primary) / .09); color: hsl(var(--primary)); }

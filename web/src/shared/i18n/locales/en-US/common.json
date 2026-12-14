@@ -95,5 +95,6 @@
   "Unable to connect. Check the endpoint and network, then retry. Details: {{message}}": "Unable to connect to Inspect or the target cluster. Check the service, endpoint and network, then retry. Details: {{message}}",
   "Unknown error": "Unknown error",
   "Show password": "Show password",
-  "Hide password": "Hide password"
+  "Hide password": "Hide password",
+  "Back to top": "Back to top"
 }

@@ -61,5 +61,7 @@
   "Workspace": "Workspace",
   "PREFERENCES": "PREFERENCES",
   "Global proxy": "Global proxy",
-  "Display preferences": "Display preferences"
+  "Display preferences": "Display preferences",
+  "Proxy security details": "Proxy security details",
+  "Proxy configuration details": "Proxy configuration details"
 }

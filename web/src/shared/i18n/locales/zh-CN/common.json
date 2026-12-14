@@ -95,5 +95,6 @@
   "Unable to connect. Check the endpoint and network, then retry. Details: {{message}}": "无法连接 Inspect 服务或目标集群。请检查服务状态、地址和网络后重试。错误详情：{{message}}",
   "Unknown error": "未知错误",
   "Show password": "显示密码",
-  "Hide password": "隐藏密码"
+  "Hide password": "隐藏密码",
+  "Back to top": "回到顶部"
 }

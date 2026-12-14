@@ -30,6 +30,8 @@ async function connectMock(page: import('@playwright/test').Page) {
 
 test('cluster connection, health states, indices, mapping, shards and recovery', async ({ page }) => {
   await connectMock(page);
+  await expect(page.locator('.cluster-context-copy span')).toHaveText('Elasticsearch');
+  await expect(page.locator('.cluster-context-copy span')).not.toContainText(/compatible|8\.17\.0/i);
   await expect(page.getByText('green', { exact: true }).first()).toBeVisible();
   await setHealth(page, 'yellow');
   await expect(page.getByText('yellow', { exact: true }).first()).toBeVisible();
@@ -76,6 +78,19 @@ test('proxy save, masked readback, replacement and clear', async ({ page }) => {
   expect(settingsRail!.x).toBeGreaterThan(settingsContent!.x);
   await expect(page.locator('.settings-tabs')).toHaveCSS('position', 'sticky');
   await expect(page.getByRole('tab', { name: /Network/i })).toHaveAttribute('aria-selected', 'true');
+  const webhook = page.getByLabel(/Webhook URL/i);
+  await expect(webhook).toHaveAttribute('type', 'password');
+  const eye = page.getByRole('button', { name: /Show password/i });
+  const inputBox = await webhook.boundingBox();
+  const eyeBox = await eye.boundingBox();
+  expect(inputBox).not.toBeNull();
+  expect(eyeBox).not.toBeNull();
+  expect(eyeBox!.x + eyeBox!.width).toBeLessThanOrEqual(inputBox!.x + inputBox!.width);
+  expect(eyeBox!.y + eyeBox!.height / 2).toBeCloseTo(inputBox!.y + inputBox!.height / 2, 0);
+  await eye.click();
+  await expect(webhook).toHaveAttribute('type', 'text');
+  await page.getByRole('button', { name: /Hide password/i }).click();
+  await expect(webhook).toHaveAttribute('type', 'password');
   const proxy = page.getByLabel(/Proxy URL/i);
   await proxy.fill('http://alice:secret@127.0.0.1:7890?token=hidden#fragment');
   await page.getByRole('button', { name: /Save proxy/i }).click();
@@ -87,6 +102,39 @@ test('proxy save, masked readback, replacement and clear', async ({ page }) => {
   await page.getByRole('button', { name: /^Clear$/i }).click();
   await page.getByRole('button', { name: /Save proxy/i }).click();
   await expect(page.getByText(/A global proxy is configured/i)).toHaveCount(0);
+});
+
+test('treemap colors, profiler maximize, sticky sidebar and back-to-top', async ({ page }) => {
+  await connectMock(page);
+  const tiles = page.locator('.storage-map-tile rect');
+  await expect(tiles).toHaveCount(3);
+  const fills = await tiles.evaluateAll(elements => [...new Set(elements.map(element => element.getAttribute('fill')))]);
+  expect(fills.length).toBeGreaterThan(1);
+
+  await page.locator('.storage-map-tile').first().click();
+  const profiler = page.locator('.storage-profiler-popup');
+  await expect(profiler).toBeVisible();
+  const initialBox = await profiler.boundingBox();
+  expect(initialBox).not.toBeNull();
+  await page.getByRole('button', { name: /Maximize/i }).click();
+  await expect(profiler).toHaveClass(/is-maximized/);
+  const expandedBox = await profiler.boundingBox();
+  expect(expandedBox).not.toBeNull();
+  expect(expandedBox!.width).toBeGreaterThan(initialBox!.width);
+  await profiler.getByText(/Index settings/i).click();
+  await expect(profiler.locator('details').filter({ hasText: /Index settings/i })).toHaveAttribute('open', '');
+  await page.getByRole('button', { name: /Restore/i }).click();
+  await expect(profiler).not.toHaveClass(/is-maximized/);
+  await page.getByRole('button', { name: /Close/i }).click();
+  await expect(profiler).toHaveCount(0);
+
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const backToTop = page.getByRole('button', { name: /Back to top/i });
+  await expect(backToTop).toBeVisible();
+  await expect(page.locator('.app-sider')).toHaveCSS('position', 'sticky');
+  await expect(page.locator('.brand')).toBeVisible();
+  await backToTop.click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 });
 
 test('settings tabs, locale, themes, switch, select and responsive layouts', async ({ page }) => {

@@ -1,14 +1,25 @@
-.storage-map-card { margin-bottom: 16px; }
+ .storage-map-card { margin-bottom: 16px; }
 .storage-map-legend { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; font-size: 12px; }
-.storage-map-legend > span { display: inline-flex; align-items: center; gap: 6px; }
-.storage-map-legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-.storage-map-canvas { width: 100%; height: clamp(280px, 42vw, 520px); overflow: hidden; border-radius: 6px; background: #f1f5f9; }
+.storage-map-legend > span { display: inline-flex; align-items: center; gap: 7px; }
+.storage-map-legend i { width: 30px; height: 9px; border-radius: 99px; display: inline-block; }
+.storage-map-gradient { background: linear-gradient(90deg,hsl(265 66% 48%),hsl(208 66% 50%),hsl(150 66% 53%)); }
+.storage-map-canvas { width: 100%; height: clamp(280px, 42vw, 520px); overflow: hidden; border-radius: 10px; background: hsl(var(--muted)/.45); box-shadow: inset 0 0 0 1px hsl(var(--border)); }
 .storage-map-canvas svg { width: 100%; height: 100%; display: block; }
 .storage-map-tile { cursor: pointer; outline: none; }
-.storage-map-tile rect { transition: opacity .15s ease, filter .15s ease; }
-.storage-map-tile:hover rect, .storage-map-tile:focus rect { filter: brightness(.88); stroke: #111827; stroke-width: 2; }
-.storage-map-name { fill: #fff; font-size: 16px; font-weight: 650; paint-order: stroke; stroke: rgba(0,0,0,.18); stroke-width: 2px; }
-.storage-map-size { fill: rgba(255,255,255,.94); font-size: 13px; font-weight: 550; }
-.storage-map-tooltip { display: grid; gap: 3px; }
-.storage-map-tooltip b { margin-bottom: 3px; overflow-wrap: anywhere; }
+.storage-map-tile rect { transition: opacity .15s ease, filter .15s ease, stroke-width .15s ease; }
+.storage-map-tile:hover rect, .storage-map-tile:focus-visible rect { filter: brightness(1.12) saturate(1.12); stroke: #fff; stroke-width: 4; }
+.storage-map-tile.is-selected rect { stroke: hsl(var(--ring)); stroke-width: 5; filter: drop-shadow(0 2px 7px hsl(var(--ring)/.38)); }
+.storage-map-name { fill: #fff; font-size: 16px; font-weight: 650; paint-order: stroke; stroke: rgba(15,23,42,.32); stroke-width: 2px; }
+.storage-map-size { fill: rgba(255,255,255,.96); font-size: 13px; font-weight: 550; paint-order: stroke; stroke: rgba(15,23,42,.2); stroke-width: 1px; }
 .storage-map-footer { margin-top: 10px; }
+.storage-profiler-viewport { z-index: 101 !important; overflow: auto; padding: 18px; }
+.storage-profiler-popup { position: relative !important; inset: auto !important; display: flex; width: min(1120px, calc(100vw - 36px)); max-height: calc(100dvh - 36px); flex-direction: column; overflow: hidden; margin: auto; border: 1px solid hsl(var(--border)); border-radius: 18px; padding: 20px; background: hsl(var(--card)) !important; color: hsl(var(--foreground)) !important; box-shadow: 0 28px 90px rgba(0,0,0,.38); pointer-events: auto; }
+.storage-profiler-popup.is-maximized { width: calc(100vw - 36px); height: calc(100dvh - 36px); max-height: none; }
+.storage-profiler-heading { display:flex; min-height:36px; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; color:hsl(var(--foreground)); }
+.storage-profiler-icon { display:inline-flex; width:34px; height:34px; align-items:center; justify-content:center; border:0; border-radius:9px; background:transparent; color:hsl(var(--muted-foreground)); cursor:pointer; }
+.storage-profiler-icon:hover { background:hsl(var(--accent)); color:hsl(var(--foreground)); }
+.storage-profiler-popup > .index-detail { min-height:0; overflow:auto; overscroll-behavior:contain; padding-right:2px; }
+.theme-dark .storage-profiler-popup { background:#111c2e !important; border-color:#334155; color:#e2e8f0 !important; }
+.theme-dark .storage-profiler-popup .index-detail .rounded-lg.border { border-color:#334155; background:rgba(15,23,42,.45); }
+.theme-dark .storage-profiler-popup .index-detail pre { background:rgba(2,6,23,.55); color:#cbd5e1; }
+@media(max-width:700px) { .storage-profiler-viewport { padding:8px; } .storage-profiler-popup,.storage-profiler-popup.is-maximized { width:calc(100vw - 16px); height:calc(100dvh - 16px); max-height:none; padding:14px; border-radius:14px; } }

@@ -481,3 +481,32 @@ body { background: #f5f7fb; }
 }
 html { background:#f5f7fb; }
 html:has(.theme-dark), body:has(.theme-dark), body:has(.theme-dark) #root { background:#0b1220; }
+
+
+/* Keep navigation chrome visible while the workspace content scrolls. */
+.app-sider { position:sticky; top:0; align-self:flex-start; height:100dvh; min-height:100dvh; flex:0 0 auto; overflow-y:auto; overscroll-behavior:contain; }
+.app-sider .brand { position:sticky; top:0; z-index:3; }
+.back-to-top { position:fixed; right:26px; bottom:26px; z-index:80; display:grid; width:44px; height:44px; place-items:center; border:1px solid hsl(var(--border)/.8); border-radius:14px; background:hsl(var(--card)/.88); color:hsl(var(--foreground)); box-shadow:0 8px 24px rgba(15,23,42,.16); backdrop-filter:blur(14px); cursor:pointer; transition:transform .16s ease,background .16s ease,color .16s ease; }
+.back-to-top:hover { transform:translateY(-3px); background:hsl(var(--primary)); color:white; }
+.theme-dark .back-to-top { background:rgba(30,41,59,.88); border-color:rgba(100,116,139,.5); color:#e2e8f0; }
+.proxy-configured-hint { display:flex; min-height:38px; align-items:center; gap:9px; border:1px solid rgba(16,185,129,.22); border-radius:10px; padding:7px 10px; background:rgba(16,185,129,.055); color:hsl(var(--foreground)); font-size:12px; }
+.proxy-configured-dot { width:7px; height:7px; flex:0 0 7px; border-radius:50%; background:#10b981; box-shadow:0 0 0 3px rgba(16,185,129,.12); }
+.proxy-configured-hint code { min-width:0; overflow:hidden; color:hsl(var(--muted-foreground)); font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
+.proxy-hint-wrap { margin-left:auto; }
+.proxy-hint-icon { display:grid; width:27px; height:27px; place-items:center; border:0; border-radius:8px; background:transparent; color:hsl(var(--muted-foreground)); cursor:help; }
+.proxy-hint-icon:hover { background:hsl(var(--accent)); color:hsl(var(--foreground)); }
+.largest-indices-title { display:inline-flex; align-items:center; gap:9px; }
+.largest-indices-title > svg { color:#0d9488; }
+.theme-dark .largest-indices-title > svg { color:#5eead4; }
+.theme-dark .proxy-configured-hint { background:rgba(16,185,129,.08); border-color:rgba(52,211,153,.2); }
+@media(max-width:800px) { .app-sider { height:100dvh; } .back-to-top { right:16px; bottom:16px; } }
+
+/* Dark-mode index tables must never fall back to a white header surface. */
+.theme-dark .virtual-index-scroll { border-color:#334155; background:#0f172a; }
+.theme-dark .virtual-index-grid th { background:#1e293b; border-bottom-color:#334155; color:#a8b6c9; }
+.theme-dark .virtual-index-grid td { border-bottom-color:rgba(71,85,105,.55); color:#cbd5e1; }
+.theme-dark .virtual-index-grid tbody tr:hover td { background:rgba(51,65,85,.34); }
+.theme-dark .virtual-index-name { color:#e2e8f0; }
+.theme-dark .virtual-index-hint { color:#8292a8; }
+
+.proxy-info-row { display:flex; min-height:30px; align-items:center; justify-content:space-between; gap:12px; color:hsl(var(--muted-foreground)); font-size:12px; }
