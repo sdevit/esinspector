@@ -40,6 +40,13 @@ describe('DataGrid',()=>{
     fireEvent.click(screen.getByRole('checkbox',{name:'Score'}));
     expect(screen.getAllByRole('columnheader')).toHaveLength(1);
   });
+  it('uses an icon-only settings control for column visibility', () => {
+    renderGrid();
+    const trigger = screen.getByRole('button', { name: 'Columns' });
+    expect(trigger.textContent).toBe('');
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Columns' })).toBeTruthy();
+  });
   it('selects rows and invokes bulk actions with the selected data',()=>{
     const onSelect=vi.fn();
     renderGrid({selection:true,bulkActions:[{label:'Archive selected',onSelect}]});

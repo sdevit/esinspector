@@ -48,7 +48,19 @@ test('runtime profile is available without a cluster and streams process resourc
 });
 
 test('cluster connection, health states, indices, mapping, shards and recovery', async ({ page }) => {
+  await page.route('**/api/clusters/*/nodes', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
+    { id:'node-a-id', name:'node-a', roles:['master','data','ingest'], heap_percent:42.5, cpu_percent:18.2, disk_percent:61.3, thread_pool_queue:2, thread_pool_active:4, thread_pool_rejected:0 },
+    { id:'node-b-id', name:'node-b', roles:['data','ingest'], heap_percent:83.1, cpu_percent:76.4, disk_percent:91.2, thread_pool_queue:18, thread_pool_active:12, thread_pool_rejected:7 },
+  ]) }));
   await connectMock(page);
+  const navLabels = await page.locator('.app-menu-item').evaluateAll(items => items.slice(0,3).map(item => item.getAttribute('title')));
+  expect(navLabels).toEqual(['Overview','Node Explorer','Indices']);
+  await page.locator('.app-menu-item').nth(1).click();
+  await expect(page.getByText('Live cluster node inventory')).toBeVisible();
+  await expect(page.getByText('node-a', { exact:true })).toBeVisible();
+  await expect(page.getByText('node-b', { exact:true })).toBeVisible();
+  await expect(page.getByText('83.1%', { exact:true })).toBeVisible();
+  await page.locator('.app-menu-item').nth(0).click();
   await expect(page.locator('.cluster-context-copy span')).toHaveText('Elasticsearch');
   await expect(page.locator('.cluster-context-copy span')).not.toContainText(/compatible|8\.17\.0/i);
   await expect(page.getByText('green', { exact: true }).first()).toBeVisible();
@@ -64,6 +76,26 @@ test('cluster connection, health states, indices, mapping, shards and recovery',
   await expect(indexTable.getByText('250,000,000', { exact: true })).toBeVisible();
   await expect(indexTable.getByText('empty-index', { exact: true })).toBeVisible();
   await expect(indexTable.getByText('orders-unassigned', { exact: true })).toBeVisible();
+  const indexHeaders = indexTable.locator('thead th');
+  const firstIndexRow = indexTable.locator('tbody tr[data-index]').first();
+  await expect(indexHeaders).toHaveCount(9);
+  await expect(firstIndexRow.locator('td')).toHaveCount(9);
+  const indexSortButton = indexTable.getByRole('button', { name: /Sort column: Index/i });
+  await indexSortButton.click();
+  await expect(indexTable.locator('thead th').first()).toHaveAttribute('aria-sort', 'ascending');
+  const ascendingFirstName = await indexTable.locator('tbody tr[data-index]').first().locator('td').first().textContent();
+  await indexSortButton.click();
+  await expect(indexTable.locator('thead th').first()).toHaveAttribute('aria-sort', 'descending');
+  await expect(indexTable.locator('tbody tr[data-index]').first().locator('td').first()).not.toHaveText(ascendingFirstName || '');
+  const headerAndCellWidths = await Promise.all([indexHeaders.all(), firstIndexRow.locator('td').all()]).then(async ([headers, cells]) => Promise.all(headers.map(async (header, index) => {
+    const headerBox = await header.boundingBox();
+    const cellBox = await cells[index].boundingBox();
+    return { headerX: headerBox!.x, cellX: cellBox!.x, headerWidth: headerBox!.width, cellWidth: cellBox!.width };
+  })));
+  for (const column of headerAndCellWidths) {
+    expect(Math.abs(column.headerX - column.cellX)).toBeLessThan(1);
+    expect(Math.abs(column.headerWidth - column.cellWidth)).toBeLessThan(1);
+  }
   await page.locator('.virtual-index-row').filter({ hasText: 'logs-2026.12' }).locator('td.is-selectable').evaluate(element => element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
   await expect(page.locator('.virtual-index-detail')).toBeVisible();
   await expect(page.getByText(/Field mapping/i).first()).toBeVisible({ timeout: 10000 });
@@ -75,6 +107,19 @@ test('cluster connection, health states, indices, mapping, shards and recovery',
 
   await page.getByRole('button', { name: /Shard Analyzer/i }).click();
   await expect(page.getByText(/UNASSIGNED|未分配/i).first()).toBeVisible({ timeout: 10000 });
+  const shardRefresh = page.getByRole('button', { name: /Refresh topology/i });
+  await expect(shardRefresh).toBeVisible();
+  await expect(shardRefresh).not.toContainText(/Refresh/i);
+  const shardHeaders = page.locator('.virtual-shard-grid thead th');
+  const shardFirstRow = page.locator('.virtual-shard-grid tbody tr[data-index]').first();
+  await expect(shardFirstRow).toBeVisible();
+  const shardCells = shardFirstRow.locator('td');
+  await expect(shardCells).toHaveCount(await shardHeaders.count());
+  const shardGeometry = await Promise.all([shardHeaders.all(), shardCells.all()]).then(async ([headers, cells]) => Promise.all(headers.map(async (header, index) => {
+    const h = await header.boundingBox(); const c = await cells[index].boundingBox();
+    return { hx: h!.x, cx: c!.x, hw: h!.width, cw: c!.width };
+  })));
+  for (const column of shardGeometry) { expect(Math.abs(column.hx-column.cx)).toBeLessThan(1); expect(Math.abs(column.hw-column.cw)).toBeLessThan(1); }
   const shardColumnSettings = page.getByRole('button', { name: /Column settings/i });
   await expect(shardColumnSettings).toBeVisible();
   await expect(shardColumnSettings).not.toContainText(/Column|Columns/i);
@@ -89,6 +134,7 @@ test('cluster connection, health states, indices, mapping, shards and recovery',
 });
 
 test('DevTools uses a Kibana-style editor with REST and request-body completion', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('inspect-preferences', JSON.stringify({ theme: 'dark' })));
   await connectMock(page);
   const indicesResponse = page.waitForResponse(response => response.url().includes('/api/clusters/') && response.url().endsWith('/indices'));
   await page.getByRole('button', { name: /DevTools|开发者工具/i }).click();
@@ -96,6 +142,19 @@ test('DevTools uses a Kibana-style editor with REST and request-body completion'
   expect(indexData.length).toBeGreaterThan(0);
   const editor = page.locator('.inspect-console-editor .monaco-editor');
   await expect(editor).toBeVisible({ timeout: 20000 });
+  const editorBackground = await editor.locator('.monaco-editor-background').evaluate(element => getComputedStyle(element).backgroundColor);
+  expect(editorBackground).not.toBe('rgb(255, 255, 255)');
+  await expect(editor).toHaveClass(/vs-dark/);
+  await expect(page.getByRole('button', { name: /Run request/i })).toBeVisible();
+  await page.locator('.devtools-tools-menu > summary').click();
+  await expect(page.getByRole('button', { name: /Format JSON/i })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Copy as cURL/i })).toBeVisible();
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: /Copy as cURL/i }).click();
+  const curlCommand = await page.evaluate(() => navigator.clipboard.readText());
+  expect(curlCommand).toContain('http://127.0.0.1:19200');
+  expect(curlCommand).toContain('/_cluster/health');
+  await page.locator('.devtools-tools-menu > summary').click();
   const editorAssets = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name).filter(url => url.toLowerCase().includes('monaco') || url.includes('/vs/loader.js')));
   expect(editorAssets.length).toBeGreaterThan(0);
   expect(await page.evaluate(urls => urls.every(url => new URL(url).origin === window.location.origin), editorAssets)).toBe(true);
@@ -147,7 +206,9 @@ test('DevTools uses a Kibana-style editor with REST and request-body completion'
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+Enter');
   await expect(page.getByText('200', { exact: true }).first()).toBeVisible({ timeout: 10000 });
-  await expect(page.getByText(/Ctrl\/⌘ \+ Enter/)).toBeVisible();
+  await expect(page.getByText(/Click the green triangle/i)).toBeVisible();
+  await editor.locator('.margin').click({ position: { x: 8, y: 20 } });
+  await expect(page.getByText('200', { exact: true }).first()).toBeVisible({ timeout: 10000 });
 });
 
 test('cluster inspection stays responsive while a request is pending', async ({ page }) => {
@@ -178,6 +239,15 @@ test('diagnostic rule configuration and node-selectable thread-pool hotspots', a
   await page.getByRole('button', { name: /Performance Analyzer/i }).click();
   await page.getByRole('button', { name: /Collect now/i }).click();
   await expect(page.getByText('Thread-pool hotspots', { exact: true })).toBeVisible({ timeout: 15000 });
+  const nodeTabs = page.getByRole('tablist', { name: 'Node performance' });
+  await expect(nodeTabs.getByRole('tab')).toHaveCount(2);
+  await expect(page.locator('.performance-node-single > section')).toHaveCount(1);
+  await nodeTabs.getByRole('tab', { name: /mock-node-2/i }).click();
+  await expect(page.locator('.performance-node-single > section')).toContainText('mock-node-2');
+  await page.getByRole('button', { name: 'Compare nodes' }).click();
+  await nodeTabs.getByRole('tab', { name: /mock-node-1/i }).click();
+  await expect(page.locator('.performance-node-compare-grid > section')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Exit comparison' }).click();
   const nodePicker = page.getByLabel('Select node');
   await expect(nodePicker).toBeVisible();
   await nodePicker.click();
@@ -217,24 +287,27 @@ test('proxy save, masked readback, replacement and clear', async ({ page }) => {
   const eye = page.getByRole('button', { name: /Show password/i });
   const inputBox = await webhook.boundingBox();
   const eyeBox = await eye.boundingBox();
+  const passwordShell = await webhook.locator('xpath=..').boundingBox();
   expect(inputBox).not.toBeNull();
   expect(eyeBox).not.toBeNull();
-  expect(eyeBox!.x + eyeBox!.width).toBeLessThanOrEqual(inputBox!.x + inputBox!.width);
-  expect(eyeBox!.y + eyeBox!.height / 2).toBeCloseTo(inputBox!.y + inputBox!.height / 2, 0);
+  expect(passwordShell).not.toBeNull();
+  expect(eyeBox!.x + eyeBox!.width).toBeLessThanOrEqual(passwordShell!.x + passwordShell!.width);
+  expect(eyeBox!.x).toBeGreaterThanOrEqual(passwordShell!.x);
+  expect(eyeBox!.y + eyeBox!.height / 2).toBeCloseTo(passwordShell!.y + passwordShell!.height / 2, 0);
   await eye.click();
   await expect(webhook).toHaveAttribute('type', 'text');
   await page.getByRole('button', { name: /Hide password/i }).click();
   await expect(webhook).toHaveAttribute('type', 'password');
   const proxy = page.getByLabel(/Proxy URL/i);
   await proxy.fill('http://alice:secret@127.0.0.1:7890?token=hidden#fragment');
-  await page.getByRole('button', { name: /Save proxy/i }).click();
+  await page.locator('.settings-form').getByRole('button', { name: /^Save$/i }).click();
   await expect(page.getByRole('status')).toContainText('http://127.0.0.1:7890');
   await expect(page.getByRole('status')).not.toContainText('secret');
   await proxy.fill('http://bob:other@127.0.0.1:7891');
-  await page.getByRole('button', { name: /Save proxy/i }).click();
+  await page.locator('.settings-form').getByRole('button', { name: /^Save$/i }).click();
   await expect(page.getByRole('status')).toContainText('http://127.0.0.1:7891');
-  await page.getByRole('button', { name: /^Clear$/i }).click();
-  await page.getByRole('button', { name: /Save proxy/i }).click();
+  await page.locator('.settings-form').getByRole('button', { name: /^Clear$/i }).click();
+  await page.locator('.settings-form').getByRole('button', { name: /^Save$/i }).click();
   await expect(page.getByText(/A global proxy is configured/i)).toHaveCount(0);
 });
 
@@ -249,23 +322,30 @@ test('large index treemap stays responsive, uses distinct colors and inherits da
   expect(Date.now() - mapReadyAt).toBeLessThan(10_000);
   expect(Number(await map.getAttribute('data-palette-size'))).toBeGreaterThan(1);
 
+  // Switching pages while the map is progressively painting 50k tiles must remain interactive.
+  await page.getByRole('button', { name: /^Indices$/i }).click();
+  const stressTable = page.locator('.virtual-index-table');
+  await expect(stressTable).toBeVisible({ timeout: 5000 });
+  await expect(stressTable.getByText('50,000 indices')).toBeVisible();
+  await expect.poll(() => stressTable.locator('tbody tr[data-index]').count()).toBeGreaterThan(0);
+  expect(await stressTable.locator('tbody tr[data-index]').count()).toBeLessThan(40);
+  await page.getByRole('button', { name: /Overview/i }).click();
+  await expect(page.locator('.storage-map-canvas-surface')).toBeVisible();
+  await expect(page.locator('.storage-map-canvas-surface')).toHaveAttribute('data-tile-count', '50000');
+
   await map.focus();
   await map.press('Enter');
-  const profiler = page.locator('.storage-profiler-popup');
+  const profiler = page.locator('.storage-profiler-drawer');
   await expect(profiler).toBeVisible();
   await expect(profiler).toHaveClass(/theme-dark/);
-  await expect.poll(() => profiler.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe('rgb(255, 255, 255)');
-  const initialBox = await profiler.boundingBox();
-  expect(initialBox).not.toBeNull();
-  await page.getByRole('button', { name: /Maximize/i }).click();
-  await expect(profiler).toHaveClass(/is-maximized/);
-  const expandedBox = await profiler.boundingBox();
-  expect(expandedBox).not.toBeNull();
-  expect(expandedBox!.width).toBeGreaterThan(initialBox!.width);
+  await expect.poll(() => profiler.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(17, 27, 43)');
+  const drawerBox = await profiler.boundingBox();
+  expect(drawerBox).not.toBeNull();
+  const viewportWidth = await page.evaluate(() => document.documentElement.clientWidth);
+  expect(Math.abs(drawerBox!.x + drawerBox!.width - viewportWidth)).toBeLessThan(20);
+  expect(drawerBox!.height).toBeGreaterThan(700);
   await profiler.getByText(/Index settings/i).click();
   await expect(profiler.locator('details').filter({ hasText: /Index settings/i })).toHaveAttribute('open', '');
-  await page.getByRole('button', { name: /Restore/i }).click();
-  await expect(profiler).not.toHaveClass(/is-maximized/);
   await page.getByRole('button', { name: /Close/i }).click();
   await expect(profiler).toHaveCount(0);
 
@@ -388,7 +468,12 @@ test('extended performance retention windows, trend comparisons and offline evid
   await expect(page.getByLabel(/Time range/i)).toContainText(/Last 6 hours/i);
 
   await page.getByRole('button', { name: /Offline Analysis/i }).click();
+  await expect(page.getByRole('tab', { name: /Cluster evidence/i })).toBeVisible();
   await expect(page.getByText(/up to 6 hours of retained performance samples/i)).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Import and analyze JVM GC logs/i })).toHaveCount(0);
+  await page.getByRole('tab', { name: /GC logs/i }).click();
+  await expect(page.getByRole('heading', { name: /Import and analyze JVM GC logs/i })).toBeVisible();
+  await page.getByRole('tab', { name: /Slow logs/i }).click();
   const slowSection = page.locator('section').filter({ has: page.getByRole('heading', { name: /Import and analyze search slow logs/i }) });
   const slowLine = `[${observedAt}][WARN ][i.s.s.query] [mock-node-1] [orders][0] took[42ms], took_millis[42], search_type[QUERY_THEN_FETCH], source[{\"query\":{\"match\":{\"email\":\"alice@example.com\"}}}], id[slow-event-1]`;
   await slowSection.locator('input[type=file]').setInputFiles({ name: 'mock-node-1-slow.log', mimeType: 'text/plain', buffer: Buffer.from(slowLine) });
@@ -428,7 +513,7 @@ test('opt-in scheduled diagnostics, alert lifecycle UI and webhook SSRF guard', 
   const webhook = page.getByLabel(/Webhook URL/i);
   await webhook.fill('https://127.0.0.1/private-webhook');
   const rejected = page.waitForResponse(response => response.url().endsWith('/api/notifications/webhook') && response.request().method() === 'PUT');
-  await page.getByRole('button', { name: /Save webhook/i }).click();
+  await page.locator('form').filter({ has: webhook }).getByRole('button', { name: /^Save$/i }).click();
   const rejectedResponse = await rejected;
   expect(rejectedResponse.status()).toBe(400);
   expect((await rejectedResponse.json()).error).toMatch(/webhook hostname must be a DNS name/i);

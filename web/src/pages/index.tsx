@@ -1,8 +1,8 @@
-import React, { Suspense, lazy, useEffect, useState, type FormEvent } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/ui/toast';
-import { AlertTriangle, AppWindow, Activity, ArrowUp, ChevronLeft, ChevronRight, CircleGauge, Database, FileSearch, Layers3, Network, Plus, RefreshCw, Settings, SlidersHorizontal, Wrench, ShieldCheck, Zap, Cpu } from 'lucide-react';
+import { AlertTriangle, AppWindow, Activity, ArrowUp, ChevronLeft, ChevronRight, CircleGauge, Database, FileSearch, Layers3, Network, Plus, RefreshCw, Settings, SlidersHorizontal, Wrench, ShieldCheck, Zap, Cpu, Server } from 'lucide-react';
 import { api } from '@/services/api';
 import './style.less';
 const ClusterDialogs = lazy(() => import('@/components/ClusterDialogs'));
@@ -15,6 +15,7 @@ const DevToolsPanel = lazy(() => import('@/features/devtools').then(m => ({ defa
 const PerformancePanel = lazy(() => import('@/features/performance').then(m => ({ default: m.PerformancePanel })));
 const OfflineAnalysisPanel = lazy(() => import('@/features/offline-analysis').then(m => ({ default: m.OfflineAnalysisPanel })));
 const SettingsPanel = lazy(() => import('@/features/settings').then(m => ({ default: m.SettingsPanel })));
+const NodesPanel = lazy(() => import('@/features/nodes').then(m => ({ default: m.NodesPanel })));
 const RuntimeProfilePanel = lazy(() => import('@/features/runtime-profile').then(m => ({ default: m.RuntimeProfilePanel })));
 const FeatureFallback = () => { const { t } = useTranslation('common'); return <div className="feature-loading" role="status">{t('Loading module…')}</div>; };
 import { useSettingsStore } from '@/shared/store/settings';
@@ -51,6 +52,7 @@ export default function Home() {
   const indicesQuery = useQuery({ queryKey: ['cluster', clusterId, 'indices'], queryFn: () => api.indices(clusterId!), enabled: !!clusterId });
   const overview = overviewQuery.data;
   const indices = indicesQuery.data ?? [];
+  const largestIndices = useMemo(() => [...indices].sort((a, b) => b.store_bytes - a.store_bytes).slice(0, 5), [indices]);
   const [loading, setLoading] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [authType, setAuthType] = useState('none');
@@ -96,11 +98,12 @@ export default function Home() {
   useEffect(() => { setLoading(overviewQuery.isFetching || indicesQuery.isFetching); }, [overviewQuery.isFetching, indicesQuery.isFetching]);
 
   const currentCluster = clusters.find(c => c.id === clusterId);
-  const pageLabels: Record<string, string> = { overview: t('Overview'), indices: t('Indices'), explorer: t('Cluster Explorer'), shards: t('Shard Analyzer'), inspection: t('Inspections'), diagnostics: t('Diagnostics'), performance: t('Performance Analyzer'), 'offline-analysis': t('Offline Analysis'), devtools: t('DevTools'), 'runtime-profile': t('Runtime Profile'), settings: t('Global Settings') };
+  const pageLabels: Record<string, string> = { overview: t('Overview'), nodes: t('Node Explorer'), indices: t('Indices'), explorer: t('Cluster Explorer'), shards: t('Shard Analyzer'), inspection: t('Inspections'), diagnostics: t('Diagnostics'), performance: t('Performance Analyzer'), 'offline-analysis': t('Offline Analysis'), devtools: t('DevTools'), 'runtime-profile': t('Runtime Profile'), settings: t('Global Settings') };
   const currentPageLabel = pageLabels[active] || t('Overview');
 
   const navigation = [
     { key: 'overview', label: t('Overview'), icon: CircleGauge },
+    { key: 'nodes', label: t('Node Explorer'), icon: Server },
     { key: 'indices', label: t('Indices'), icon: Database },
     { key: 'explorer', label: t('Cluster Explorer'), icon: Layers3 },
     { key: 'shards', label: t('Shard Analyzer'), icon: Network },
@@ -148,7 +151,7 @@ export default function Home() {
       </div>
     <main className="main-content">
       {!clusters.length && active !== 'settings' && active !== 'runtime-profile' ? <div className="welcome"><div className="welcome-icon"><AppWindow size={28}/></div><h2>{t('Your clusters, understood.')}</h2><p className="welcome-description">{t('Connect an Elasticsearch, OpenSearch, or Easysearch cluster to begin inspecting its health and performance.')}</p><ShadcnButton size="lg" onClick={() => {setAuthType('none');setConnectionError(null);setWizardOpen(true);}}><Plus size={18}/>{t('Connect your first cluster')}</ShadcnButton></div> : <div className="page-content" aria-busy={loading}>
-        <div className="page-heading"><div><h2>{active==='overview'?t("Cluster overview"):active==='indices'?t("Index explorer"):active==='explorer'?t('Cluster Explorer'):active==='shards'?t('Shard Analyzer'):active==='inspection'?t("Cluster inspections"):active==='diagnostics'?t("Cluster diagnostics"):active==='performance'?t("Cluster performance"):active==='offline-analysis'?t("Export evidence and analyze GC logs"):active==='runtime-profile'?t('Runtime Profile'):active==='settings'?t('Global Settings'):t("Guided DevTools")}</h2><p className="page-subtitle">{active === 'settings' || active === 'runtime-profile' ? '' : (/elasticsearch/i.test(overview?.distribution || currentCluster?.distribution || '') ? 'Elasticsearch' : (overview?.distribution || currentCluster?.distribution || 'Elasticsearch'))}</p></div></div>
+        <div className="page-heading"><div><h2>{active==='overview'?t("Cluster overview"):active==='nodes'?t('Node Explorer'):active==='indices'?t("Index explorer"):active==='explorer'?t('Cluster Explorer'):active==='shards'?t('Shard Analyzer'):active==='inspection'?t("Cluster inspections"):active==='diagnostics'?t("Cluster diagnostics"):active==='performance'?t("Cluster performance"):active==='offline-analysis'?t("Export evidence and analyze GC logs"):active==='runtime-profile'?t('Runtime Profile'):active==='settings'?t('Global Settings'):t("Guided DevTools")}</h2><p className="page-subtitle">{active === 'settings' || active === 'runtime-profile' ? '' : (/elasticsearch/i.test(overview?.distribution || currentCluster?.distribution || '') ? 'Elasticsearch' : (overview?.distribution || currentCluster?.distribution || 'Elasticsearch'))}</p></div></div>
         {active==='overview' && <>
           <div className="overview-stat-grid">{[
             [t("Nodes"), overview?.nodes, t("Cluster members")],
@@ -164,8 +167,9 @@ export default function Home() {
             <InspectionQuickStart onRun={runInspection}/>
           </div>
           <Suspense fallback={<FeatureFallback/>}><IndexStorageMap clusterId={clusterId!} indices={indices}/></Suspense>
-          <UiCard className="table-card"><CardHeader><div className="overview-card-heading"><CardTitle className="largest-indices-title"><Database size={16}/>{t('Largest indices')}</CardTitle><ShadcnButton variant="link" onClick={()=>setActive('indices')}>{t('View all indices →')}</ShadcnButton></div></CardHeader><CardContent><Suspense fallback={<FeatureFallback/>}><VirtualIndexTable data={[...indices].sort((a,b)=>b.store_bytes-a.store_bytes).slice(0,5)} height={260} compact storageKey="overview-largest-indices"/></Suspense></CardContent></UiCard>
+          <UiCard className="table-card"><CardHeader><div className="overview-card-heading"><CardTitle className="largest-indices-title"><Database size={16}/>{t('Largest indices')}</CardTitle><ShadcnButton variant="link" onClick={()=>setActive('indices')}>{t('View all indices →')}</ShadcnButton></div></CardHeader><CardContent><Suspense fallback={<FeatureFallback/>}><VirtualIndexTable data={largestIndices} height={260} compact storageKey="overview-largest-indices-v2"/></Suspense></CardContent></UiCard>
         </>}
+        {active==='nodes' && <Suspense fallback={<FeatureFallback/>}><NodesPanel clusterId={clusterId!}/></Suspense>}
         {active==='indices' && <>
           <Suspense fallback={<FeatureFallback/>}><IndexStorageMap clusterId={clusterId!} indices={indices}/></Suspense>
           <UiCard className="table-card"><CardHeader><CardTitle>{t("Indices")}</CardTitle></CardHeader><CardContent><Suspense fallback={<FeatureFallback/>}><VirtualIndexTable data={indices} onSelect={record => setSelectedIndex(record.name)} compact={layoutDensity === 'compact'}/></Suspense>{selectedIndex && <div className="virtual-index-detail"><div className="virtual-index-detail-heading"><strong>{selectedIndex}</strong><ShadcnButton variant="ghost" onClick={() => setSelectedIndex(undefined)}>{t('Close')}</ShadcnButton></div><Suspense fallback={<FeatureFallback/>}><IndexDetailPanel clusterId={clusterId!} name={selectedIndex}/></Suspense></div>}</CardContent></UiCard>

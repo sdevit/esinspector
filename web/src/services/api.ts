@@ -12,6 +12,7 @@ export type DiagnosticAlertEvent = {id:number;alert_id:number;cluster_id:number;
 export type NotificationDelivery = {id:number;event_id:number;cluster_id:number;dedupe_key:string;transition:string;summary:string;severity:string;title:string;entity_id?:string;recommendation?:string;data_quality_status:string;window_start:string;window_end:string;status:string;attempts:number;next_attempt_at:string;last_error?:string;created_at:string;updated_at:string};
 export type DiagnosticScheduleConfig = {cluster_id:number;enabled:boolean;interval_seconds:number;updated_at?:string};
 export type DevtoolsResult = { status:number; duration_ms:number; body:string };
+export type ClusterNode = { id:string; name:string; roles:string[]; heap_percent:number; cpu_percent:number; disk_percent:number; thread_pool_queue:number; thread_pool_active:number; thread_pool_rejected:number };
 export type IndexInfo = { name: string; health: string; status: string; primaries: number; replicas: number; docs: number; deleted_docs: number; store_bytes: number; primary_store_bytes: number; field_count: number };
 export type ExplorerSummary = { nodes: any[]; recoveries: any[]; cluster_settings: Record<string, unknown>; shard_count: number; unassigned_shards: number; relocating_shards: number; initializing_shards: number; shard_distribution: { node: string; count: number }[] };
 export type ExplorerShard = { index: string; shard: string; primary: string; state: string; docs: string; store: string; ip: string; node: string; unassigned_reason: string };
@@ -53,7 +54,7 @@ export const api = {
   testCluster: (data: Record<string, unknown>) => call<{ version: string; distribution: string; engine: string; cluster_name: string; status: string }>('/api/clusters/test', { method: 'POST', body: JSON.stringify(data) }),
   overview: (id: number, signal?: AbortSignal) => call<Overview>(`/api/clusters/${id}/overview`, {signal}),
   indices: (id: number, signal?: AbortSignal) => call<IndexInfo[]>(`/api/clusters/${id}/indices`, {signal}),
-  nodes: (id: number, signal?: AbortSignal) => call<any[]>(`/api/clusters/${id}/nodes`, {signal}),
+  nodes: (id: number, signal?: AbortSignal) => call<ClusterNode[]>(`/api/clusters/${id}/nodes`, {signal}),
   explorer: (id: number, signal?: AbortSignal) => call<any>(`/api/clusters/${id}/explorer`, {signal}),
   explorerSummary: (id: number, refresh = false) => call<ExplorerSummary>(`/api/clusters/${id}/explorer/summary${refresh ? '?refresh=true' : ''}`),
   explorerShards: (id: number, params: ExplorerShardParams, signal?: AbortSignal) => { const query = new URLSearchParams(); for (const [key, value] of Object.entries(params)) if (key !== 'filters' && value !== undefined && value !== '') query.set(key, String(value)); for (const [expression,value] of Object.entries(params.filters ?? {})) { const [field,operator]=expression.split('.'); if (field&&operator&&value) query.set(`filter.${field}.${operator}`,value); } return call<ExplorerShardPage>(`/api/clusters/${id}/explorer/shards?${query.toString()}`, { signal }); },

@@ -7,6 +7,8 @@ describe('PasswordInput', () => {
     render(<PasswordInput aria-label="Password" name="password" defaultValue="secret-value" showLabel="Show password" hideLabel="Hide password" />);
     const field = screen.getByLabelText('Password') as HTMLInputElement;
     expect(field.type).toBe('password');
+    expect(field.parentElement?.classList.contains('ui-password-input')).toBe(true);
+    expect(field.parentElement?.querySelector('.ui-password-toggle')).toBeTruthy();
     expect(field.value).toBe('secret-value');
     fireEvent.click(screen.getByRole('button', {name:'Show password'}));
     expect(field.type).toBe('text');

@@ -189,11 +189,13 @@ input[type="checkbox"]:disabled { cursor: not-allowed; opacity: .45; }
 .diagnostics-tabs .diagnostics-tab { min-height: 32px; padding: 6px 12px; border: 1px solid transparent; border-radius: 7px; color: hsl(var(--muted-foreground)); font-size: 12px; font-weight: 500; }
 .diagnostics-tabs .diagnostics-tab[aria-selected="true"] { border-color: hsl(var(--border)); background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 1px 2px rgb(15 23 42 / .07); }
 
-.ui-password-input { position: relative; display: block; width: 100%; }
-.ui-password-input-field { padding-right: 42px !important; }
-.ui-password-toggle { position: absolute; top: 50%; right: 7px; display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; transform: translateY(-50%); border: 0; border-radius: 7px; background: transparent; color: hsl(var(--muted-foreground)); cursor: pointer; transition: color .14s ease, background-color .14s ease; }
-.ui-password-toggle:hover { background: hsl(var(--accent)); color: hsl(var(--foreground)); }
-.ui-password-toggle:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 1px; }
+.ui-password-input { display: flex; width: 100%; min-width: 0; min-height: 36px; align-items: stretch; overflow: hidden; border: 1px solid hsl(var(--border)); border-radius: 9px; background: hsl(var(--control-bg)); transition: border-color .14s ease, box-shadow .14s ease; }
+.ui-password-input:focus-within { border-color: hsl(var(--ring)); box-shadow: 0 0 0 2px hsl(var(--ring) / .16); }
+.ui-password-input .ui-password-input-field { min-width: 0; min-height: 34px; flex: 1 1 auto; border: 0 !important; border-radius: 0 !important; padding: 6px 10px !important; background: transparent !important; box-shadow: none !important; outline: none !important; }
+.ui-password-input .ui-password-input-field:focus-visible { outline: none !important; box-shadow: none !important; }
+.ui-password-toggle { display: inline-flex; width: 38px; min-width: 38px; flex: 0 0 38px; align-items: center; justify-content: center; border: 0; border-left: 1px solid transparent; border-radius: 0; background: transparent; color: hsl(var(--muted-foreground)); cursor: pointer; transition: color .14s ease, background-color .14s ease; }
+.ui-password-toggle:hover { border-left-color: hsl(var(--border)); background: hsl(var(--accent)); color: hsl(var(--foreground)); }
+.ui-password-toggle:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -3px; }
 
 /* Inspect Design System — overlays, disclosure, temporal controls and data tables. */
 .ui-dialog-backdrop { position: fixed; inset: 0; z-index: 100; background: rgb(8 15 28 / .58); backdrop-filter: blur(5px); animation: ui-overlay-in .16s ease-out; }

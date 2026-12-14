@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minimize2, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import '@/shared/i18n/features';
-import { Dialog } from '@/components/ui/dialog';
+import { createPortal } from 'react-dom';
 import type { IndexInfo } from '@/services/api';
 import { formatBytes, formatNumber } from '@/shared/lib/format';
 import { IndexDetailPanel } from './IndexDetailPanel';
@@ -30,7 +30,6 @@ export function IndexStorageMap({ clusterId, indices }: { clusterId: number; ind
   const [health, setHealth] = useState('all');
   const [showClosed, setShowClosed] = useState(false);
   const [selected, setSelected] = useState<string>();
-  const [maximized, setMaximized] = useState(false);
   const [focusedTile, setFocusedTile] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const filtered = useMemo(() => indices.filter(index =>
@@ -40,6 +39,7 @@ export function IndexStorageMap({ clusterId, indices }: { clusterId: number; ind
   const rectangles = useMemo(() => layoutIndexTreemap(filtered, metric), [filtered, metric]);
   const total = useMemo(() => rectangles.reduce((sum, rect) => sum + rect.bytes, 0), [rectangles]);
   const selectedIndex = indices.find(index => index.name === selected);
+  useEffect(() => { if (!selected) return; const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setSelected(undefined); }; window.addEventListener('keydown', onKeyDown); return () => window.removeEventListener('keydown', onKeyDown); }, [selected]);
   useEffect(() => { setFocusedTile(value => Math.min(value, Math.max(0, rectangles.length - 1))); }, [rectangles.length]);
 
   useEffect(() => {
@@ -51,39 +51,72 @@ export function IndexStorageMap({ clusterId, indices }: { clusterId: number; ind
     canvas.height = Math.round(560 * ratio);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, 1000, 560);
-    context.fillStyle = 'rgba(100,116,139,.08)';
+    const backdrop = context.createLinearGradient(0, 0, 1000, 560);
+    backdrop.addColorStop(0, document.body.classList.contains('theme-dark') ? '#101b2b' : '#f8fafc');
+    backdrop.addColorStop(1, document.body.classList.contains('theme-dark') ? '#152238' : '#edf2f8');
+    context.fillStyle = backdrop;
     context.fillRect(0, 0, 1000, 560);
-    rectangles.forEach((rect, index) => {
-      context.fillStyle = tileColor(rect.index.name);
-      context.fillRect(rect.x, rect.y, rect.width, rect.height);
-      context.strokeStyle = 'rgba(255,255,255,.84)';
-      context.lineWidth = 2;
-      context.strokeRect(rect.x + 1, rect.y + 1, Math.max(0, rect.width - 2), Math.max(0, rect.height - 2));
+    const drawTile = (rect: (typeof rectangles)[number], index: number) => {
+      const inset = 2.5;
+      const x = rect.x + inset, y = rect.y + inset, width = Math.max(0, rect.width - inset * 2), height = Math.max(0, rect.height - inset * 2);
+      const base = tileColor(rect.index.name);
+      const tileGradient = context.createLinearGradient(x, y, x + width, y + height);
+      tileGradient.addColorStop(0, base);
+      tileGradient.addColorStop(1, 'rgba(15,23,42,.16)');
+      context.save();
+      context.shadowColor = document.body.classList.contains('theme-dark') ? 'rgba(0,0,0,.28)' : 'rgba(15,23,42,.13)';
+      context.shadowBlur = 7;
+      context.shadowOffsetY = 2;
+      context.fillStyle = tileGradient;
+      context.beginPath();
+      context.roundRect(x, y, width, height, Math.min(9, Math.max(2, Math.min(width, height) * .08)));
+      context.fill();
+      context.restore();
+      context.strokeStyle = 'rgba(255,255,255,.34)';
+      context.lineWidth = 1;
+      context.beginPath();
+      context.roundRect(x + .5, y + .5, Math.max(0, width - 1), Math.max(0, height - 1), Math.min(9, Math.max(2, Math.min(width, height) * .08)));
+      context.stroke();
       if (rect.width > 70 && rect.height > 34) {
         context.save();
         context.beginPath();
-        context.rect(rect.x + 7, rect.y + 5, Math.max(0, rect.width - 14), Math.max(0, rect.height - 10));
+        context.roundRect(rect.x + 8, rect.y + 6, Math.max(0, rect.width - 16), Math.max(0, rect.height - 12), 5);
         context.clip();
         context.fillStyle = '#fff';
         context.shadowColor = 'rgba(15,23,42,.42)';
         context.shadowBlur = 2;
-        context.font = '600 16px Inter, ui-sans-serif, system-ui, sans-serif';
+        context.font = '650 15px -apple-system, BlinkMacSystemFont, Inter, ui-sans-serif, system-ui, sans-serif';
         const maxNameWidth = Math.max(0, rect.width - 20);
         let label = rect.index.name;
         while (label.length > 5 && context.measureText(label).width > maxNameWidth) label = `${label.slice(0, -2)}…`;
         context.fillText(label, rect.x + 10, rect.y + 22, maxNameWidth);
         if (rect.height > 58) {
-          context.font = '500 13px Inter, ui-sans-serif, system-ui, sans-serif';
+          context.font = '550 12px -apple-system, BlinkMacSystemFont, Inter, ui-sans-serif, system-ui, sans-serif';
           context.fillText(`${formatBytes(rect.bytes)} · ${(rect.share * 100).toFixed(2)}%`, rect.x + 10, rect.y + 43, maxNameWidth);
         }
         context.restore();
       }
       if (index === focusedTile) {
-        context.strokeStyle = '#fff';
-        context.lineWidth = 3;
-        context.strokeRect(rect.x + 2, rect.y + 2, Math.max(0, rect.width - 4), Math.max(0, rect.height - 4));
+        context.strokeStyle = '#ffffff';
+        context.lineWidth = 2.5;
+        context.beginPath();
+        context.roundRect(x + 1, y + 1, Math.max(0, width - 2), Math.max(0, height - 2), 8);
+        context.stroke();
       }
-    });
+    };
+    // Yield between batches so very large clusters cannot monopolize the main thread.
+    let cursor = 0;
+    let frame = 0;
+    const drawBatch = () => {
+      const end = Math.min(cursor + 500, rectangles.length);
+      while (cursor < end) {
+        drawTile(rectangles[cursor], cursor);
+        cursor++;
+      }
+      if (cursor < rectangles.length) frame = window.requestAnimationFrame(drawBatch);
+    };
+    frame = window.requestAnimationFrame(drawBatch);
+    return () => window.cancelAnimationFrame(frame);
   }, [rectangles, focusedTile]);
 
   const hitTest = (event: React.MouseEvent<HTMLCanvasElement>) => {
@@ -117,16 +150,14 @@ export function IndexStorageMap({ clusterId, indices }: { clusterId: number; ind
       </div> : <div className="flex min-h-40 items-center justify-center text-sm text-muted-foreground">{filtered.length ? t("No indices with measurable storage") : t("No indices match the current filters")}</div>}
       <footer className="storage-map-footer mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground"><span>{t("Area is proportional to")} {metric === 'store_bytes' ? t("total store bytes") : t("primary store bytes")} {t("across the currently visible indices.")}</span><span>{t("Select a tile to open its Index Profiler.")}</span></footer>
     </section>
-    <Dialog.Root open={!!selected} onOpenChange={(open, eventDetails) => { if (!open && eventDetails.reason !== 'outside-press') { setSelected(undefined); setMaximized(false); } }}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="ui-dialog-backdrop fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Viewport className="storage-profiler-viewport fixed inset-0 z-50 flex items-center justify-center p-3">
-          <Dialog.Popup className={`storage-profiler-popup ui-dialog-popup ${popupThemeClass} ${maximized ? 'is-maximized' : ''}`}>
-            <div className="storage-profiler-heading"><Dialog.Title className="min-w-0 truncate font-semibold">{selectedIndex ? `Index Profiler · ${selectedIndex.name}` : t("Index Profiler")}</Dialog.Title><div className="flex shrink-0 items-center gap-1"><button type="button" className="storage-profiler-icon" onClick={() => setMaximized(value => !value)} aria-label={maximized ? t("Restore") : t("Maximize")}>{maximized ? <Minimize2 size={17}/> : <Maximize2 size={17}/>}</button><Dialog.Close className="storage-profiler-icon" aria-label={t("Close")}><X size={18}/></Dialog.Close></div></div>
-            {selectedIndex && <IndexDetailPanel clusterId={clusterId} name={selectedIndex.name}/>}
-          </Dialog.Popup>
-        </Dialog.Viewport>
-      </Dialog.Portal>
-    </Dialog.Root>
+    {selected && createPortal(<div className="storage-profiler-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelected(undefined); }}>
+      <aside className={`storage-profiler-drawer ${popupThemeClass}`} role="dialog" aria-modal="true" aria-labelledby="storage-profiler-title">
+        <div className="storage-profiler-heading">
+          <div className="min-w-0"><h2 id="storage-profiler-title" className="truncate font-semibold">{selectedIndex?.name || t("Index Profiler")}</h2><p className="mt-1 text-xs text-muted-foreground">{t("Index details and storage statistics")}</p></div>
+          <button type="button" className="storage-profiler-icon" onClick={() => setSelected(undefined)} aria-label={t("Close")}><X size={18}/></button>
+        </div>
+        {selectedIndex && <IndexDetailPanel clusterId={clusterId} name={selectedIndex.name}/>}
+      </aside>
+    </div>, document.body)}
   </>;
 }

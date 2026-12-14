@@ -135,5 +135,6 @@
   "Check that the Inspect server is running and retry.": "Check that the Inspect server is running and retry.",
   "Retry": "Retry",
   "Waiting for the first runtime sample…": "Waiting for the first runtime sample…",
-  "The latest sample failed; showing the last successful snapshot.": "The latest sample failed; showing the last successful snapshot."
+  "The latest sample failed; showing the last successful snapshot.": "The latest sample failed; showing the last successful snapshot.",
+  "Node Explorer": "Node Explorer"
 }

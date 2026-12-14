@@ -5,7 +5,6 @@ import { useDeferredValue } from 'react';
 import {
   flexRender,
   getCoreRowModel,
-  getSortedRowModel,
   useReactTable,
   type ColumnDef,
   type SortingState,
@@ -28,23 +27,26 @@ function createColumns(t: (key: string) => string): ColumnDef<IndexInfo>[] {
   return [
   { accessorKey: 'name', header: t('Index'), cell: ({ row }) => <span className="virtual-index-name">{row.original.name}</span>, size: 280 },
   { accessorKey: 'health', header: t('Health'), cell: ({ getValue }) => { const value = String(getValue() || 'unknown').toLowerCase(); const tone = value === 'green' ? 'green' : value === 'yellow' ? 'yellow' : 'red'; return <span className={`index-health-indicator is-${tone}`} role="img" aria-label={t(value)} title={t(value)}><i aria-hidden="true"/></span>; }, size: 64 },
-  { accessorKey: 'primaries', header: t('Primary shards'), cell: ({ getValue }) => formatNumber(Number(getValue())), size: 120 },
-  { accessorKey: 'replicas', header: t('Replicas'), cell: ({ getValue }) => formatNumber(Number(getValue())), size: 95 },
-  { accessorKey: 'docs', header: t('Documents'), cell: ({ getValue }) => formatNumber(Number(getValue())), size: 130 },
-  { accessorKey: 'field_count', header: t('Fields'), cell: ({ getValue }) => formatNumber(Number(getValue() ?? 0)), size: 90 },
-  { accessorKey: 'deleted_docs', header: t('Deleted docs'), cell: ({ getValue }) => formatNumber(Number(getValue() ?? 0)), size: 120 },
-  { accessorKey: 'store_bytes', header: t('Store size'), cell: ({ getValue }) => formatBytes(Number(getValue())), size: 130 },
-  { accessorKey: 'primary_store_bytes', header: t('Primary size'), cell: ({ getValue }) => formatBytes(Number(getValue())), size: 130 },
+  { accessorKey: 'primaries', sortUndefined: 'last', header: t('Primary shards'), cell: ({ getValue }) => formatNumber(Number(getValue())), size: 120 },
+  { accessorKey: 'replicas', sortUndefined: 'last', header: t('Replicas'), cell: ({ getValue }) => formatNumber(Number(getValue())), size: 95 },
+  { accessorKey: 'docs', sortUndefined: 'last', header: t('Documents'), cell: ({ getValue }) => formatNumber(Number(getValue())), size: 130 },
+  { accessorKey: 'field_count', sortUndefined: 'last', header: t('Fields'), cell: ({ getValue }) => formatNumber(Number(getValue() ?? 0)), size: 90 },
+  { accessorKey: 'deleted_docs', sortUndefined: 'last', header: t('Deleted docs'), cell: ({ getValue }) => formatNumber(Number(getValue() ?? 0)), size: 120 },
+  { accessorKey: 'store_bytes', sortUndefined: 'last', header: t('Store size'), cell: ({ getValue }) => formatBytes(Number(getValue())), size: 130 },
+  { accessorKey: 'primary_store_bytes', sortUndefined: 'last', header: t('Primary size'), cell: ({ getValue }) => formatBytes(Number(getValue())), size: 130 },
   ];
 }
 
-export function VirtualIndexTable({ data, onSelect, height = 620, compact = false, storageKey = 'indices' }: Props) {
+export function VirtualIndexTable({ data, onSelect, height = 620, compact = false, storageKey = 'indices-v2' }: Props) {
   const { t } = useTranslation('features');
   const columns = React.useMemo(() => createColumns(t), [t]);
-  const grid = useDataGridState({ storageKey, initialState: { sorting: { id: 'store_bytes', direction: 'desc' }, columnVisibility: { primary_store_bytes: false } } });
+  const grid = useDataGridState({ storageKey, initialState: { sorting: { id: 'store_bytes', direction: 'desc' }, columnVisibility: {} } });
   const { state: gridState, setState: setGridState } = grid;
   const deferredFilter = useDeferredValue(gridState.globalFilter);
-  const sorting: SortingState = gridState.sorting ? [{ id: gridState.sorting.id, desc: gridState.sorting.direction === 'desc' }] : [];
+  const validSortColumns = new Set(['name','health','primaries','replicas','docs','field_count','deleted_docs','store_bytes','primary_store_bytes']);
+  const safeSorting = gridState.sorting && validSortColumns.has(gridState.sorting.id) ? gridState.sorting : { id: 'store_bytes', direction: 'desc' as const };
+  const sorting: SortingState = [{ id: safeSorting.id, desc: safeSorting.direction === 'desc' }];
+
   const columnVisibility: VisibilityState = gridState.columnVisibility;
   const columnOrder = gridState.columnOrder;
   const columnSizing = gridState.columnSizing;
@@ -55,7 +57,21 @@ export function VirtualIndexTable({ data, onSelect, height = 620, compact = fals
     const query = deferredFilter.trim().toLocaleLowerCase();
     return query ? data.filter(item => item.name.toLocaleLowerCase().includes(query)) : data;
   }, [data, deferredFilter]);
-  const table = useReactTable({ data: filtered, columns, state: { sorting, columnVisibility, columnOrder, columnSizing }, onSortingChange: setSorting, onColumnVisibilityChange: setColumnVisibility, onColumnOrderChange: updater => setGridState({columnOrder: typeof updater === 'function' ? updater(columnOrder) : updater}), onColumnSizingChange: updater => setGridState({columnSizing: typeof updater === 'function' ? updater(columnSizing) : updater}), columnResizeMode: 'onChange', getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(), getRowId: row => row.name });
+  const sortedData = React.useMemo(() => {
+    const key = safeSorting.id; const direction = safeSorting.direction === 'desc' ? -1 : 1;
+    const healthRank: Record<string,number> = { green:0, yellow:1, red:2, unknown:3 };
+    return [...filtered].sort((left,right) => {
+      const a = left[key as keyof IndexInfo]; const b = right[key as keyof IndexInfo];
+      if (a == null && b == null) return 0; if (a == null) return 1; if (b == null) return -1;
+      let result = 0;
+      if (typeof a === 'number' && typeof b === 'number') result = a === b ? 0 : a < b ? -1 : 1;
+      else if (key === 'health') result = (healthRank[String(a).toLowerCase()] ?? 3) - (healthRank[String(b).toLowerCase()] ?? 3);
+      else result = String(a).localeCompare(String(b), undefined, { numeric:true, sensitivity:'base' });
+      if (result === 0) result = left.name.localeCompare(right.name, undefined, { numeric:true, sensitivity:'base' });
+      return result * direction;
+    });
+  }, [filtered, safeSorting.id, safeSorting.direction]);
+  const table = useReactTable({ data: sortedData, columns, state: { sorting, columnVisibility, columnOrder, columnSizing }, onSortingChange: setSorting, onColumnVisibilityChange: setColumnVisibility, onColumnOrderChange: updater => setGridState({columnOrder: typeof updater === 'function' ? updater(columnOrder) : updater}), onColumnSizingChange: updater => setGridState({columnSizing: typeof updater === 'function' ? updater(columnSizing) : updater}), columnResizeMode: 'onChange', getCoreRowModel: getCoreRowModel(), getRowId: row => row.name });
   const rows = table.getRowModel().rows;
   const virtualizer = useVirtualizer({ count: rows.length, getScrollElement: () => parentRef.current, estimateSize: () => compact ? 38 : 44, overscan: 12 });
   const virtualRows = virtualizer.getVirtualItems();
@@ -69,11 +85,11 @@ export function VirtualIndexTable({ data, onSelect, height = 620, compact = fals
     </div>
     <div ref={parentRef} className="virtual-index-scroll" style={{ height }} role="region" aria-label={t('Scrollable index results')} tabIndex={0}>
       <table className="virtual-index-grid" style={{ width: table.getTotalSize(), minWidth: '100%' }}>
-        <thead><tr>{table.getHeaderGroups().map(group => group.headers.map(header => <th key={header.id} style={{ width: header.getSize(), position:'relative' }}><Tooltip><TooltipTrigger render={<button type="button" onClick={header.column.getToggleSortingHandler()}/>}>{flexRender(header.column.columnDef.header, header.getContext())}{header.column.getIsSorted() === 'asc' ? <ChevronUp size={13}/> : header.column.getIsSorted() === 'desc' ? <ChevronDown size={13}/> : <ChevronsUpDown size={13}/>}</TooltipTrigger><TooltipContent>{t('Sort column')}</TooltipContent></Tooltip><button type="button" aria-label={`Resize ${header.column.id}`} onMouseDown={header.getResizeHandler()} onTouchStart={header.getResizeHandler()} className="absolute right-0 top-0 h-full w-1 cursor-col-resize touch-none bg-transparent hover:bg-primary/40"/></th>))}</tr></thead>
+        <thead><tr>{table.getHeaderGroups().map(group => group.headers.map(header => <th key={header.id} aria-sort={header.column.getIsSorted() === 'asc' ? 'ascending' : header.column.getIsSorted() === 'desc' ? 'descending' : 'none'} style={{ width: header.getSize(), flex: `0 0 ${header.getSize()}px`, position:'relative' }}><Tooltip><TooltipTrigger render={<button type="button" aria-label={`${t('Sort column')}: ${String(header.column.columnDef.header)}`} onClick={header.column.getToggleSortingHandler()}/>}>{flexRender(header.column.columnDef.header, header.getContext())}{header.column.getIsSorted() === 'asc' ? <ChevronUp size={13}/> : header.column.getIsSorted() === 'desc' ? <ChevronDown size={13}/> : <ChevronsUpDown size={13}/>}</TooltipTrigger><TooltipContent>{t('Sort column')}</TooltipContent></Tooltip><button type="button" aria-label={`Resize ${header.column.id}`} onMouseDown={header.getResizeHandler()} onTouchStart={header.getResizeHandler()} className="absolute right-0 top-0 h-full w-1 cursor-col-resize touch-none bg-transparent hover:bg-primary/40"/></th>))}</tr></thead>
         <tbody style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
           {virtualRows.map(virtualRow => {
             const row = rows[virtualRow.index];
-            return <tr key={row.id} data-index={virtualRow.index} onDoubleClick={() => onSelect?.(row.original)} className="virtual-index-row" style={{ position: 'absolute', transform: `translateY(${virtualRow.start}px)`, display: 'flex', width: '100%', height: compact ? 38 : 44 }}>
+            return <tr key={row.id} data-index={virtualRow.index} onDoubleClick={() => onSelect?.(row.original)} className="virtual-index-row" style={{ position: 'absolute', transform: `translateY(${virtualRow.start}px)`, display: 'flex', width: table.getTotalSize(), height: compact ? 38 : 44 }}>
               {row.getVisibleCells().map(cell => <td key={cell.id} className={cell.column.id === 'name' ? 'is-selectable' : undefined} style={{ width: cell.column.getSize(), flex: `0 0 ${cell.column.getSize()}px` }} onClick={cell.column.id === 'name' ? () => onSelect?.(row.original) : undefined}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}
             </tr>;
           })}

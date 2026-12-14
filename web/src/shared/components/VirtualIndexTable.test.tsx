@@ -14,7 +14,7 @@ function makeIndices(count: number): IndexInfo[] {
 }
 
 describe('VirtualIndexTable', () => {
-  afterEach(async () => { await i18n.changeLanguage('en-US'); });
+  afterEach(async () => { window.localStorage.removeItem('inspect:data-grid:v1:indices-v2'); await i18n.changeLanguage('en-US'); });
 
   it('translates table controls and column headers', async () => {
     await i18n.changeLanguage('zh-CN');
@@ -32,6 +32,45 @@ describe('VirtualIndexTable', () => {
       expect(rows.length).toBeGreaterThan(0);
       expect(rows.length).toBeLessThanOrEqual(40);
     });
+  });
+
+  it('shows all index columns after upgrading from the previous hidden-primary-size default', async () => {
+    window.localStorage.setItem('inspect:data-grid:v1:indices', JSON.stringify({ columnVisibility: { primary_store_bytes: false } }));
+    const { container } = render(<VirtualIndexTable data={makeIndices(3)} />);
+    expect(container.querySelectorAll('thead th')).toHaveLength(9);
+    expect(container.querySelector('thead')?.textContent).toContain('Primary size');
+  });
+
+  it('keeps header and body columns on identical fixed widths', async () => {
+    const { container } = render(<VirtualIndexTable data={makeIndices(10)} />);
+    await waitFor(() => expect(container.querySelector('tbody tr[data-index]')).toBeTruthy());
+    const headers = Array.from(container.querySelectorAll('thead th'));
+    const cells = Array.from(container.querySelector('tbody tr[data-index]')?.querySelectorAll('td') ?? []);
+    expect(headers).toHaveLength(9);
+    expect(cells).toHaveLength(headers.length);
+    headers.forEach((header, index) => {
+      expect((header as HTMLElement).style.flex).toBe((cells[index] as HTMLElement).style.flex);
+      expect((header as HTMLElement).style.width).toBe((cells[index] as HTMLElement).style.width);
+    });
+    expect(headers.map(header => header.textContent).join(' ')).toContain('Primary shards');
+    expect(headers.map(header => header.textContent).join(' ')).toContain('Store size');
+    expect(headers.map(header => header.textContent).join(' ')).toContain('Primary size');
+  });
+
+  it('sorts index rows by numeric and text values in both directions', async () => {
+    window.localStorage.removeItem('inspect:data-grid:v1:indices-v2');
+    const data = makeIndices(4);
+    const { container } = render(<VirtualIndexTable data={data} />);
+    const firstName = () => container.querySelector('tbody tr[data-index] td.is-selectable')?.textContent;
+    await waitFor(() => expect(firstName()).toBe('logs-000003'));
+    fireEvent.click(screen.getByRole('button', { name: /Sort column: Index/i }));
+    await waitFor(() => expect(firstName()).toBe('logs-000000'));
+    fireEvent.click(screen.getByRole('button', { name: /Sort column: Store size/i }));
+    await waitFor(() => expect(firstName()).toBe('logs-000003'));
+    expect(container.querySelector('thead th[aria-sort="descending"]')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Sort column: Store size/i }));
+    await waitFor(() => expect(firstName()).toBe('logs-000000'));
+    expect(container.querySelector('thead th[aria-sort="ascending"]')).toBeTruthy();
   });
 
   it('renders health as a compact color dot with an accessible status label', async () => {

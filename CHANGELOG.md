@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.2.0] - 2026-12-14
+
+### Added
+- Added Node Explorer as a dedicated cluster page with node inventory, roles, JVM heap/CPU/disk pressure, thread-pool activity, queue depth and rejected-task counters.
+- Added bilingual Node Explorer labels, loading/error/empty states, node search and refresh interaction.
+
+### Changed
+- Improved DevTools with a prominent run control, editor formatting, Copy as cURL and theme-aware editor presentation.
+- Reworked Index Storage Map tile presentation and detail inspection into a themed side drawer.
+- Standardized refresh actions as accessible icon-only controls and refined Settings action alignment and save labeling.
+- Improved shard table column alignment and index table sorting, including natural index-name ordering, stable null placement and accessible sort state.
+- Improved Performance node comparison and Offline Analysis navigation with clearer tab-based workflows.
+- Refined shared input, data-grid and workspace styling while maintaining Chinese and English localization.
+
+### Fixed
+- Corrected index table sorting so the displayed rows follow the selected sort direction and field.
+- Improved table layout consistency and dark-theme behavior across the updated workflows.
+
+### Known limitations
+- Node Explorer and other live cluster views use the existing Elasticsearch-compatible APIs; this release does not claim live certification against every Elasticsearch, OpenSearch or Easysearch version/security-role combination.
+- Runtime Profile remains a lightweight monitor, not a full pprof capture/analysis interface. Process RSS is currently populated on Linux only.
+- The web UI has no application login/authorization. Remote access requires a trusted authenticated TLS boundary; cluster credentials in SQLite are not encrypted at rest.
+
 ## [2.1.0] - 2026-12-14
 
 ### Added

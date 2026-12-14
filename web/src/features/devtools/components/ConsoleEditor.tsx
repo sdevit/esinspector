@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 loader.config({ paths: { vs: '/monaco/vs' } });
 
-type Props = { value: string; onChange: (value: string) => void; onRun: (value: string) => void; indices: string[]; height?: string };
+type Props = { value: string; onChange: (value: string) => void; onRun: (value: string) => void; indices: string[]; height?: string; onReady?: (actions: { format: () => void }) => void };
 
 const ENDPOINTS = [
   '/_cluster/health', '/_cluster/stats', '/_cluster/settings', '/_cluster/allocation/explain',
@@ -31,7 +31,7 @@ const BODY: Record<string, string> = {
   _source: 'true',
 };
 
-export function ConsoleEditor({ value, onChange, onRun, indices, height = '420px' }: Props) {
+export function ConsoleEditor({ value, onChange, onRun, indices, height = '420px', onReady }: Props) {
   const { t } = useTranslation('features');
   const tRef = useRef(t);
   tRef.current = t;
@@ -39,7 +39,10 @@ export function ConsoleEditor({ value, onChange, onRun, indices, height = '420px
   const indicesRef = useRef(indices);
   runRef.current = onRun;
   indicesRef.current = indices;
+  const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const handleMount: OnMount = (editor, monaco) => {
+    editorRef.current = editor;
+    onReady?.({ format: () => { void editor.getAction('editor.action.formatDocument')?.run(); editor.focus(); } });
     monaco.languages.register({ id: 'inspect-console' });
     monaco.languages.setMonarchTokensProvider('inspect-console', {
       tokenizer: {
@@ -104,12 +107,16 @@ export function ConsoleEditor({ value, onChange, onRun, indices, height = '420px
       run: () => runRef.current(editor.getValue()),
     });
     editor.addAction({ id: 'inspect-console-format', label: 'Format request body', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyI], run: () => editor.getAction('editor.action.formatDocument')?.run() });
+    let runDecoration = editor.deltaDecorations([], [{ range: new monaco.Range(1, 1, 1, 1), options: { glyphMarginClassName: 'inspect-console-run-glyph', glyphMarginHoverMessage: { value: 'Run this request' }, stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges } }]);
+    const mouseListener = editor.onMouseDown(event => { if (event.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN && event.target.position?.lineNumber === 1) runRef.current(editor.getValue()); });
     editor.focus();
-    return () => { provider.dispose(); formatter.dispose(); };
+    return () => { mouseListener.dispose(); editor.deltaDecorations(runDecoration, []); editorRef.current = null; provider.dispose(); formatter.dispose(); };
   };
-  const [isDark, setIsDark] = useState(() => typeof document !== 'undefined' && (document.documentElement.classList.contains('dark') || document.body.classList.contains('theme-dark')));
-  useEffect(() => { if (typeof document === 'undefined') return; const observer = new MutationObserver(() => setIsDark(document.documentElement.classList.contains('dark') || document.body.classList.contains('theme-dark'))); observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); observer.observe(document.body, { attributes: true, attributeFilter: ['class'] }); return () => observer.disconnect(); }, []);
-  return <div className="inspect-console-editor overflow-hidden rounded-lg border" style={{ height, minHeight: 240 }}>
-    <Editor height="100%" language="inspect-console" theme={isDark ? 'vs-dark' : 'vs'} value={value} onChange={next => onChange(next ?? '')} onMount={handleMount} options={{ automaticLayout: true, minimap: { enabled: false }, fontSize: 13, lineHeight: 22, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace', wordWrap: 'on', autoIndent: 'full', formatOnPaste: true, formatOnType: true, scrollBeyondLastLine: false, tabSize: 2, insertSpaces: true, suggestOnTriggerCharacters: true, quickSuggestions: { other: true, comments: false, strings: true }, parameterHints: { enabled: true }, folding: true, renderLineHighlight: 'line', lineNumbers: 'on', glyphMargin: false, padding: { top: 12, bottom: 12 }, scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 } }} />
+  const detectDarkTheme = () => typeof document !== 'undefined' && (document.documentElement.classList.contains('dark') || document.body.classList.contains('theme-dark') || Boolean(document.querySelector('.app-shell')?.classList.contains('theme-dark')));
+  const [isDark, setIsDark] = useState(detectDarkTheme);
+  useEffect(() => { if (typeof document === 'undefined') return; const observer = new MutationObserver(() => setIsDark(detectDarkTheme())); const options = { attributes: true, attributeFilter: ['class'] as string[] }; observer.observe(document.documentElement, options); observer.observe(document.body, options); const shell = document.querySelector('.app-shell'); if (shell) observer.observe(shell, options); return () => observer.disconnect(); }, []);
+  const editorTheme = isDark ? 'vs-dark' : 'vs';
+  return <div className="inspect-console-editor overflow-hidden rounded-xl border" style={{ height, minHeight: 240 }}>
+    <Editor height="100%" language="inspect-console" theme={isDark ? 'vs-dark' : 'vs'} value={value} onMount={(editor, monaco) => { monaco.editor.setTheme(editorTheme); handleMount(editor, monaco); }} onChange={next => onChange(next ?? '')} options={{ automaticLayout: true, minimap: { enabled: false }, fontSize: 13, lineHeight: 22, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace', wordWrap: 'on', autoIndent: 'full', formatOnPaste: true, formatOnType: true, scrollBeyondLastLine: false, tabSize: 2, insertSpaces: true, suggestOnTriggerCharacters: true, quickSuggestions: { other: true, comments: false, strings: true }, parameterHints: { enabled: true }, folding: true, renderLineHighlight: 'line', lineNumbers: 'on', glyphMargin: true, padding: { top: 12, bottom: 12 }, scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 } }} />
   </div>;
 }

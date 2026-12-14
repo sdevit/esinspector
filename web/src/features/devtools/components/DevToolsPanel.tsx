@@ -5,7 +5,7 @@ import '@/shared/i18n/features';
 import i18n from '@/shared/i18n';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { toast } from '@/components/ui/toast';
-import { ShieldCheck, Copy, Play, RotateCcw } from 'lucide-react';
+import { ShieldCheck, Copy, Play, RotateCcw, MoreHorizontal, Braces, ClipboardCopy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { devtoolsService } from '../services/devtools';
 import { DataTable } from '@/components/ui/data-table';
@@ -49,6 +49,14 @@ export function parseConsoleRequest(value: string): ConsoleRequest | null {
  return { method: match[1].toUpperCase(), path: match[2], body: lines.slice(start + 1).join('\n').trim() };
 }
 
+export function buildConsoleCurl(request: ConsoleRequest, endpoint = 'https://<elasticsearch-host>:9200', authType = ''): string {
+ const base = (() => { try { const url = new URL(endpoint); url.username = ''; url.password = ''; url.search = ''; url.hash = ''; return url.toString().replace(/\/+$/, ''); } catch { return 'https://<elasticsearch-host>:9200'; } })();
+ const target = `${base}${request.path.startsWith('/') ? request.path : `/${request.path}`}`;
+ const quote = (value: string) => "'" + value.replace(/'/g, "'\\''") + "'";
+ const auth = authType === 'basic' ? ["  -u '<username>:<password>'"] : authType === 'api_key' ? ["  -H 'Authorization: ApiKey <base64-api-key>'"] : authType === 'bearer' ? ["  -H 'Authorization: Bearer <token>'"] : [];
+ return [`curl -X ${request.method.toUpperCase()} ${quote(target)}`, ...auth, `  -H 'Content-Type: application/json'`, ...(request.body.trim() ? [`  --data-raw ${quote(request.body.trim())}`] : [])].join(' ' + String.fromCharCode(92) + '\n');
+}
+
 export function isMutatingDevtoolsRequest(method: string, path: string): boolean {
  const normalizedMethod = method.toUpperCase();
  const normalizedPath = path.toLowerCase();
@@ -59,12 +67,13 @@ const Panel = ({ title, children, extra, className = '' }: { title: string; chil
 
 export function DevToolsPanel({clusterId}:{clusterId:number}) {
   const { t } = useTranslation('features');
- const [method,setMethod]=useState('GET'); const [path,setPath]=useState('/_cluster/health'); const [body,setBody]=useState('');
+ const [method,setMethod]=useState('GET'); const [path,setPath]=useState('/_cluster/health'); const [body,setBody]=useState(''); const [clusterEndpoint,setClusterEndpoint]=useState(''); const [clusterAuthType,setClusterAuthType]=useState('');
  const [requestText,setRequestText]=useState('GET /_cluster/health'); const [indexNames,setIndexNames]=useState<string[]>([]);
  const [result,setResult]=useState<any>(); const [busy,setBusy]=useState(false); const [history,setHistory]=useState<any[]>([]); const [audit,setAudit]=useState<any[]>([]); const [operationMode,setOperationMode]=useState(false); const [modeExpiry,setModeExpiry]=useState(''); const [hint,setHint]=useState(t("选择一个 API 示例，或输入 API 路径。"));
+ const [editorActions,setEditorActions]=useState<{format:()=>void}>();
  const [confirmKind,setConfirmKind]=useState<'mutation'|'enable'|null>(null); const [pendingRequest,setPendingRequest]=useState<ConsoleRequest>({method:'GET',path:'/_cluster/health',body:''});
  const loadHistory=()=>devtoolsService.history(clusterId).then(setHistory).catch((e:any)=>toast.error(e.message)); const loadAudit=()=>devtoolsService.audit(clusterId).then(setAudit).catch((e:any)=>toast.error(e.message)); const loadMode=()=>devtoolsService.mode(clusterId).then(v=>{setOperationMode(v.enabled);setModeExpiry(v.expires_at)}).catch(()=>{});
- useEffect(()=>{setResult(undefined);loadHistory();loadAudit();loadMode();api.indices(clusterId).then(items=>setIndexNames(items.map(item=>item.name))).catch(()=>setIndexNames([]));},[clusterId]);
+ useEffect(()=>{setResult(undefined);loadHistory();loadAudit();loadMode();api.indices(clusterId).then(items=>setIndexNames(items.map(item=>item.name))).catch(()=>setIndexNames([]));api.clusters().then(items=>{const cluster=items.find(item=>item.id===clusterId);setClusterEndpoint(cluster?.endpoint||'');setClusterAuthType(cluster?.auth_type||'');}).catch(()=>{setClusterEndpoint('');setClusterAuthType('');});},[clusterId]);
 
  const choose=(v:string)=>{const s=DEVTOOLS_SNIPPETS.find(x=>x.path===v);if(s){const next=`${s.method} ${s.path}${s.body?`\n${s.body}`:''}`;setRequestText(next);setMethod(s.method);setPath(s.path);setBody(s.body);setHint(t(s.hint));}};
  const changeRequest=(value:string)=>{setRequestText(value);const lines=value.split(/\r?\n/);const first=lines.find(line=>/^\s*(GET|POST|PUT|PATCH|DELETE|HEAD)\s+/i.test(line))??'';const match=first.match(/^\s*(GET|POST|PUT|PATCH|DELETE|HEAD)\s+(.+?)\s*$/i);if(match){setMethod(match[1].toUpperCase());setPath(match[2]);const start=lines.indexOf(first);setBody(lines.slice(start+1).join('\n').trim());setHint(describeDevtoolsPath(match[2],match[1].toUpperCase()));}};
@@ -74,12 +83,13 @@ export function DevToolsPanel({clusterId}:{clusterId:number}) {
  const enableMode=()=>setConfirmKind('enable');
  const disableMode=async()=>{try{await devtoolsService.disableMode(clusterId);setOperationMode(false);toast.success(t("Operation mode disabled"));}catch(error){toast.error(error instanceof Error?error.message:t("Could not disable operation mode"));}};
  const restore=(r:any)=>{const next=`${r.method} ${r.path}${r.body?`\n${r.body}`:''}`;setRequestText(next);setMethod(r.method);setPath(r.path);setBody(r.body);setHint(t("已从历史记录恢复请求。"));};
+ const copyCurl=async()=>{const request=parseConsoleRequest(requestText);if(!request){toast.error(t("Enter a valid Console request line"));return;}try{await navigator.clipboard.writeText(buildConsoleCurl(request,clusterEndpoint||undefined,clusterAuthType));toast.success(t("cURL copied"));}catch{toast.error(t("Clipboard access is unavailable"));}};
  const copyResponse=async()=>{const value=typeof result?.parsed==='string'?result.parsed:JSON.stringify(result?.parsed,null,2);try{await navigator.clipboard.writeText(value);toast.success(t("Response copied"));}catch{toast.error(t("Clipboard access is unavailable"));}};
  return <div className="devtools-layout">
   <Panel className="devtools-console-panel" title={t("Console")} extra={<div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-xs ${operationMode?'bg-red-500/10 text-red-600':'bg-blue-500/10 text-blue-600'}`}>{operationMode?t("Operation mode"):t("Guided mode")}</span>{operationMode?<><span className="text-xs text-muted-foreground">{t("Expires")} {modeExpiry?formatTime(new Date(modeExpiry)):t("soon")}</span><Button variant="destructive" size="sm" onClick={disableMode}>{t("Disable operations")}</Button></>:<Button variant="destructive" size="sm" onClick={enableMode}>{t("Enable operation mode")}</Button>}</div>}>
-   <div className="devtools-toolbar flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2 text-xs text-muted-foreground"><span className="font-semibold">{t("Console")}</span><span>·</span><span>{t("Run shortcut")}</span><span>·</span><span>{t("Format shortcut")}</span></div><Button onClick={()=>run()} disabled={busy}><Play size={14}/>{busy?t("Running…"):t("Run")}</Button></div>
+   <div className="devtools-toolbar flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2 text-xs text-muted-foreground"><span className="font-semibold">{t("Console")}</span><span>·</span><span>{t("Click the green triangle or press Ctrl/Cmd + Enter")}</span></div><div className="flex items-center gap-1"><Button className="devtools-run-button" onClick={()=>run()} disabled={busy} aria-label={busy?t("Running…"):t("Run request")} title={t("Run request")}><Play size={15} fill="currentColor"/></Button><details className="devtools-tools-menu"><summary aria-label={t("More editor tools")} title={t("More editor tools")}><MoreHorizontal size={18}/></summary><div className="devtools-tools-popover"><button type="button" onClick={()=>editorActions?.format()}><Braces size={15}/>{t("Format JSON")}</button><button type="button" onClick={copyCurl}><ClipboardCopy size={15}/>{t("Copy as cURL")}</button></div></details></div></div>
    <div className="devtools-hint my-2 flex items-start gap-2 text-xs text-muted-foreground"><ShieldCheck size={14}/><span>{hint}</span></div>
-   <ConsoleEditor value={requestText} onChange={changeRequest} onRun={run} indices={indexNames}/>
+   <ConsoleEditor value={requestText} onChange={changeRequest} onRun={run} indices={indexNames} onReady={setEditorActions}/>
    <div className="devtools-examples my-2 flex flex-wrap items-center gap-1"><span className="mr-1 text-xs text-muted-foreground">{t("Examples")}</span>{DEVTOOLS_SNIPPETS.map(item=><Button key={item.label} variant="ghost" size="sm" onClick={()=>choose(item.path)}>{t(item.label)}</Button>)}</div>
    <div role="note" className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-3 text-sm"><strong>{t("Guided safety policy")}</strong><p className="mt-1 text-muted-foreground">{t("GET and allowlisted read-only POST requests run directly. Other methods and mutating POST APIs require operation mode plus a separate confirmation for every request. Every operation attempt is recorded in the audit log.")}</p></div>
   </Panel>

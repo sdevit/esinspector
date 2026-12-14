@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isMutatingDevtoolsRequest, parseConsoleRequest } from './DevToolsPanel';
+import { buildConsoleCurl, isMutatingDevtoolsRequest, parseConsoleRequest } from './DevToolsPanel';
 
 describe('DevTools operation safety policy', () => {
   it('allows GET requests without operation mode', () => {
@@ -21,4 +21,17 @@ describe('Kibana-style Console request parsing', () => {
     expect(parseConsoleRequest('POST /logs-*/_search\n{\n  \"query\": { \"match_all\": {} }\n}')).toEqual({ method: 'POST', path: '/logs-*/_search', body: '{\n  \"query\": { \"match_all\": {} }\n}' });
   });
   it('returns null for an incomplete request line', () => { expect(parseConsoleRequest('GET')).toBeNull(); });
+});
+
+
+describe('Console cURL export', () => {
+  it('exports method, endpoint and JSON body with shell-safe quoting', () => {
+    expect(buildConsoleCurl({ method: 'POST', path: '/logs-*/_search', body: '{\"query\":{\"match_all\":{}}}' }, 'https://es.example.test:9200', 'basic')).toContain("curl -X POST 'https://es.example.test:9200/logs-*/_search'");
+    expect(buildConsoleCurl({ method: 'GET', path: '/_cluster/health', body: '' }, 'https://es.example.test:9200', 'basic')).toContain("-u '<username>:<password>'");
+    const safe = buildConsoleCurl({ method: 'GET', path: '/_cluster/health', body: '' }, 'https://alice:secret@es.example.test:9200/base?token=hidden#frag', 'basic');
+    expect(safe).toContain('https://es.example.test:9200/base/_cluster/health');
+    expect(safe).not.toContain('secret');
+    expect(safe).not.toContain('hidden');
+    expect(buildConsoleCurl({ method: 'GET', path: '/_cluster/health', body: '' })).not.toContain('--data-raw');
+  });
 });

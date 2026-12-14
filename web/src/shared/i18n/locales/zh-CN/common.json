@@ -135,5 +135,6 @@
   "Check that the Inspect server is running and retry.": "请检查 Inspect 服务是否运行，然后重试。",
   "Retry": "重试",
   "Waiting for the first runtime sample…": "等待首次运行时采样…",
-  "The latest sample failed; showing the last successful snapshot.": "最新采样失败，当前显示最近一次成功采样的数据。"
+  "The latest sample failed; showing the last successful snapshot.": "最新采样失败，当前显示最近一次成功采样的数据。",
+  "Node Explorer": "节点"
 }

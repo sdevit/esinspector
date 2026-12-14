@@ -32,6 +32,17 @@ describe('VirtualShardTable', () => {
     expect(screen.getByRole('dialog', { name: 'Visible columns' })).toBeTruthy();
   });
 
+  it('keeps shard header and body columns aligned at the same explicit widths', async () => {
+    const { container } = render(<VirtualShardTable data={makeShards(4)} total={4} height={320}/>);
+    const headers = Array.from(container.querySelectorAll('thead th'));
+    const cells = Array.from(container.querySelector('tbody tr[data-index]')?.querySelectorAll('td') ?? []);
+    expect(headers).toHaveLength(cells.length);
+    headers.forEach((header, index) => {
+      expect((header as HTMLElement).style.width).toBe((cells[index] as HTMLElement).style.width);
+      expect((header as HTMLElement).style.flex).toBe((cells[index] as HTMLElement).style.flex);
+    });
+  });
+
   it.each([200, 10_000])('bounds rendered DOM rows for %i shard records', async count => {
     const { container } = render(<VirtualShardTable data={makeShards(count)} total={50_000} height={480}/>);
     await waitFor(() => {

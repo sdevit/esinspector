@@ -5,7 +5,7 @@
 [![GitHub Issues](https://img.shields.io/github/issues/sdevit/esinspector)](https://github.com/sdevit/esinspector/issues)
 [![License](https://img.shields.io/github/license/sdevit/esinspector)](LICENSE)
 
-**Current release:** [v1.4.0](https://github.com/sdevit/esinspector/releases/tag/v1.4.0)
+**Current release:** [v2.2.0](https://github.com/sdevit/esinspector/releases/tag/v2.2.0)
 
 **License:** [Apache License 2.0](LICENSE)
 
@@ -19,7 +19,7 @@ Inspect is a local-first inspection and operations console for Elasticsearch, Op
 - Index profiler: recursively browsable mapping field tree (including object/multi-fields/runtime fields), field-type distribution, index settings, aliases, document/store statistics, indexing/search counters, segment and cache/merge metrics, plus raw mapping JSON.
 - Cluster Explorer: node roles and resource pressure, per-node shard placement, cluster settings, and a cluster-wide topology view.
 - Shard Analyzer: server-filtered and paginated primary/replica inventory, unassigned reasons, relocating/initializing states, and active recovery stages with file/byte/translog progress.
-- Node resource overview.
+- Node Explorer: searchable node inventory with roles, JVM heap/CPU/disk pressure and thread-pool activity/queue/rejection metrics.
 - Scenario-based baseline inspections for red/yellow cluster health, JVM pressure, unassigned/high shard counts, zero-replica indices, oversized/undersized primary shards and deleted-document ratios.
 - Diagnostics rule engine correlates live cluster health, shard placement/allocation, per-node JVM and thread-pool telemetry, index statistics, and saved inspection history into evidence-backed findings with severity, confidence, root-cause context and remediation guidance (`GET /api/clusters/{id}/diagnostics`). Partial optional telemetry failures are reported alongside findings instead of discarding the entire report.
 - Inspection runs persist complete findings, evidence and remediation guidance; historical runs can be expanded and filtered by severity.
@@ -40,13 +40,13 @@ Inspect is a local-first inspection and operations console for Elasticsearch, Op
 - Release archives are provided for Linux (amd64/arm64), macOS (amd64/arm64) and Windows (amd64), with a `SHA256SUMS` file.
 - To rebuild an existing tagged release, run the **Release** workflow manually and provide its tag.
 
-The [Inspect 1.4.0 Roadmap](docs/roadmap-1.4.0.md) records deferred work, and the [6-hour storage benchmark and 24-hour/7-day roll-up design](docs/performance-storage-benchmark-1.4.0.md) records the synthetic baseline. [Performance Analyzer trend semantics](docs/performance-analysis.md) documents node comparisons and thread-pool hotspot interpretation ([简体中文](docs/performance-analysis.zh-CN.md)); [performance storage architecture](docs/performance-storage.md) describes the current implementation. Release notes are in [CHANGELOG.md](CHANGELOG.md), the latest published release acceptance record is [Release Readiness 1.4.0](docs/release-readiness-1.4.0.md), and the next release candidate is tracked in [Release Readiness 2.0.0](docs/release-readiness-2.0.0.md). See [Release Process](docs/release-process.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for release, contribution and security guidance.
+The [Inspect 1.4.0 Roadmap](docs/roadmap-1.4.0.md) records deferred work, and the [6-hour storage benchmark and 24-hour/7-day roll-up design](docs/performance-storage-benchmark-1.4.0.md) records the synthetic baseline. [Performance Analyzer trend semantics](docs/performance-analysis.md) documents node comparisons and thread-pool hotspot interpretation ([简体中文](docs/performance-analysis.zh-CN.md)); [performance storage architecture](docs/performance-storage.md) describes the current implementation. Release notes are in [CHANGELOG.md](CHANGELOG.md), the latest published release acceptance record is [Release Readiness 2.1.0](docs/release-readiness-2.1.0.md), and this release is tracked in [Release Readiness 2.2.0](docs/release-readiness-2.2.0.md). See [Release Process](docs/release-process.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for release, contribution and security guidance.
 
 Create a release by pushing a version tag, for example:
 
 ```bash
-git tag v2.0.0
-git push origin v2.0.0
+git tag v2.2.0
+git push origin v2.2.0
 ```
 
 ## Development
