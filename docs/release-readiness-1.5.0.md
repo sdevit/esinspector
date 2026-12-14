@@ -32,18 +32,19 @@
 ## Candidate source and baseline evidence
 
 - Previous release: `v1.4.0` — https://github.com/sdevit/esinspector/releases/tag/v1.4.0
-- Pre-preparation source: `9abd2acc6f03690afa58f3eed91221cb9d22fd60`.
-- Pre-preparation CI: https://github.com/sdevit/esinspector/actions/runs/49198125209 — success.
-- Pre-preparation CodeQL: https://github.com/sdevit/esinspector/actions/runs/49198125190 — success.
-- Pre-preparation Secret Scan: https://github.com/sdevit/esinspector/actions/runs/49198125208 — success.
-- The release-preparation commit must pass the same main-branch checks. The exact release tag must then run the full Release workflow; main-branch evidence is not a substitute.
+- Previous storage-fix source: `9abd2acc6f03690afa58f3eed91221cb9d22fd60`.
+- Release-preparation source: `9226ae338df12e7343c6d3310a1e8dd8e615eafc`.
+- Release-preparation CI: https://github.com/sdevit/esinspector/actions/runs/49206030369 — success (includes Playwright 10/10, Go tests/vet, versioned binary build and release smoke test).
+- Release-preparation CodeQL: https://github.com/sdevit/esinspector/actions/runs/49206030322 — success.
+- Release-preparation Secret Scan: https://github.com/sdevit/esinspector/actions/runs/49206030319 — success.
+- The exact release tag must still run the full Release workflow; main-branch evidence is not a substitute.
 
 ## Release gates
 
 - [x] Version selected as `1.5.0` and frontend package metadata updated.
 - [x] Changelog includes feature scope, upgrade notes and known limitations.
 - [x] README release instructions no longer recommend reusing the published `v1.4.0` tag.
-- [ ] Release-preparation commit pushed and CI, CodeQL and Secret Scan all pass.
+- [x] Release-preparation commit `9226ae3` pushed; CI, CodeQL and Secret Scan all pass.
 - [ ] Review final diff, dependencies, open issues and security findings.
 - [ ] Exact-tag Release workflow passes: frontend checks, Playwright, Go race tests/vet, single-binary smoke test and all five platform builds.
 - [ ] Verify Linux amd64/arm64, macOS amd64/arm64 and Windows amd64 archive contents and binary formats.
