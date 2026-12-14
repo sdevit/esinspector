@@ -15,7 +15,8 @@ Download the archive for the target operating system and CPU architecture from t
 Download `SHA256SUMS` alongside the archive and verify the selected file before extracting it. For example, on Linux and macOS:
 
 ```bash
-grep "inspect_1.4.0_linux_amd64.tar.gz" SHA256SUMS | sha256sum -c -
+VERSION=1.4.0
+grep "inspect_${VERSION}_linux_amd64.tar.gz" SHA256SUMS | sha256sum -c -
 ```
 
 Replace the example version and platform with the archive you downloaded. If you download every archive, `sha256sum -c SHA256SUMS` verifies the complete set.
@@ -45,4 +46,4 @@ Inspect applies compatible SQLite schema migrations at startup. Keep a restorabl
 
 ## Data and security
 
-The default data root is the operating-system user config directory under `inspect` (for example, `~/.config/inspect` on Linux and `~/Library/Application Support/inspect` on macOS). It contains `data.db` and `performance-metrics/`. Set `INSPECTOR_DATA_DIR` or pass `-data-dir` to choose another root; use `INSPECTOR_DB` / `-db` and `INSPECTOR_METRICS_DIR` / `-metrics-dir` to override either store independently. Cluster credentials are not encrypted at rest by the application. Protect the database, sidecar files and backups with operating-system permissions and storage encryption as appropriate. The web UI does not provide application-level login or authorization; keep the listener on localhost or put remote access behind a trusted authentication and TLS boundary.
+The default data root is the operating-system user data directory under `inspect` (for example, `~/.local/share/inspect` on Linux, `~/Library/Application Support/inspect` on macOS, and `%LOCALAPPDATA%\inspect` on Windows; Linux honors an absolute `XDG_DATA_HOME`). It contains `data.db` and `performance-metrics/`. Set `INSPECTOR_DATA_DIR` or pass `-data-dir` to choose another root; use `INSPECTOR_DB` / `-db` and `INSPECTOR_METRICS_DIR` / `-metrics-dir` to override either store independently. Cluster credentials are not encrypted at rest by the application. Protect the database, sidecar files and backups with operating-system permissions and storage encryption as appropriate. The web UI does not provide application-level login or authorization; keep the listener on localhost or put remote access behind a trusted authentication and TLS boundary.

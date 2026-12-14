@@ -1,6 +1,38 @@
 # Changelog
 
-## [1.4.0] - 2026-12-14
+## [1.5.0] - 2026-12-14
+
+### Added
+- Kibana Console-style DevTools editor powered by Monaco, with REST endpoint, URL parameter, dynamic index and Elasticsearch Query DSL completion, syntax highlighting, formatting and keyboard shortcuts.
+- Self-hosted Monaco editor assets embedded with the application so Console works without a public CDN or internet access.
+
+### Changed
+- Standardized the application data root to `inspect` under the operating-system application data directory; SQLite, embedded performance metrics and frontend preference storage now use the Inspect namespace.
+- Refined the workspace shell, dialogs, Settings navigation, Index Storage Map, Shard Analyzer, inspection feedback and diagnostics presentation, with consistent Chinese/English localization.
+- Updated cluster inspection request handling and UI feedback for more predictable cancellation and failure reporting.
+
+### Fixed
+- Added exclusive process ownership for the embedded VictoriaMetrics directory. A second Inspect process can no longer prune buckets while another process has VictoriaMetrics background watchers attached, avoiding the fatal missing-bucket disk-space panic.
+- Added regression coverage for duplicate metrics-store opens and lock release after shutdown.
+
+### Upgrade notes
+- The default data directory changed from the legacy `.esinspector` location to the platform-specific `inspect` application-data directory. No automatic data migration is performed. Existing test data remains in the old directory; to continue using it, stop Inspect and explicitly point the new binary at the old root with `-data-dir` (or copy a consistent backup while Inspect is stopped). The old `ESINSPECTOR_*` environment-variable names are not supported; use the documented `INSPECTOR_*` names.
+- Frontend preferences use the `inspect-preferences` key; preferences stored under the previous key are not imported.
+- Only one Inspect process may use a given `performance-metrics` directory at a time. Stop the other process or configure a separate data root before starting another instance.
+- Before upgrading, stop Inspect and back up `data.db` together with its `-wal` / `-shm` sidecars. SQLite schema migrations are not reversed by downgrading the executable.
+
+### Known limitations
+- DevTools currently executes one Console request at a time. Multi-request batch execution and Mapping-field-aware completion are not implemented; index-name completion and Query DSL structure/value suggestions are supported.
+- Elasticsearch, OpenSearch and Easysearch live version/security-role certification is not claimed. Arbitrary custom slow-log logger layouts and multiline JSON are not certified.
+- Performance history remains capped at six hours; 24-hour/7-day roll-up tiers and formal production resource budgets remain deferred.
+- No third-party production webhook endpoint has been live-certified. Delivery is at-least-once; receivers should deduplicate by `event_id` / `Idempotency-Key`.
+- The web UI has no application login/authorization. Remote access requires a trusted authenticated TLS boundary.
+- Cluster credentials in SQLite are not encrypted at rest; protect the database, WAL/SHM files and backups.
+
+### Documentation
+- Added the Inspect UI development standards, including shared component rules and the Kibana Console editor expectations.
+
+## [1.4.0] - 2026-12-13
 
 ### Added
 - Performance Analyzer history up to 6 hours, 2h/6h query windows, extended Offline Analysis export, per-node CPU/heap trends, sample coverage/gaps and thread-pool hotspot analysis.
