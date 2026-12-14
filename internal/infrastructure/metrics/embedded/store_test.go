@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -163,6 +164,32 @@ func TestStoreRejectsSamplesOutsideRetention(t *testing.T) {
 	}
 	if len(rows) != 0 {
 		t.Fatalf("expired sample leaked into query: %+v", rows)
+	}
+}
+
+func TestStoreRejectsConcurrentOpenOfSameRoot(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "metrics")
+	first, err := Open(path, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second, openErr := Open(path, time.Hour); openErr == nil {
+		_ = second.Close()
+		_ = first.Close()
+		t.Fatal("expected a second store to be rejected while the root is locked")
+	} else if !strings.Contains(openErr.Error(), "already in use") {
+		_ = first.Close()
+		t.Fatalf("unexpected second-open error: %v", openErr)
+	}
+	if err = first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	second, err := Open(path, time.Hour)
+	if err != nil {
+		t.Fatalf("store root wasn't unlocked after close: %v", err)
+	}
+	if err = second.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
 

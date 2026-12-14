@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	vmfs "github.com/VictoriaMetrics/VictoriaMetrics/lib/fs"
 	"github.com/VictoriaMetrics/VictoriaMetrics/lib/prompb"
 	"github.com/VictoriaMetrics/VictoriaMetrics/lib/querytracer"
 	vmstorage "github.com/VictoriaMetrics/VictoriaMetrics/lib/storage"
@@ -40,6 +41,7 @@ var (
 type Store struct {
 	mu            sync.Mutex
 	root          string
+	rootLock      *os.File
 	active        *vmstorage.Storage
 	activeBucket  int64
 	legacyBuckets bool
@@ -68,11 +70,21 @@ func Open(path string, retention time.Duration) (_ *Store, err error) {
 	if err = os.Chmod(path, 0700); err != nil {
 		return nil, fmt.Errorf("secure performance metrics directory: %w", err)
 	}
+	rootLock, lockErr := acquireRootLock(path)
+	if lockErr != nil {
+		return nil, lockErr
+	}
+	keepRootLock := false
+	defer func() {
+		if !keepRootLock {
+			_ = rootLock.Close()
+		}
+	}()
 	if err = configureVMStorage(); err != nil {
 		return nil, err
 	}
 
-	store := &Store{root: path, hotWindow: defaultHotWindow, retention: retention, hot: make([]domain.PerformanceSample, 0, 1024)}
+	store := &Store{root: path, rootLock: rootLock, hotWindow: defaultHotWindow, retention: retention, hot: make([]domain.PerformanceSample, 0, 1024)}
 	if err = store.pruneExpiredBuckets(time.Now()); err != nil {
 		return nil, err
 	}
@@ -81,7 +93,21 @@ func Open(path string, retention time.Duration) (_ *Store, err error) {
 	if err != nil {
 		return nil, err
 	}
+	keepRootLock = true
 	return store, nil
+}
+
+// acquireRootLock prevents another Inspect process from pruning a bucket while
+// VictoriaMetrics still has its background disk-space watcher attached to it.
+// VictoriaMetrics' own locks are per bucket and do not protect the bucket set.
+func acquireRootLock(path string) (lock *os.File, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("performance metrics directory is already in use by another Inspect process: %v", recovered)
+			lock = nil
+		}
+	}()
+	return vmfs.MustCreateFlockFile(path), nil
 }
 
 func configureVMStorage() error {
@@ -240,11 +266,17 @@ func (s *Store) Close() (err error) {
 	s.closed = true
 	err = closeVMStorage(s.active)
 	s.active = nil
-	if err != nil {
-		return err
+	if err == nil {
+		s.activeBucket = -1
+		err = s.pruneExpiredBuckets(time.Now())
 	}
-	s.activeBucket = -1
-	return s.pruneExpiredBuckets(time.Now())
+	if s.rootLock != nil {
+		if closeErr := s.rootLock.Close(); err == nil {
+			err = closeErr
+		}
+		s.rootLock = nil
+	}
+	return err
 }
 
 func metricLabels(metric string, sample domain.PerformanceSample, dimension, value string) []prompb.Label {
