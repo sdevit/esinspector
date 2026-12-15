@@ -2,9 +2,10 @@ import React, { Suspense, lazy, useEffect, useMemo, useState, type FormEvent } f
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/ui/toast';
-import { AlertTriangle, AppWindow, Activity, ArrowUp, ChevronLeft, ChevronRight, CircleGauge, Database, FileSearch, Layers3, Network, Plus, RefreshCw, Settings, SlidersHorizontal, Wrench, ShieldCheck, Zap, Cpu, Server } from 'lucide-react';
+import { Activity, ArrowUp, ChevronLeft, ChevronRight, CircleGauge, Database, FileSearch, Layers3, Network, Plus, RefreshCw, Settings, SlidersHorizontal, Wrench, ShieldCheck, Zap, Cpu, Server } from 'lucide-react';
 import { api } from '@/services/api';
 import './style.less';
+import '@/styles/product-experience.less';
 const ClusterDialogs = lazy(() => import('@/components/ClusterDialogs'));
 const IndexDetailPanel = lazy(() => import('@/features/indices').then(m => ({ default: m.IndexDetailPanel })));
 const IndexStorageMap = lazy(() => import('@/features/indices').then(m => ({ default: m.IndexStorageMap })));
@@ -100,31 +101,56 @@ export default function Home() {
   const currentCluster = clusters.find(c => c.id === clusterId);
   const pageLabels: Record<string, string> = { overview: t('Overview'), nodes: t('Node Explorer'), indices: t('Indices'), explorer: t('Cluster Explorer'), shards: t('Shard Analyzer'), inspection: t('Inspections'), diagnostics: t('Diagnostics'), performance: t('Performance Analyzer'), 'offline-analysis': t('Offline Analysis'), devtools: t('DevTools'), 'runtime-profile': t('Runtime Profile'), settings: t('Global Settings') };
   const currentPageLabel = pageLabels[active] || t('Overview');
+  const pageDescriptions: Record<string, string> = {
+    overview: t('A live summary of cluster health, capacity and index footprint.'),
+    nodes: t('Inspect node roles, resource pressure and thread-pool activity.'),
+    indices: t('Explore index health, storage footprint and document distribution.'),
+    explorer: t('Trace cluster topology, node resources and shard placement.'),
+    shards: t('Investigate shard allocation, state, recovery and unassigned copies.'),
+    inspection: t('Run guided checks for common Elasticsearch operational risks.'),
+    diagnostics: t('Correlate findings with evidence and root-cause candidates.'),
+    performance: t('Compare node-level runtime metrics and identify bottlenecks.'),
+    'offline-analysis': t('Export evidence and analyze garbage-collection and slow logs.'),
+    devtools: t('Execute Elasticsearch API requests with an interactive REST editor.'),
+    'runtime-profile': t('Monitor Inspect process memory, goroutines and runtime activity.'),
+    settings: t('Configure appearance, language and application behavior.'),
+  };
 
-  const navigation = [
-    { key: 'overview', label: t('Overview'), icon: CircleGauge },
-    { key: 'nodes', label: t('Node Explorer'), icon: Server },
-    { key: 'indices', label: t('Indices'), icon: Database },
-    { key: 'explorer', label: t('Cluster Explorer'), icon: Layers3 },
-    { key: 'shards', label: t('Shard Analyzer'), icon: Network },
-    { key: 'inspection', label: t('Inspections'), icon: Zap },
-    { key: 'diagnostics', label: t('Diagnostics'), icon: ShieldCheck },
-    { key: 'performance', label: t('Performance Analyzer'), icon: Activity },
-    { key: 'offline-analysis', label: t('Offline Analysis'), icon: FileSearch },
-    { key: 'devtools', label: t('DevTools'), icon: Wrench },
-    { key: 'runtime-profile', label: t('Runtime Profile'), icon: Cpu },
-    { key: 'settings', label: t('Settings'), icon: SlidersHorizontal },
+  const navigationGroups = [
+    { key: 'monitor', label: t('MONITOR'), items: [
+      { key: 'overview', label: t('Overview'), icon: CircleGauge },
+      { key: 'nodes', label: t('Node Explorer'), icon: Server },
+      { key: 'indices', label: t('Indices'), icon: Database },
+    ] },
+    { key: 'analyze', label: t('ANALYZE'), items: [
+      { key: 'explorer', label: t('Cluster Explorer'), icon: Layers3 },
+      { key: 'shards', label: t('Shard Analyzer'), icon: Network },
+      { key: 'inspection', label: t('Inspections'), icon: Zap },
+      { key: 'diagnostics', label: t('Diagnostics'), icon: ShieldCheck },
+      { key: 'performance', label: t('Performance Analyzer'), icon: Activity },
+      { key: 'offline-analysis', label: t('Offline Analysis'), icon: FileSearch },
+    ] },
+    { key: 'tools', label: t('TOOLS'), items: [
+      { key: 'devtools', label: t('DevTools'), icon: Wrench },
+      { key: 'runtime-profile', label: t('Runtime Profile'), icon: Cpu },
+    ] },
+    { key: 'preferences', label: t('PREFERENCES'), items: [
+      { key: 'settings', label: t('Settings'), icon: SlidersHorizontal },
+    ] },
   ];
 
   return <div className={`app-shell ${layoutDensity === 'compact' ? 'layout-compact' : ''} ${darkMode ? 'theme-dark dark' : ''}`}>
+    <a className="skip-to-content" href="#main-content">{t('Skip to content')}</a>
     <aside className={`app-sider ${sidebarCollapsed ? 'is-collapsed' : ''}`} style={{ width: sidebarCollapsed ? 72 : 248 }}>
       <div className={`brand ${sidebarCollapsed ? 'brand-collapsed' : ''}`}>
         <div className="brand-mark"><ShieldCheck size={19} /></div>
         {!sidebarCollapsed && <div><b>{t('Inspect')}</b><small>{t('Cluster observability')}</small></div>}
       </div>
-      <div className="side-label">{sidebarCollapsed ? t('MENU') : t('WORKSPACE')}</div>
-      <nav className="app-menu" aria-label={t("Workspace navigation")}>
-        {navigation.map(({ key, label, icon: Icon }) => <button key={key} type="button" title={sidebarCollapsed ? label : undefined} aria-current={active === key ? 'page' : undefined} className={`app-menu-item ${active === key ? 'is-selected' : ''}`} onClick={() => setActive(key)}><span className={`app-menu-icon app-menu-icon-${key}`}><Icon size={16} strokeWidth={1.9}/></span>{!sidebarCollapsed && <span>{label}</span>}</button>)}
+      <nav className="app-menu" aria-label={t('Workspace navigation')}>
+        {navigationGroups.map(group => <div className="app-menu-group" key={group.key} role="group" aria-label={group.label}>
+          {!sidebarCollapsed && <div className="app-menu-group-label">{group.label}</div>}
+          {group.items.map(({ key, label, icon: Icon }) => <button key={key} type="button" title={label} aria-label={label} aria-current={active === key ? 'page' : undefined} className={`app-menu-item ${active === key ? 'is-selected' : ''}`} onClick={() => setActive(key)}><span className={`app-menu-icon app-menu-icon-${key}`}><Icon size={16} strokeWidth={1.9}/></span>{!sidebarCollapsed && <span className="app-menu-item-label">{label}</span>}</button>)}
+        </div>)}
       </nav>
       {!sidebarCollapsed && <>
         <div className="side-label cluster-label">{t('CONNECTIONS')} <ShadcnButton variant="ghost" size="sm" className="side-add-cluster" aria-label={t('Add cluster')} onClick={() => {setAuthType('none');setConnectionError(null);setWizardOpen(true);}}><Plus size={15}/></ShadcnButton></div>
@@ -149,9 +175,33 @@ export default function Home() {
           <ShadcnButton onClick={() => {setAuthType('none');setConnectionError(null);setWizardOpen(true);}}><Plus size={15}/>{t('Add cluster')}</ShadcnButton>
         </div>
       </div>
-    <main className="main-content">
-      {!clusters.length && active !== 'settings' && active !== 'runtime-profile' ? <div className="welcome"><div className="welcome-icon"><AppWindow size={28}/></div><h2>{t('Your clusters, understood.')}</h2><p className="welcome-description">{t('Connect an Elasticsearch, OpenSearch, or Easysearch cluster to begin inspecting its health and performance.')}</p><ShadcnButton size="lg" onClick={() => {setAuthType('none');setConnectionError(null);setWizardOpen(true);}}><Plus size={18}/>{t('Connect your first cluster')}</ShadcnButton></div> : <div className="page-content" aria-busy={loading}>
-        <div className="page-heading"><div><h2>{active==='overview'?t("Cluster overview"):active==='nodes'?t('Node Explorer'):active==='indices'?t("Index explorer"):active==='explorer'?t('Cluster Explorer'):active==='shards'?t('Shard Analyzer'):active==='inspection'?t("Cluster inspections"):active==='diagnostics'?t("Cluster diagnostics"):active==='performance'?t("Cluster performance"):active==='offline-analysis'?t("Export evidence and analyze GC logs"):active==='runtime-profile'?t('Runtime Profile'):active==='settings'?t('Global Settings'):t("Guided DevTools")}</h2><p className="page-subtitle">{active === 'settings' || active === 'runtime-profile' ? '' : (/elasticsearch/i.test(overview?.distribution || currentCluster?.distribution || '') ? 'Elasticsearch' : (overview?.distribution || currentCluster?.distribution || 'Elasticsearch'))}</p></div></div>
+    <main className="main-content" id="main-content" tabIndex={-1}>
+      {!clusters.length && active !== 'settings' && active !== 'runtime-profile' ? <section className="welcome" aria-labelledby="welcome-title">
+        <div className="welcome-main">
+          <div className="welcome-copy">
+            <div className="welcome-eyebrow"><span className="welcome-eyebrow-dot"/>{t('ELASTICSEARCH OBSERVABILITY')}</div>
+            <h2 id="welcome-title">{t('Understand every layer of your cluster.')}</h2>
+            <p className="welcome-description">{t('Connect an Elasticsearch, OpenSearch, or Easysearch cluster to explore health, nodes, shards, indices and performance from one focused workspace.')}</p>
+            <div className="welcome-actions"><ShadcnButton size="lg" onClick={() => {setAuthType('none');setConnectionError(null);setWizardOpen(true);}}><Plus size={18}/>{t('Connect your first cluster')}</ShadcnButton><span className="welcome-note">{t('No agent required · Read-only inspection')}</span></div>
+          </div>
+          <div className="welcome-visual" aria-hidden="true">
+            <div className="welcome-visual-grid"/>
+            <div className="welcome-orbit welcome-orbit-outer"/><div className="welcome-orbit welcome-orbit-inner"/>
+            <div className="welcome-link welcome-link-a"/><div className="welcome-link welcome-link-b"/><div className="welcome-link welcome-link-c"/>
+            <div className="welcome-hub"><ShieldCheck size={25}/><span>{t('INSPECT')}</span></div>
+            <div className="welcome-node welcome-node-a"><span className="welcome-node-icon"><Server size={16}/></span><span><b>{t('Nodes')}</b><small>{t('Resource health')}</small></span></div>
+            <div className="welcome-node welcome-node-b"><span className="welcome-node-icon is-data"><Database size={16}/></span><span><b>{t('Indices')}</b><small>{t('Storage and shards')}</small></span></div>
+            <div className="welcome-node welcome-node-c"><span className="welcome-node-icon is-performance"><Activity size={16}/></span><span><b>{t('Performance')}</b><small>{t('Runtime signals')}</small></span></div>
+            <div className="welcome-visual-caption"><span className="welcome-caption-pulse"/>{t('One workspace · Full visibility')}</div>
+          </div>
+        </div>
+        <div className="welcome-capabilities">
+          <article><span className="welcome-capability-icon is-health"><ShieldCheck size={17}/></span><div><b>{t('See cluster health clearly')}</b><p>{t('Spot pressure and allocation issues before they become incidents.')}</p></div></article>
+          <article><span className="welcome-capability-icon is-data"><Database size={17}/></span><div><b>{t('Understand your data')}</b><p>{t('Explore index footprints, shard placement and node distribution.')}</p></div></article>
+          <article><span className="welcome-capability-icon is-performance"><Activity size={17}/></span><div><b>{t('Find performance bottlenecks')}</b><p>{t('Move from live metrics to actionable diagnostics and evidence.')}</p></div></article>
+        </div>
+      </section> : <div className="page-content" aria-busy={loading}>
+        <div className="page-heading"><div><h2>{active==='overview'?t("Cluster overview"):active==='nodes'?t('Node Explorer'):active==='indices'?t("Index explorer"):active==='explorer'?t('Cluster Explorer'):active==='shards'?t('Shard Analyzer'):active==='inspection'?t("Cluster inspections"):active==='diagnostics'?t("Cluster diagnostics"):active==='performance'?t("Cluster performance"):active==='offline-analysis'?t("Export evidence and analyze GC logs"):active==='runtime-profile'?t('Runtime Profile'):active==='settings'?t('Global Settings'):t("Guided DevTools")}</h2><p className="page-subtitle">{pageDescriptions[active] || ''}</p></div></div>
         {active==='overview' && <>
           <div className="overview-stat-grid">{[
             [t("Nodes"), overview?.nodes, t("Cluster members")],

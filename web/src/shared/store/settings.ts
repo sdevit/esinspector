@@ -15,7 +15,7 @@ type Snapshot = Pick<Preferences, 'language' | 'theme' | 'layout' | 'sidebarColl
 const STORAGE_KEY = 'inspect-preferences';
 const listeners = new Set<() => void>();
 function readInitial(): Snapshot {
-  const defaults: Snapshot = { language: i18n.language === 'zh-CN' ? 'zh-CN' : 'en-US', theme: 'light', layout: 'comfortable', sidebarCollapsed: true };
+  const defaults: Snapshot = { language: i18n.language === 'zh-CN' ? 'zh-CN' : 'en-US', theme: 'light', layout: 'comfortable', sidebarCollapsed: false };
   if (typeof window === 'undefined') return defaults;
   try {
     const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '{}');

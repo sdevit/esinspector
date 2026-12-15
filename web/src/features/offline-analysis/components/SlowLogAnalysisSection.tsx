@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { FileSearch, Trash2, UploadCloud } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DataGrid } from '@/components/ui/data-grid';
@@ -10,6 +10,7 @@ import { formatBytes, formatNumber, formatDateTime } from '@/shared/lib/format';
 import type { GCAnalysis } from '../lib/gc-parser';
 import { analyzeSlowLog, type SlowLogAnalysis, type SlowLogEvent } from '../lib/slow-log-parser';
 import type { PerformanceTrend, PerformanceSample } from '@/features/performance/types';
+import { useIncidentCursor } from '@/shared/store/incident-cursor';
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, { ns: 'features', ...(options ?? {}) });
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -61,13 +62,15 @@ function queueDepth(sample: PerformanceSample): number | undefined {
   return values.length ? values.reduce((sum, value) => sum + value, 0) : undefined;
 }
 
-export function SlowLogAnalysisSection({ analyses, onChange, performanceTrends, gcAnalyses }: {
+export function SlowLogAnalysisSection({ analyses, onChange, performanceTrends, gcAnalyses, clusterId }: {
   analyses: SlowLogAnalysis[];
   onChange: (value: SlowLogAnalysis[] | ((current: SlowLogAnalysis[]) => SlowLogAnalysis[])) => void;
   performanceTrends: PerformanceTrend[];
   gcAnalyses: GCAnalysis[];
+  clusterId: number;
 }) {
   const { t } = useTranslation('features');
+  const setIncidentCursor = useIncidentCursor(state => state.setCursor);
   const totalEvents = analyses.reduce((sum, item) => sum + item.parsed_events, 0);
   const eventRows = useMemo(() => {
     const topEvents = analyses.flatMap(analysis => analysis.events.map((event, index) => ({ analysis, event, index })))
@@ -91,6 +94,22 @@ export function SlowLogAnalysisSection({ analyses, onChange, performanceTrends, 
   }, [analyses, performanceTrends, gcAnalyses]);
   const performanceAligned = eventRows.filter(row => row.aligned_performance).length;
   const gcAligned = eventRows.filter(row => row.aligned_gc).length;
+
+  const [selectedTimelineKey, setSelectedTimelineKey] = useState('');
+  const timelineEvents = useMemo(() => {
+    const items: { key:string; at:number; lane:'telemetry'|'gc'|'slow'; node:string; label:string; detail:string; value?:number }[] = [];
+    const telemetry=performanceTrends.flatMap(trend=>trend.samples.map(sample=>({trend,sample,at:Date.parse(sample.observed_at)}))).filter(item=>Number.isFinite(item.at));
+    const telemetryStride=Math.max(1,Math.ceil(telemetry.length/250));
+    telemetry.filter((_,index)=>index%telemetryStride===0||index===telemetry.length-1).forEach(({trend,sample,at})=>items.push({key:`sample-${trend.node_id}-${sample.observed_at}`,at,lane:'telemetry',node:trend.node_name||trend.node_id,label:t('Performance sample'),detail:`CPU ${sample.cpu_percent>=0?sample.cpu_percent.toFixed(1)+'%':'—'} · Heap ${sample.heap_used_percent>=0?sample.heap_used_percent.toFixed(1)+'%':'—'} · Queue ${queueDepth(sample)??'—'}`}));
+    const gcCandidates=gcAnalyses.flatMap(analysis=>{const file=analysis.file_name.toLowerCase();const trend=performanceTrends.find(item=>(item.node_name&&file.includes(item.node_name.toLowerCase()))||(item.node_id&&file.includes(item.node_id.toLowerCase())));return analysis.events.map((event,index)=>({analysis,trend,event,index,at:event.timestamp&&event.timestamp_timezone_known?Date.parse(event.timestamp):Number.NaN})).filter(item=>Number.isFinite(item.at)&&item.event.pause_ms!==undefined);}).sort((a,b)=>(b.event.pause_ms??0)-(a.event.pause_ms??0)).slice(0,120);
+    for(const {analysis,trend,event,index,at} of gcCandidates)items.push({key:`gc-${analysis.file_name}-${event.line}-${index}`,at,lane:'gc',node:trend?.node_name||trend?.node_id||analysis.file_name,label:`${event.kind} ${t('GC pause')}`,detail:`${event.pause_ms!.toFixed(1)} ms · ${event.cause||t('Cause unavailable')}`,value:event.pause_ms});
+    for (const row of eventRows) if(row.timestamp&&row.timestamp_timezone_known){const at=Date.parse(row.timestamp);if(Number.isFinite(at))items.push({key:`slow-${row.key}`,at,lane:'slow',node:row.node_name||row.node_id||row.file,label:t('Slow query'),detail:`${row.operation} · ${row.took_ms?.toFixed(1)??'—'} ms · ${row.query_summary}`,value:row.took_ms});}
+    return items.sort((a,b)=>a.at-b.at);
+  },[performanceTrends,gcAnalyses,eventRows]);
+  const selectedTimelineEvent=timelineEvents.find(item=>item.key===selectedTimelineKey);
+  const timelineStart=timelineEvents.length?timelineEvents[0].at:0;
+  const timelineEnd=timelineEvents.length?timelineEvents[timelineEvents.length-1].at:0;
+  const timelineSpan=Math.max(1,timelineEnd-timelineStart);
   const topQueries = useMemo(() => {
     const groups = new Map<string, SlowLogEvent[]>();
     for (const analysis of analyses) for (const event of analysis.events) {
@@ -150,6 +169,7 @@ export function SlowLogAnalysisSection({ analyses, onChange, performanceTrends, 
         [t('Longest took'), Math.max(0, ...analyses.map(item => item.summary.max_took_ms)).toFixed(1) + ' ms'],
       ].map(([label, value]) => <div key={String(label)} className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 text-xl font-semibold tabular-nums">{value}</div></div>)}</div>
       <div className="mt-3 rounded-lg border border-blue-500/30 bg-blue-500/5 p-3 text-sm"><strong>{t('Event correlation · nearest sample within ±90 seconds')}</strong><p className="mt-1 text-muted-foreground">{t('{{performance}} of the top 100 slow events align with node CPU/heap/thread-pool telemetry; {{gc}} align with imported GC pauses. Correlation requires matching node identity and wall-clock timestamps. Temporal alignment is not proof of causality.', { performance: performanceAligned, gc: gcAligned })}</p></div>
+      {timelineEvents.length>0&&<section className="mt-4 rounded-lg border p-3"><header className="mb-2 flex flex-wrap items-center justify-between gap-2"><div><h4 className="font-medium">{t('Unified incident timeline')}</h4><p className="text-xs text-muted-foreground">{t('Performance samples, GC pauses and slow queries on one wall-clock axis')}</p></div><span className="text-xs text-muted-foreground">{formatDateTime(new Date(timelineStart))} – {formatDateTime(new Date(timelineEnd))}</span></header><div className="mb-3 flex flex-wrap gap-3 text-xs"><span>● {t('Telemetry')}</span><span className="text-amber-600">● {t('GC pause')}</span><span className="text-red-600">● {t('Slow query')}</span></div><div className="overflow-x-auto"><svg viewBox="0 0 900 150" role="img" aria-label={t('Unified incident timeline')} className="h-auto min-w-[620px] w-full">{(['telemetry','gc','slow'] as const).map((lane,index)=><g key={lane}><text x="4" y={30+index*42} fontSize="11" fill="currentColor">{t(lane==='telemetry'?'Telemetry':lane==='gc'?'GC pause':'Slow query')}</text><line x1="120" x2="888" y1={26+index*42} y2={26+index*42} stroke="currentColor" opacity=".15"/></g>)}{timelineEvents.map(item=>{const x=120+(item.at-timelineStart)/timelineSpan*768;const y=26+(['telemetry','gc','slow'] as const).indexOf(item.lane)*42;const color=item.lane==='telemetry'?'#64748b':item.lane==='gc'?'#d97706':'#dc2626';return <circle key={item.key} cx={x} cy={y} r={item.lane==='telemetry'?2.2:Math.max(3,Math.min(7,3+Math.log10(Math.max(1,item.value??1))))} fill={color} opacity={item.lane==='telemetry'?.45:.9}><title>{`${new Date(item.at).toLocaleString()} · ${item.node} · ${item.detail}`}</title></circle>;})}<text x="120" y="145" fontSize="10" fill="currentColor" opacity=".65">{new Date(timelineStart).toLocaleTimeString()}</text><text x="888" y="145" textAnchor="end" fontSize="10" fill="currentColor" opacity=".65">{new Date(timelineEnd).toLocaleTimeString()}</text></svg></div><div className="mt-3 flex flex-wrap gap-2">{timelineEvents.filter(item=>item.lane!=='telemetry').slice(-12).map(item=><button key={item.key} type="button" onClick={()=>{setSelectedTimelineKey(item.key);setIncidentCursor(clusterId,item.at,item.lane==='slow'?'slow-log':item.lane==='gc'?'gc-log':'performance');}} className={`max-w-full rounded-md border px-2 py-1 text-left text-xs ${selectedTimelineKey===item.key?'border-primary bg-primary/10':'hover:bg-muted/50'}`}><span className="font-medium">{item.label}</span><span className="ml-2 text-muted-foreground">{new Date(item.at).toLocaleTimeString()} · {item.node}</span></button>)}</div>{selectedTimelineEvent&&<div className="mt-3 rounded-md bg-muted/50 p-3 text-sm"><div className="font-medium">{selectedTimelineEvent.label} · {selectedTimelineEvent.node}</div><p className="mt-1 text-muted-foreground">{formatDateTime(new Date(selectedTimelineEvent.at))} · {selectedTimelineEvent.detail}</p></div>}<p className="mt-2 text-xs text-muted-foreground">{t('Only wall-clock timestamps with known time zones are plotted for imported logs. Visual proximity is temporal context, not proof of causality.')}</p></section>}
       <div className="mt-4 space-y-2">{analyses.map(analysis => <article key={analysis.file_name} className="rounded-lg border p-3"><header className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><strong className="text-sm">{analysis.file_name}</strong><span className="rounded bg-muted px-2 py-0.5 text-xs">{formatBytes(analysis.file_size_bytes)}</span><span className="rounded bg-blue-500/10 px-2 py-0.5 text-xs text-blue-600">{formatNumber(analysis.parsed_events)} {t('events')}</span></div><Button variant="ghost" size="sm" onClick={() => onChange(current => current.filter(item => item.file_name !== analysis.file_name))}><Trash2 size={14}/>{t('Remove')}</Button></header>
         <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4"><span>{t('Search')}: <strong>{analysis.summary.search_count}</strong></span><span>{t('Indexing')}: <strong>{analysis.summary.indexing_count}</strong></span><span>{t('Average took')}: <strong>{analysis.summary.average_took_ms.toFixed(1)} ms</strong></span><span>{t('P95 took')}: <strong>{analysis.summary.p95_took_ms.toFixed(1)} ms</strong></span></div>
         {analysis.warnings.map(warning => <p key={warning} role="alert" className="mt-2 rounded border border-amber-500/30 bg-amber-500/5 p-2 text-xs">{t(warning)}</p>)}

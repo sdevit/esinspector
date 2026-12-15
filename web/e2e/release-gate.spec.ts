@@ -47,16 +47,50 @@ test('runtime profile is available without a cluster and streams process resourc
   await expect(allocationMetric).toHaveText(/\d.*\/s$/, { timeout: 7000 });
 });
 
+test('first-run workspace is discoverable, keyboard accessible and responsive in both themes', async ({ page }) => {
+  await page.addInitScript(() => { const current = JSON.parse(localStorage.getItem('inspect-preferences') || '{}'); localStorage.setItem('inspect-preferences', JSON.stringify({ ...current, theme: 'dark', language: 'en-US' })); });
+  await page.goto('/');
+  await expect(page.locator('.app-sider')).not.toHaveClass(/is-collapsed/);
+  await expect(page.getByText('MONITOR', { exact: true })).toBeVisible();
+  await expect(page.getByText('ANALYZE', { exact: true })).toBeVisible();
+  await expect(page.getByText('TOOLS', { exact: true })).toBeVisible();
+  await expect(page.getByText('PREFERENCES', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Understand every layer of your cluster.' })).toBeVisible();
+  await expect(page.locator('.welcome-capabilities article')).toHaveCount(3);
+  const darkHero = await page.locator('.welcome-main').evaluate(element => getComputedStyle(element).backgroundImage);
+  expect(darkHero).toContain('rgb(17, 27, 43)');
+
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#main-content')).toBeFocused();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.app-sider')).toHaveCSS('width', '64px');
+  await expect(page.getByRole('button', { name: 'Overview' })).toBeVisible();
+  await expect(page.locator('.welcome-main')).toBeVisible();
+  const mobileGeometry = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
+  expect(mobileGeometry.document).toBeLessThanOrEqual(mobileGeometry.viewport);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await expect(page.locator('.app-sider')).toHaveClass(/is-collapsed/);
+  await page.reload();
+  await expect(page.locator('.app-sider')).toHaveClass(/is-collapsed/);
+});
+
 test('cluster connection, health states, indices, mapping, shards and recovery', async ({ page }) => {
   await page.route('**/api/clusters/*/nodes', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
     { id:'node-a-id', name:'node-a', roles:['master','data','ingest'], heap_percent:42.5, cpu_percent:18.2, disk_percent:61.3, thread_pool_queue:2, thread_pool_active:4, thread_pool_rejected:0 },
     { id:'node-b-id', name:'node-b', roles:['data','ingest'], heap_percent:83.1, cpu_percent:76.4, disk_percent:91.2, thread_pool_queue:18, thread_pool_active:12, thread_pool_rejected:7 },
   ]) }));
   await connectMock(page);
+  await expect(page.getByText('A live summary of cluster health, capacity and index footprint.')).toBeVisible();
   const navLabels = await page.locator('.app-menu-item').evaluateAll(items => items.slice(0,3).map(item => item.getAttribute('title')));
   expect(navLabels).toEqual(['Overview','Node Explorer','Indices']);
   await page.locator('.app-menu-item').nth(1).click();
   await expect(page.getByText('Live cluster node inventory')).toBeVisible();
+  await expect(page.getByText('Inspect node roles, resource pressure and thread-pool activity.')).toBeVisible();
   await expect(page.getByText('node-a', { exact:true })).toBeVisible();
   await expect(page.getByText('node-b', { exact:true })).toBeVisible();
   await expect(page.getByText('83.1%', { exact:true })).toBeVisible();
@@ -127,8 +161,12 @@ test('cluster connection, health states, indices, mapping, shards and recovery',
   await expect(page.getByRole('dialog', { name: /Visible columns/i })).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Cluster Explorer/i }).click();
+  await expect(page.getByText('Live topology snapshot')).toBeVisible();
+  await expect(page.locator('.explorer-stat-grid .explorer-stat-card')).toHaveCount(4);
   await expect(page.getByText(/mock-node-1|Node/i).first()).toBeVisible({ timeout: 10000 });
   await page.getByRole('button', { name: /Shard Analyzer/i }).click();
+  await expect(page.getByText('Shard allocation snapshot')).toBeVisible();
+  await expect(page.locator('.explorer-stat-grid .explorer-stat-card')).toHaveCount(4);
   await expect(page.getByText(/Active recoveries/i)).toBeVisible();
   await expect(page.getByText('logs-2026.12', { exact: true }).last()).toBeVisible();
 });
@@ -206,6 +244,8 @@ test('DevTools uses a Kibana-style editor with REST and request-body completion'
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+Enter');
   await expect(page.getByText('200', { exact: true }).first()).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.devtools-response-panel')).toContainText('GET /_cluster/health');
+  await expect(page.locator('.devtools-response-panel')).toContainText('Response body');
   await expect(page.getByText(/Click the green triangle/i)).toBeVisible();
   await editor.locator('.margin').click({ position: { x: 8, y: 20 } });
   await expect(page.getByText('200', { exact: true }).first()).toBeVisible({ timeout: 10000 });
@@ -269,7 +309,7 @@ test('diagnostic rule configuration and node-selectable thread-pool hotspots', a
 
 test('proxy save, masked readback, replacement and clear', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.app-sider')).toHaveClass(/is-collapsed/);
+  await expect(page.locator('.app-sider')).not.toHaveClass(/is-collapsed/);
   const refreshButton = page.getByRole('button', { name: /Refresh/i });
   await expect(refreshButton).toBeVisible();
   await expect(refreshButton).not.toContainText('Refresh');
@@ -341,7 +381,7 @@ test('large index treemap stays responsive, uses distinct colors and inherits da
   await expect.poll(() => profiler.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(17, 27, 43)');
   const drawerBox = await profiler.boundingBox();
   expect(drawerBox).not.toBeNull();
-  const viewportWidth = await page.evaluate(() => document.documentElement.clientWidth);
+  const viewportWidth = await page.evaluate(() => window.innerWidth);
   expect(Math.abs(drawerBox!.x + drawerBox!.width - viewportWidth)).toBeLessThan(20);
   expect(drawerBox!.height).toBeGreaterThan(700);
   await profiler.getByText(/Index settings/i).click();
@@ -387,12 +427,12 @@ test('settings tabs, locale, themes, switch, select and responsive layouts', asy
   await page.getByRole('option', { name: /Dark/i }).click();
   await expect(page.locator('.app-shell')).toHaveClass(/theme-dark/);
   const sidebarSwitch = page.getByRole('switch', { name: /Collapse sidebar by default/i });
-  await expect(sidebarSwitch).toHaveAttribute('aria-checked', 'true');
-  await sidebarSwitch.click();
   await expect(sidebarSwitch).toHaveAttribute('aria-checked', 'false');
   await sidebarSwitch.click();
   await expect(sidebarSwitch).toHaveAttribute('aria-checked', 'true');
-  await expect(sidebarSwitch).toHaveAttribute('data-checked', '');
+  await sidebarSwitch.click();
+  await expect(sidebarSwitch).toHaveAttribute('aria-checked', 'false');
+  await expect(sidebarSwitch).not.toHaveAttribute('data-checked', '');
   await page.getByRole('tab', { name: /^Workspace$/i }).click();
   await expect(page.getByText(/Preferences are stored in this browser/i)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -426,12 +466,12 @@ test('dialog dismissal by Escape, outside click protection and scroll-safe input
 test('extended performance retention windows, trend comparisons and offline evidence export', async ({ page }) => {
   await connectMock(page);
   const observedAt = new Date().toISOString();
-  const sample = (cpu: number, heap: number) => ({
-    cluster_id: 1, node_id: 'mock-node-1', node_name: 'mock-node-1', observed_at: observedAt,
+  const sample = (cpu: number, heap: number, offset = 0, nodeId = 'mock-node-1') => ({
+    cluster_id: 1, node_id: nodeId, node_name: nodeId, observed_at: new Date(Date.parse(observedAt) + offset * 10_000).toISOString(),
     cpu_percent: cpu, heap_used_percent: heap, heap_used_bytes: 5_000_000_000, heap_max_bytes: 8_000_000_000,
-    gc_count: { young: 120 }, gc_time_millis: { young: 2400 }, search_query_total: { all: 500 }, search_query_time_millis: { all: 900 },
+    gc_count: { young: 120 + offset * 2 }, gc_time_millis: { young: 2400 + offset * 300 }, search_query_total: { all: 500 }, search_query_time_millis: { all: 900 },
     indexing_total: { all: 200 }, indexing_time_millis: { all: 600 }, thread_pool_queue: { search: 60, write: 2 },
-    thread_pool_active: { search: 8, write: 2 }, thread_pool_rejected: { search: 80, write: 3 },
+    thread_pool_active: { search: 8, write: 2 }, thread_pool_rejected: { search: 80 + offset * 20, write: 3 + offset },
     fs_read_operations: 100, fs_read_bytes: 1000000, fs_write_operations: 50, fs_write_bytes: 500000,
     fs_available_bytes: 10000000000, fs_io_available: true, fs_available: true,
   });
@@ -440,7 +480,7 @@ test('extended performance retention windows, trend comparisons and offline evid
       cluster_id: 1, range: '5m', retention_minutes: 360, hot_window_minutes: 5, generated_at: observedAt,
       trends: [{
         observed_samples: 3, expected_samples: 3, sample_coverage_percent: 100, gap_count: 0,
-        node_id: 'mock-node-1', node_name: 'mock-node-1', samples: [sample(30, 50), sample(55, 60), sample(92, 85)],
+        node_id: 'mock-node-1', node_name: 'mock-node-1', samples: [sample(30, 50, 0), sample(55, 60, 1), sample(92, 85, 2)],
         cpu_available: true, heap_available: true, cpu_average_percent: 59, cpu_peak_percent: 92, cpu_change_pp: 62,
         heap_average_percent: 65, heap_peak_percent: 85, heap_change_pp: 35,
         thread_pools: [{ name: 'search', queue: 60, queue_available: true, active: 8, active_available: true, rejected_available: true, rejected_delta: 40, rejected_per_second: 2, average_queue: 23, peak_queue: 60, counter_reset: false }],
@@ -448,6 +488,16 @@ test('extended performance retention windows, trend comparisons and offline evid
         fs_read_operations_delta: 10, fs_write_operations_delta: 5, gc_count_delta: 10, gc_time_delta_millis: 300,
         search_query_count_delta: 100, search_query_time_delta_millis: 200, search_avg_latency_millis: 2,
         indexing_count_delta: 50, indexing_time_delta_millis: 100, indexing_avg_latency_millis: 2,
+        gc_available: true, thread_pool_available: true, fs_io_available: true, counter_reset: false,
+      }, {
+        observed_samples: 3, expected_samples: 3, sample_coverage_percent: 100, gap_count: 0,
+        node_id: 'mock-node-2', node_name: 'mock-node-2', samples: [sample(20, 40, 0, 'mock-node-2'), sample(35, 48, 1, 'mock-node-2'), sample(50, 55, 2, 'mock-node-2')],
+        cpu_available: true, heap_available: true, cpu_average_percent: 35, cpu_peak_percent: 50, cpu_change_pp: 30,
+        heap_average_percent: 47, heap_peak_percent: 55, heap_change_pp: 15,
+        thread_pools: [], rejected_delta: 0, rejected_per_second: 0, fs_read_bytes_delta: 0, fs_write_bytes_delta: 0,
+        fs_read_operations_delta: 0, fs_write_operations_delta: 0, gc_count_delta: 4, gc_time_delta_millis: 600,
+        search_query_count_delta: 0, search_query_time_delta_millis: 0, search_avg_latency_millis: 0,
+        indexing_count_delta: 0, indexing_time_delta_millis: 0, indexing_avg_latency_millis: 0,
         gc_available: true, thread_pool_available: true, fs_io_available: true, counter_reset: false,
       }],
       findings: [{ code: 'PERFORMANCE_THREAD_POOL_HOTSPOT', message_code: 'PERFORMANCE_THREAD_POOL_HOTSPOT',
@@ -457,9 +507,26 @@ test('extended performance retention windows, trend comparisons and offline evid
     }),
   }));
   await page.getByRole('button', { name: /Performance/i }).click();
-  await expect(page.getByText(/Sample coverage/i)).toBeVisible();
+  await expect(page.getByText('Sample coverage', { exact: true })).toBeVisible();
   await expect(page.getByText(/Thread-pool hotspots/i)).toBeVisible();
   await expect(page.getByText(/PERFORMANCE_THREAD_POOL_HOTSPOT/i)).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Cluster metric timeline/i })).toBeVisible();
+  await expect(page.getByRole('button', { name: /mock-node-1/i })).toBeVisible();
+  await expect(page.getByRole('button', { name: /mock-node-2/i })).toBeVisible();
+  await page.getByRole('button', { name: /Heap/i }).click();
+  await page.getByRole('button', { name: /Rejections\/s/i }).click();
+  await page.getByRole('button', { name: /GC time delta/i }).click();
+  await page.getByRole('button', { name: /^CPU$/i }).click();
+  const metricChart = page.getByRole('img', { name: /Aligned time series across cluster nodes/i });
+  const chartBounds = await metricChart.boundingBox();
+  expect(chartBounds).not.toBeNull();
+  await page.mouse.move(chartBounds!.x + chartBounds!.width * 0.2, chartBounds!.y + chartBounds!.height * 0.45);
+  await page.mouse.down();
+  await page.mouse.move(chartBounds!.x + chartBounds!.width * 0.75, chartBounds!.y + chartBounds!.height * 0.45, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByRole('button', { name: /Reset zoom/i })).toBeVisible();
+  await page.getByRole('button', { name: /Reset zoom/i }).click();
+  await expect(page.getByRole('button', { name: /Reset zoom/i })).toHaveCount(0);
   await expect(page.getByLabel(/Time range/i)).toBeVisible();
   await page.getByLabel(/Time range/i).click();
   await expect(page.getByRole('option', { name: /Last 2 hours/i })).toBeVisible();
@@ -473,6 +540,11 @@ test('extended performance retention windows, trend comparisons and offline evid
   await expect(page.getByRole('heading', { name: /Import and analyze JVM GC logs/i })).toHaveCount(0);
   await page.getByRole('tab', { name: /GC logs/i }).click();
   await expect(page.getByRole('heading', { name: /Import and analyze JVM GC logs/i })).toBeVisible();
+  await page.getByRole('tab', { name: /GC logs/i }).click();
+  const gcSection = page.locator('section').filter({ has: page.getByRole('heading', { name: /Import and analyze JVM GC logs/i }) });
+  const gcLine = `${observedAt} GC(1) Pause Young (Normal) (G1 Evacuation Pause) 1024M->512M(2048M) 125.0ms`;
+  await gcSection.locator('input[type=file]').setInputFiles({ name: 'mock-node-1-gc.log', mimeType: 'text/plain', buffer: Buffer.from(gcLine) });
+  await expect(gcSection.getByText(/GC events/i)).toBeVisible();
   await page.getByRole('tab', { name: /Slow logs/i }).click();
   const slowSection = page.locator('section').filter({ has: page.getByRole('heading', { name: /Import and analyze search slow logs/i }) });
   const slowLine = `[${observedAt}][WARN ][i.s.s.query] [mock-node-1] [orders][0] took[42ms], took_millis[42], search_type[QUERY_THEN_FETCH], source[{\"query\":{\"match\":{\"email\":\"alice@example.com\"}}}], id[slow-event-1]`;
@@ -481,6 +553,14 @@ test('extended performance retention windows, trend comparisons and offline evid
   await expect(slowSection.getByText(/Top query fingerprints/i)).toBeVisible();
   await expect(slowSection.getByText(/42.00 ms/i)).toBeVisible();
   await expect(slowSection.getByText(/1 of the top 100 slow events align/i)).toBeVisible();
+  await expect(slowSection.getByRole('heading', { name: /Unified incident timeline/i })).toBeVisible();
+  await expect(slowSection.getByRole('img', { name: /Unified incident timeline/i })).toBeVisible();
+  await slowSection.getByRole('button', { name: /young GC pause/i }).click();
+  await expect(slowSection.getByText(/125.0 ms/i).last()).toBeVisible();
+  await slowSection.getByRole('button', { name: /Slow query/i }).last().click();
+  await expect(slowSection.getByText(/42.0 ms/i).last()).toBeVisible();
+  await page.getByRole('button', { name: /Performance/i }).click();
+  await expect(page.getByText(/Selected incident time/i)).toBeVisible();
   await expect(slowSection.getByText(/alice@example.com/i)).toHaveCount(0);
   const clusters = await page.request.get('http://127.0.0.1:18082/api/clusters');
   const cluster = (await clusters.json())[0];

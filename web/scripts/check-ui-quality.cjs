@@ -30,9 +30,15 @@ assert('Select popup repositions on scroll and resize',
 assert('Settings use accessible right-rail navigation',
   settings.includes('role="tablist"') && settings.includes('aria-orientation="vertical"') && settings.includes('role="tab"') && settings.includes('role="tabpanel"') && settings.includes('aria-controls') && settings.includes('aria-labelledby') && read('pages/style.less').includes('.settings-tabs {\n  position:sticky'),
   'settings sections must use linked tab semantics and a sticky right-side navigation rail');
-assert('Sidebar defaults to collapsed without width animation',
-  read('shared/store/settings.ts').includes('sidebarCollapsed: true') && read('pages/style.less').includes('.app-sider { transition: none !important; }'),
-  'collapsed is the first-run default and toggling must not animate expensive layout reflows');
+assert('Sidebar is discoverable by default and supports a compact rail',
+  read('shared/store/settings.ts').includes('sidebarCollapsed: false') && read('pages/style.less').includes('.app-sider { transition: none !important; }') && read('styles/product-experience.less').includes('@media(max-width:640px)'),
+  'first-run navigation must show labels, retain an explicit compact mode and fit narrow viewports without layout animation');
+assert('Navigation is grouped by user intent',
+  app.includes('navigationGroups') && app.includes('app-menu-group-label') && app.includes("t('MONITOR')") && app.includes("t('ANALYZE')"),
+  'the workspace menu must group monitoring, analysis, tools and preferences rather than presenting a flat icon list');
+assert('First-run workspace includes a useful, localized connection guide',
+  app.includes('welcome-capabilities') && app.includes('welcome-visual') && app.includes('Skip to content'),
+  'the empty state must explain the product value and expose a keyboard skip link');
 assert('Refresh is an accessible icon-only ghost action',
   /variant="ghost" size="icon" className="topbar-refresh"/.test(app) && /className="topbar-refresh"[^>]*aria-label=/.test(app),
   'refresh must keep its accessible name without a text label or visible outline');
