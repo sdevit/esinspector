@@ -467,7 +467,7 @@ test('extended performance retention windows, trend comparisons and offline evid
   await connectMock(page);
   const observedAt = new Date().toISOString();
   const sample = (cpu: number, heap: number, offset = 0, nodeId = 'mock-node-1') => ({
-    cluster_id: 1, node_id: nodeId, node_name: nodeId, observed_at: new Date(Date.parse(observedAt) + offset * 10_000).toISOString(),
+    cluster_id: 1, node_id: nodeId, node_name: nodeId, observed_at: new Date(Date.parse(observedAt) + offset * 60_000).toISOString(),
     cpu_percent: cpu, heap_used_percent: heap, heap_used_bytes: 5_000_000_000, heap_max_bytes: 8_000_000_000,
     gc_count: { young: 120 + offset * 2 }, gc_time_millis: { young: 2400 + offset * 300 }, search_query_total: { all: 500 }, search_query_time_millis: { all: 900 },
     indexing_total: { all: 200 }, indexing_time_millis: { all: 600 }, thread_pool_queue: { search: 60, write: 2 },
@@ -506,33 +506,55 @@ test('extended performance retention windows, trend comparisons and offline evid
         recommendation: 'Inspect search workload.', observed_at: observedAt }],
     }),
   }));
-  await page.getByRole('button', { name: /Performance/i }).click();
+  await page.getByRole('button', { name: /Performance Analyzer/i }).click();
   await expect(page.getByText('Sample coverage', { exact: true })).toBeVisible();
   await expect(page.getByText(/Thread-pool hotspots/i)).toBeVisible();
   await expect(page.getByText(/PERFORMANCE_THREAD_POOL_HOTSPOT/i)).toBeVisible();
   await expect(page.getByRole('heading', { name: /Cluster metric timeline/i })).toBeVisible();
   await expect(page.getByRole('button', { name: /mock-node-1/i })).toBeVisible();
   await expect(page.getByRole('button', { name: /mock-node-2/i })).toBeVisible();
-  await page.getByRole('button', { name: /Heap/i }).click();
-  await page.getByRole('button', { name: /Rejections\/s/i }).click();
-  await page.getByRole('button', { name: /GC time delta/i }).click();
-  await page.getByRole('button', { name: /^CPU$/i }).click();
-  const metricChart = page.getByRole('img', { name: /Aligned time series across cluster nodes/i });
-  const chartBounds = await metricChart.boundingBox();
-  expect(chartBounds).not.toBeNull();
-  await page.mouse.move(chartBounds!.x + chartBounds!.width * 0.2, chartBounds!.y + chartBounds!.height * 0.45);
-  await page.mouse.down();
-  await page.mouse.move(chartBounds!.x + chartBounds!.width * 0.75, chartBounds!.y + chartBounds!.height * 0.45, { steps: 5 });
-  await page.mouse.up();
-  await expect(page.getByRole('button', { name: /Reset zoom/i })).toBeVisible();
+  await expect(page.getByTestId('metric-small-multiple-cpu_percent')).toBeVisible();
+  await expect(page.getByTestId('metric-small-multiple-heap_used_percent')).toBeVisible();
+  await expect(page.getByTestId('metric-small-multiple-gc_time')).toBeVisible();
+  await expect(page.getByTestId('metric-small-multiple-queue')).toBeVisible();
+  const startInput = page.getByLabel(/Start time/i);
+  const endInput = page.getByLabel(/End time/i);
+  const startValue = await startInput.inputValue();
+  const endValue = await endInput.inputValue();
+  await startInput.fill(new Date(Date.parse(startValue) + 60_000).toISOString().slice(0, 19));
+  await endInput.fill(new Date(Date.parse(endValue) + 60_000).toISOString().slice(0, 19));
+  await expect(page.getByRole('button', { name: /Pan earlier/i })).toBeEnabled();
+  const zoomedStart = await startInput.inputValue();
+  const zoomedEnd = await endInput.inputValue();
+  await page.getByRole('button', { name: /Pan earlier/i }).click();
+  await expect(startInput).not.toHaveValue(zoomedStart);
+  await expect(endInput).not.toHaveValue(zoomedEnd);
+  await page.getByRole('button', { name: /Pan later/i }).click();
   await page.getByRole('button', { name: /Reset zoom/i }).click();
-  await expect(page.getByRole('button', { name: /Reset zoom/i })).toHaveCount(0);
+  const timelineChart = page.getByRole('img', { name: /Aligned time series across cluster nodes/i });
+  await timelineChart.scrollIntoViewIfNeeded();
+  const chartBounds = await timelineChart.boundingBox();
+  expect(chartBounds).toBeTruthy();
+  const beforeDragStart = await startInput.inputValue();
+  const beforeDragEnd = await endInput.inputValue();
+  await page.mouse.move(chartBounds!.x + chartBounds!.width * 0.2, chartBounds!.y + chartBounds!.height * 0.5);
+  await page.mouse.down();
+  await expect(page.getByTestId('metric-chart-interaction')).toHaveAttribute('data-dragging', 'true');
+  await page.mouse.move(chartBounds!.x + chartBounds!.width * 0.8, chartBounds!.y + chartBounds!.height * 0.5, { steps: 8 });
+  await page.mouse.up();
+  await expect(startInput).not.toHaveValue(beforeDragStart);
+  await expect(endInput).not.toHaveValue(beforeDragEnd);
+  await page.getByRole('button', { name: /Reset zoom/i }).click();
   await expect(page.getByLabel(/Time range/i)).toBeVisible();
   await page.getByLabel(/Time range/i).click();
   await expect(page.getByRole('option', { name: /Last 2 hours/i })).toBeVisible();
   await expect(page.getByRole('option', { name: /Last 6 hours/i })).toBeVisible();
   await page.getByRole('option', { name: /Last 6 hours/i }).click();
   await expect(page.getByLabel(/Time range/i)).toContainText(/Last 6 hours/i);
+  const preEventZoomStart = new Date(Date.parse(observedAt) + 60_000).toISOString().slice(0, 19);
+  const preEventZoomEnd = new Date(Date.parse(observedAt) + 120_000).toISOString().slice(0, 19);
+  await startInput.fill(preEventZoomStart);
+  await endInput.fill(preEventZoomEnd);
 
   await page.getByRole('button', { name: /Offline Analysis/i }).click();
   await expect(page.getByRole('tab', { name: /Cluster evidence/i })).toBeVisible();
@@ -559,8 +581,18 @@ test('extended performance retention windows, trend comparisons and offline evid
   await expect(slowSection.getByText(/125.0 ms/i).last()).toBeVisible();
   await slowSection.getByRole('button', { name: /Slow query/i }).last().click();
   await expect(slowSection.getByText(/42.0 ms/i).last()).toBeVisible();
-  await page.getByRole('button', { name: /Performance/i }).click();
+  await page.getByRole('button', { name: /Performance Analyzer/i }).click();
   await expect(page.getByText(/Selected incident time/i)).toBeVisible();
+  await expect(startInput).not.toHaveValue(preEventZoomStart);
+  await expect(endInput).not.toHaveValue(preEventZoomEnd);
+  expect(Date.parse(await endInput.inputValue()) - Date.parse(await startInput.inputValue())).toBe(60_000);
+  await expect(page.getByText(/Evidence near selected time/i)).toBeVisible();
+  await expect(page.getByText(/mock-node-1/).last()).toBeVisible();
+  await expect(page.getByText(/Incident markers/i)).toBeVisible();
+  await expect(page.getByTestId('metric-small-multiple-cpu_percent').getByRole('img', { name: /Slow query:.*42.0 ms/i })).toBeVisible();
+  await expect(page.getByTestId('metric-small-multiple-heap_used_percent').getByRole('img', { name: /Slow query:.*42.0 ms/i })).toBeVisible();
+  await expect(page.getByTestId('metric-small-multiple-gc_time').getByRole('img', { name: /Slow query:.*42.0 ms/i })).toBeVisible();
+  await expect(page.getByTestId('metric-small-multiple-queue').getByRole('img', { name: /Slow query:.*42.0 ms/i })).toBeVisible();
   await expect(slowSection.getByText(/alice@example.com/i)).toHaveCount(0);
   const clusters = await page.request.get('http://127.0.0.1:18082/api/clusters');
   const cluster = (await clusters.json())[0];

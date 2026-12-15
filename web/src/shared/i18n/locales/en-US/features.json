@@ -1168,5 +1168,22 @@
   "Cause unavailable": "Cause unavailable",
   "Drag across chart to zoom; click to place a shared cursor.": "Drag across chart to zoom; click to place a shared cursor.",
   "Reset zoom": "Reset zoom",
-  "Selected incident time": "Selected incident time"
+  "Selected incident time": "Selected incident time",
+  "Drag to zoom · Shift-drag or use arrows to pan · click to synchronize cursor.": "Drag to zoom · Shift-drag or use arrows to pan · click to synchronize cursor.",
+  "Pan earlier": "Pan earlier",
+  "Pan later": "Pan later",
+  "Start time": "Start time",
+  "End time": "End time",
+  "Incident markers": "Incident markers",
+  "Set exact start/end times to zoom · use arrows to pan · click to synchronize cursor.": "Drag to zoom or enter exact start/end times · use arrows to pan · click to synchronize cursor.",
+  "Set exact local start/end times to zoom · use arrows to pan · click to synchronize cursor.": "Set exact local start/end times to zoom · use arrows to pan · click to synchronize cursor.",
+  "Drag across the chart to zoom into a time range. Click to place the shared cursor.": "Drag across the chart to zoom into a time range. Click to place the shared cursor.",
+  "Evidence near selected time": "Evidence near selected time",
+  "from event": "from event",
+  "No node sample within 90 seconds of this event. The event time is preserved without fabricating telemetry.": "No node sample within 90 seconds of this event. The event time is preserved without fabricating telemetry.",
+  "shared time axis and cursor": "shared time axis and cursor",
+  "Drag across any chart to zoom all metrics. Click to place the shared cursor.": "Drag across any chart to zoom all metrics. Click to place the shared cursor.",
+  "Heap utilization": "Heap utilization",
+  "tasks": "tasks",
+  "All four metric charts share the same wall-clock axis and incident cursor. GC time is an adjacent cumulative-counter delta; resets and missing samples are omitted. Thread-pool queue is the sum of reported pool queues. Gaps may connect adjacent valid samples; use sample coverage and gap counts when interpreting trends.": "All four metric charts share the same wall-clock axis and incident cursor. GC time is an adjacent cumulative-counter delta; resets and missing samples are omitted. Thread-pool queue is the sum of reported pool queues. Gaps may connect adjacent valid samples; use sample coverage and gap counts when interpreting trends."
 }

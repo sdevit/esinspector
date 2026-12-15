@@ -1168,5 +1168,22 @@
   "Cause unavailable": "原因不可用",
   "Drag across chart to zoom; click to place a shared cursor.": "拖动选择时间范围进行缩放；单击图表放置跨视图共享游标。",
   "Reset zoom": "重置缩放",
-  "Selected incident time": "当前选定的事件时间"
+  "Selected incident time": "当前选定的事件时间",
+  "Drag to zoom · Shift-drag or use arrows to pan · click to synchronize cursor.": "拖动缩放 · Shift+拖动或使用箭头平移 · 单击同步游标。",
+  "Pan earlier": "向前平移",
+  "Pan later": "向后平移",
+  "Start time": "开始时间",
+  "End time": "结束时间",
+  "Incident markers": "事件标记",
+  "Set exact start/end times to zoom · use arrows to pan · click to synchronize cursor.": "拖动图表缩放或输入精确起止时间 · 使用箭头平移 · 单击同步游标。",
+  "Set exact local start/end times to zoom · use arrows to pan · click to synchronize cursor.": "输入浏览器本地时间的精确起止值进行缩放 · 使用箭头平移 · 单击同步游标。",
+  "Drag across the chart to zoom into a time range. Click to place the shared cursor.": "在图表上按住并拖动以缩放时间范围；单击可放置共享游标。",
+  "Evidence near selected time": "选中时刻附近的指标证据",
+  "from event": "距事件",
+  "No node sample within 90 seconds of this event. The event time is preserved without fabricating telemetry.": "事件前后 90 秒内没有节点采样。保留事件时间，不虚构遥测数据。",
+  "shared time axis and cursor": "共享时间轴与游标",
+  "Drag across any chart to zoom all metrics. Click to place the shared cursor.": "在任意图表上拖动即可同步缩放所有指标；单击可放置共享游标。",
+  "Heap utilization": "Heap 使用率",
+  "tasks": "任务数",
+  "All four metric charts share the same wall-clock axis and incident cursor. GC time is an adjacent cumulative-counter delta; resets and missing samples are omitted. Thread-pool queue is the sum of reported pool queues. Gaps may connect adjacent valid samples; use sample coverage and gap counts when interpreting trends.": "四张指标图共享同一墙上时钟时间轴和事件游标。GC 时间为相邻累计计数器的增量，计数器重置及缺失采样不绘制。线程池队列为已报告队列长度之和。相邻有效采样之间可能存在数据缺口，请结合采样覆盖率和缺口数量判断趋势。"
 }
