@@ -5,6 +5,17 @@ export type TreemapRect = { index: IndexInfo; x: number; y: number; width: numbe
 type Item = { index: IndexInfo; bytes: number; weight: number };
 type Rect = { x: number; y: number; width: number; height: number };
 
+/** Return indices within a 4x size band around the selected tile. */
+export function getSimilarSizeIndices(indices: IndexInfo[], metric: StorageMetric, selectedBytes: number): IndexInfo[] {
+  if (!Number.isFinite(selectedBytes) || selectedBytes <= 0) return [];
+  const min = selectedBytes / 2;
+  const max = selectedBytes * 2;
+  return indices.filter(index => {
+    const bytes = Number(index[metric]);
+    return Number.isFinite(bytes) && bytes >= min && bytes <= max;
+  });
+}
+
 /** Byte-weighted partitioning with prefix sums and an explicit stack.
  * Avoids recursive calls and repeated array slicing on large or skewed clusters.
  */

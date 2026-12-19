@@ -228,13 +228,13 @@ input[type="checkbox"]:disabled { cursor: not-allowed; opacity: .45; }
 .ui-date-time-input { padding-right: 36px !important; color-scheme: light; }
 .dark .ui-date-time-input { color-scheme: dark; }
 .ui-date-time-icon { position: absolute; top: 50%; right: 11px; transform: translateY(-50%); color: hsl(var(--muted-foreground)); pointer-events: none; }
-.ui-table-container { width: 100%; overflow-x: auto; border: 1px solid hsl(var(--border)); border-radius: 11px; background: hsl(var(--card)); }
-.ui-table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; font-size: 12px; }
+.ui-table-container { width: 100%; min-width: 0; overflow-x: auto; border: 1px solid hsl(var(--border)); border-radius: 11px; background: hsl(var(--card)); color: hsl(var(--foreground)); }
+.ui-table { width: 100%; min-width: 100%; border-collapse: separate; border-spacing: 0; background: hsl(var(--card)); color: hsl(var(--foreground)); text-align: left; font-size: 12px; }
 .ui-table-header { background: hsl(var(--muted) / .72); }
 .ui-table-head { height: 36px; padding: 8px 12px; color: hsl(var(--muted-foreground)); font-size: 10px; font-weight: 650; letter-spacing: .035em; text-transform: uppercase; white-space: nowrap; }
 .ui-table-cell { padding: 9px 12px; color: hsl(var(--foreground)); vertical-align: middle; }
 .ui-table-row { transition: background .12s ease; }
-.ui-table-row:hover { background: hsl(var(--primary) / .045); }
+.ui-table-row:hover { background: hsl(var(--muted) / .55); }
 .ui-table-row[aria-selected="true"] { background: hsl(var(--primary) / .085); box-shadow: inset 2px 0 hsl(var(--primary)); }
 .ui-table-row:last-child .ui-table-cell { border-bottom: 0; }
 @keyframes ui-overlay-in { from { opacity: 0; } to { opacity: 1; } }

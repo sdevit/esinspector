@@ -21,7 +21,7 @@ func TestOverviewAndNodes(t *testing.T) {
 	mux.HandleFunc("/_cluster/stats", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"indices": map[string]any{"count": 3, "docs": map[string]any{"count": 1000}, "store": map[string]any{"size_in_bytes": 4096}}})
 	})
-	nodeStats := map[string]any{"nodes": map[string]any{"n1": map[string]any{"name": "node-1", "roles": []any{"data_hot", "master"}, "jvm": map[string]any{"mem": map[string]any{"heap_used_percent": 85}}, "os": map[string]any{"cpu": map[string]any{"percent": 23}}, "fs": map[string]any{"total": map[string]any{"total_in_bytes": 1000, "available_in_bytes": 250}}, "thread_pool": map[string]any{"write": map[string]any{"queue": 2, "active": 1, "rejected": 3}}}, "n2": map[string]any{"name": "node-2", "roles": []any{"data_content"}, "jvm": map[string]any{"mem": map[string]any{"heap_used_percent": 65}}, "os": map[string]any{"cpu": map[string]any{"percent": 10}}, "fs": map[string]any{"total": map[string]any{"total_in_bytes": 2000, "available_in_bytes": 1000}}, "thread_pool": map[string]any{"write": map[string]any{"queue": 1, "active": 2, "rejected": 4}}}}}
+	nodeStats := map[string]any{"nodes": map[string]any{"n1": map[string]any{"name": "node-1", "roles": []any{"data_hot", "master"}, "jvm": map[string]any{"uptime_in_millis": 86400000, "mem": map[string]any{"heap_used_percent": 85}}, "os": map[string]any{"cpu": map[string]any{"percent": 23}}, "fs": map[string]any{"total": map[string]any{"total_in_bytes": 1000, "available_in_bytes": 250}}, "thread_pool": map[string]any{"write": map[string]any{"queue": 2, "active": 1, "rejected": 3}}}, "n2": map[string]any{"name": "node-2", "roles": []any{"data_content"}, "jvm": map[string]any{"uptime_in_millis": 3600000, "mem": map[string]any{"heap_used_percent": 65}}, "os": map[string]any{"cpu": map[string]any{"percent": 10}}, "fs": map[string]any{"total": map[string]any{"total_in_bytes": 2000, "available_in_bytes": 1000}}, "thread_pool": map[string]any{"write": map[string]any{"queue": 1, "active": 2, "rejected": 4}}}}}
 	mux.HandleFunc("/_nodes/stats/jvm,fs,process,thread_pool", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(nodeStats) })
 	mux.HandleFunc("/_nodes/stats/jvm,os,fs,thread_pool", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(nodeStats) })
 	srv := httptest.NewServer(mux)
@@ -53,6 +53,13 @@ func TestOverviewAndNodes(t *testing.T) {
 	for _, n := range nodes {
 		if n.DiskPercent == 0 {
 			t.Fatalf("disk metric missing for node %+v", n)
+		}
+		wantUptime := int64(86400000)
+		if n.Name == "node-2" {
+			wantUptime = 3600000
+		}
+		if n.UptimeMillis != wantUptime {
+			t.Fatalf("uptime metric missing for node %s: got %d want %d", n.Name, n.UptimeMillis, wantUptime)
 		}
 	}
 }

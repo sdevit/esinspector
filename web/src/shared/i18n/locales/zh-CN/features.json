@@ -1185,5 +1185,22 @@
   "Drag across any chart to zoom all metrics. Click to place the shared cursor.": "在任意图表上拖动即可同步缩放所有指标；单击可放置共享游标。",
   "Heap utilization": "Heap 使用率",
   "tasks": "任务数",
-  "All four metric charts share the same wall-clock axis and incident cursor. GC time is an adjacent cumulative-counter delta; resets and missing samples are omitted. Thread-pool queue is the sum of reported pool queues. Gaps may connect adjacent valid samples; use sample coverage and gap counts when interpreting trends.": "四张指标图共享同一墙上时钟时间轴和事件游标。GC 时间为相邻累计计数器的增量，计数器重置及缺失采样不绘制。线程池队列为已报告队列长度之和。相邻有效采样之间可能存在数据缺口，请结合采样覆盖率和缺口数量判断趋势。"
+  "All four metric charts share the same wall-clock axis and incident cursor. GC time is an adjacent cumulative-counter delta; resets and missing samples are omitted. Thread-pool queue is the sum of reported pool queues. Gaps may connect adjacent valid samples; use sample coverage and gap counts when interpreting trends.": "四张指标图共享同一墙上时钟时间轴和事件游标。GC 时间为相邻累计计数器的增量，计数器重置及缺失采样不绘制。线程池队列为已报告队列长度之和。相邻有效采样之间可能存在数据缺口，请结合采样覆盖率和缺口数量判断趋势。",
+  "Node inventory": "节点清单",
+  "Node name": "节点名称",
+  "Runtime": "运行时长",
+  "Sort by": "排序方式",
+  "Descending": "降序",
+  "Ascending": "升序",
+  "Node ID": "节点 ID",
+  "Similar-size indices": "同量级索引",
+  "Back to all indices": "返回全部索引",
+  "Select a tile to re-layout indices of a similar size.": "选择小块，可将相近大小的索引重新布局。",
+  "Select a tile to inspect its index.": "选择色块查看索引详情。",
+  "Request actions": "请求操作",
+  "Select a small tile to re-layout indices of a similar size.": "选择小块，可将相近大小的索引重新布局。",
+  "daysShort": "天",
+  "hoursShort": "小时",
+  "minutesShort": "分钟",
+  "Scrollable node inventory": "可滚动的节点清单"
 }

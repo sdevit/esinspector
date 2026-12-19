@@ -248,3 +248,14 @@
 .theme-dark .explorer-stat-value { color:#e8eff9; }
 @media(max-width:900px) { .explorer-stat-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:520px) { .explorer-stat-grid { gap:8px; } .explorer-stat-card { padding:13px; } .explorer-stat-value { font-size:22px; } }
+
+/* Solid application chrome: avoid content bleed-through while scrolling. */
+.topbar { background:hsl(var(--background)); border-bottom-color:hsl(var(--border)); backdrop-filter:none; -webkit-backdrop-filter:none; }
+
+/* Kibana-like request controls align to the active REST request line. */
+.devtools-request-editor { position:relative; min-width:0; }
+.devtools-request-actions { position:absolute; z-index:5; top:8px; right:12px; display:flex; align-items:center; gap:5px; padding:3px; border:1px solid hsl(var(--border) / .78); border-radius:8px; background:hsl(var(--background) / .96); box-shadow:0 2px 8px rgb(0 0 0 / .12); }
+.devtools-request-actions .ui-button { width:28px; height:27px; min-height:27px; padding:0; border:0; box-shadow:none; }
+.devtools-request-actions .devtools-run-button { background:#16865b; color:#fff; }
+.devtools-request-actions .devtools-run-button:hover { background:#129b66; }
+@media(max-width:640px) { .devtools-request-actions { top:6px; right:7px; } }

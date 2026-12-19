@@ -107,4 +107,5 @@ type Node struct {
 	ThreadPoolQueue    int64    `json:"thread_pool_queue"`
 	ThreadPoolActive   int64    `json:"thread_pool_active"`
 	ThreadPoolRejected int64    `json:"thread_pool_rejected"`
+	UptimeMillis       int64    `json:"uptime_millis"`
 }

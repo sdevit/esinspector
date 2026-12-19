@@ -184,7 +184,7 @@ test('DevTools uses a Kibana-style editor with REST and request-body completion'
   expect(editorBackground).not.toBe('rgb(255, 255, 255)');
   await expect(editor).toHaveClass(/vs-dark/);
   await expect(page.getByRole('button', { name: /Run request/i })).toBeVisible();
-  await page.locator('.devtools-tools-menu > summary').click();
+  await expect(page.locator('.devtools-request-actions')).toBeVisible();
   await expect(page.getByRole('button', { name: /Format JSON/i })).toBeVisible();
   await expect(page.getByRole('button', { name: /Copy as cURL/i })).toBeVisible();
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -192,7 +192,6 @@ test('DevTools uses a Kibana-style editor with REST and request-body completion'
   const curlCommand = await page.evaluate(() => navigator.clipboard.readText());
   expect(curlCommand).toContain('http://127.0.0.1:19200');
   expect(curlCommand).toContain('/_cluster/health');
-  await page.locator('.devtools-tools-menu > summary').click();
   const editorAssets = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name).filter(url => url.toLowerCase().includes('monaco') || url.includes('/vs/loader.js')));
   expect(editorAssets.length).toBeGreaterThan(0);
   expect(await page.evaluate(urls => urls.every(url => new URL(url).origin === window.location.origin), editorAssets)).toBe(true);
@@ -246,7 +245,8 @@ test('DevTools uses a Kibana-style editor with REST and request-body completion'
   await expect(page.getByText('200', { exact: true }).first()).toBeVisible({ timeout: 10000 });
   await expect(page.locator('.devtools-response-panel')).toContainText('GET /_cluster/health');
   await expect(page.locator('.devtools-response-panel')).toContainText('Response body');
-  await expect(page.getByText(/Click the green triangle/i)).toBeVisible();
+  await expect(page.locator('.devtools-request-actions')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Run request/i })).toBeVisible();
   await editor.locator('.margin').click({ position: { x: 8, y: 20 } });
   await expect(page.getByText('200', { exact: true }).first()).toBeVisible({ timeout: 10000 });
 });
@@ -374,6 +374,8 @@ test('large index treemap stays responsive, uses distinct colors and inherits da
   await expect(page.locator('.storage-map-canvas-surface')).toHaveAttribute('data-tile-count', '50000');
 
   await map.focus();
+  await map.press('Enter');
+  await expect(page.getByRole('button', { name: /Back to all indices/i })).toBeVisible();
   await map.press('Enter');
   const profiler = page.locator('.storage-profiler-drawer');
   await expect(profiler).toBeVisible();

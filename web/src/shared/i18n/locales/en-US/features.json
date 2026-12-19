@@ -1185,5 +1185,22 @@
   "Drag across any chart to zoom all metrics. Click to place the shared cursor.": "Drag across any chart to zoom all metrics. Click to place the shared cursor.",
   "Heap utilization": "Heap utilization",
   "tasks": "tasks",
-  "All four metric charts share the same wall-clock axis and incident cursor. GC time is an adjacent cumulative-counter delta; resets and missing samples are omitted. Thread-pool queue is the sum of reported pool queues. Gaps may connect adjacent valid samples; use sample coverage and gap counts when interpreting trends.": "All four metric charts share the same wall-clock axis and incident cursor. GC time is an adjacent cumulative-counter delta; resets and missing samples are omitted. Thread-pool queue is the sum of reported pool queues. Gaps may connect adjacent valid samples; use sample coverage and gap counts when interpreting trends."
+  "All four metric charts share the same wall-clock axis and incident cursor. GC time is an adjacent cumulative-counter delta; resets and missing samples are omitted. Thread-pool queue is the sum of reported pool queues. Gaps may connect adjacent valid samples; use sample coverage and gap counts when interpreting trends.": "All four metric charts share the same wall-clock axis and incident cursor. GC time is an adjacent cumulative-counter delta; resets and missing samples are omitted. Thread-pool queue is the sum of reported pool queues. Gaps may connect adjacent valid samples; use sample coverage and gap counts when interpreting trends.",
+  "Node inventory": "Node inventory",
+  "Node name": "Node name",
+  "Runtime": "Runtime",
+  "Sort by": "Sort by",
+  "Descending": "Descending",
+  "Ascending": "Ascending",
+  "Node ID": "Node ID",
+  "Similar-size indices": "Similar-size indices",
+  "Back to all indices": "Back to all indices",
+  "Select a tile to re-layout indices of a similar size.": "Select a small tile to re-layout indices of a similar size.",
+  "Select a tile to inspect its index.": "Select a tile to inspect its index.",
+  "Request actions": "Request actions",
+  "Select a small tile to re-layout indices of a similar size.": "Select a small tile to re-layout indices of a similar size.",
+  "daysShort": "d",
+  "hoursShort": "h",
+  "minutesShort": "m",
+  "Scrollable node inventory": "Scrollable node inventory"
 }

@@ -432,7 +432,7 @@ func (c *Client) Nodes(ctx context.Context) ([]Node, error) {
 				roles = append(roles, fmt.Sprint(x))
 			}
 		}
-		out = append(out, Node{ID: id, Name: str(n, "name"), Roles: roles, HeapPercent: numf(mem, "heap_used_percent"), CPUPercent: numf(cpu, "percent"), DiskPercent: disk, ThreadPoolQueue: queue, ThreadPoolActive: active, ThreadPoolRejected: rejected})
+		out = append(out, Node{ID: id, Name: str(n, "name"), Roles: roles, HeapPercent: numf(mem, "heap_used_percent"), CPUPercent: numf(cpu, "percent"), DiskPercent: disk, ThreadPoolQueue: queue, ThreadPoolActive: active, ThreadPoolRejected: rejected, UptimeMillis: int64(numf(j, "uptime_in_millis"))})
 	}
 	return out, nil
 }

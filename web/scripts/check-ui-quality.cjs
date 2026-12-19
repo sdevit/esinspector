@@ -13,6 +13,10 @@ const switchCSS = read('pages/style.less') + read('styles/globals.css');
 const dialogCSS = read('pages/style.less') + read('styles/globals.css');
 const settings = read('features/settings/components/SettingsPanel.tsx');
 const select = read('components/ui/select.tsx');
+const globalCSS = read('styles/globals.css');
+const pageCSS = read('pages/style.less');
+const nodePanel = read('features/nodes/components/NodesPanel.tsx');
+const treemap = read('features/indices/components/IndexStorageMap.tsx');
 const apiServer = fs.readFileSync(path.join(__dirname, '../../internal/httpapi/server.go'), 'utf8');
 
 const nav = [...app.matchAll(/\{ key: '([^']+)', label: t\('[^']+'\), icon: (\w+) \}/g)];
@@ -57,6 +61,14 @@ assert('Settings heading is not mislabeled as DevTools', app.includes("active===
   'each workspace section must render its own page title');
 assert('Proxy endpoint is visible without disclosing credentials', apiServer.includes('safeProxyDisplayURL(proxyURL)') && apiServer.includes('u.User = nil') && apiServer.includes('u.RawQuery = \"\"'),
   'show scheme/host while stripping userinfo, query and fragment from the browser response');
+assert('Shared table primitives use semantic theme surfaces', globalCSS.includes('.ui-table { width: 100%; min-width: 100%') && globalCSS.includes('background: hsl(var(--card))') && globalCSS.includes('.ui-table-row:hover { background: hsl(var(--muted)'),
+  'shared tables must fill their container and derive row surfaces from theme tokens');
+assert('Virtual index table has no hard-coded white row surface', /\.virtual-index-row\s*\{[^}]*background:\s*hsl\(var\(--card\)\)/s.test(pageCSS) && !/\.virtual-index-row\s*\{[^}]*background:\s*#fff/s.test(pageCSS),
+  'dark mode must not inherit a legacy white row background');
+assert('Node inventory uses shared themed controls and a dense table', nodePanel.includes('SelectField') && nodePanel.includes('nodes-table') && !nodePanel.includes('<select'),
+  'high-cardinality node inventory must use shared controls instead of native form widgets and card walls');
+assert('Treemap canvas derives its palette from the active app theme', treemap.includes('const darkMode =') && treemap.includes("darkMode ? '#101b2b'") && !treemap.includes("document.body.classList.contains('theme-dark')"),
+  'canvas theme detection must read the application theme, not the unthemed body element');
 
 let failed = false;
 for (const check of checks) {
