@@ -1,5 +1,34 @@
 # Changelog
 
+## [2.3.0] - 2026-12-19
+
+### Added
+- Added synchronized Performance small multiples for CPU, heap, GC time delta and thread-pool queue with a shared time axis, zoom window and incident cursor.
+- Added cross-page incident navigation from Slow Log and GC Pause evidence into Performance, preserving the selected time window and showing nearby node samples.
+- Added dense Node Explorer inventory for large clusters with sorting by JVM heap, CPU, disk, uptime, thread-pool queue, rejections and node name.
+- Added focused treemap navigation for small index tiles, allowing small indices to be re-laid out without losing the full-map context.
+- Added a full-screen DevTools workspace with a side-by-side request editor and response view, floating recent-request and audit popovers, and a compact floating copy-response action.
+
+### Changed
+- Completed a product-wide UI consistency pass across shared surfaces, navigation, tables, node inventory, storage map, Performance, Offline Analysis and DevTools.
+- Standardized dark/light theme surfaces for shared tables and controls; corrected index table background and width behavior and treemap theme inheritance.
+- Replaced high-cardinality node cards with a sortable, filterable dense table and added explicit handling for unavailable node metrics.
+- Moved DevTools request actions alongside the request editor and secondary response/history actions into contextual floating controls.
+- Reworked the top navigation surface to avoid unwanted content bleed-through and refined responsive workspace layouts.
+- Updated English and Simplified Chinese UI copy and strengthened UI-quality and browser regression checks.
+
+### Fixed
+- Corrected node uptime display and sorting, including unavailable metric handling rather than presenting missing measurements as zero.
+- Corrected treemap small-tile navigation and active application theme detection.
+- Corrected dark-theme table contrast, table fill behavior and DevTools layout/scroll interaction.
+- Preserved incident time-window context while navigating between Offline Analysis and Performance.
+
+### Known limitations
+- Browser acceptance uses deterministic Elasticsearch-compatible fixtures; it does not constitute live certification for every Elasticsearch, OpenSearch or Easysearch version, plugin combination or security-role profile.
+- UI review and automated coverage target the supported desktop and narrow viewport breakpoints; they do not replace manual validation on every browser, operating system, display scale or assistive technology.
+- Runtime Profile remains a lightweight read-only monitor, not a full pprof capture/analysis interface. Process RSS is currently populated on Linux only.
+- The web UI has no application login/authorization. Remote access requires a trusted authenticated TLS boundary. Cluster credentials in SQLite are not encrypted at rest.
+
 ## [2.2.0] - 2026-12-14
 
 ### Added

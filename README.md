@@ -5,7 +5,7 @@
 [![GitHub Issues](https://img.shields.io/github/issues/sdevit/esinspector)](https://github.com/sdevit/esinspector/issues)
 [![License](https://img.shields.io/github/license/sdevit/esinspector)](LICENSE)
 
-**Current release:** [v2.2.0](https://github.com/sdevit/esinspector/releases/tag/v2.2.0)
+**Current release:** [v2.3.0](https://github.com/sdevit/esinspector/releases/tag/v2.3.0)
 
 **License:** [Apache License 2.0](LICENSE)
 
@@ -40,13 +40,13 @@ Inspect is a local-first inspection and operations console for Elasticsearch, Op
 - Release archives are provided for Linux (amd64/arm64), macOS (amd64/arm64) and Windows (amd64), with a `SHA256SUMS` file.
 - To rebuild an existing tagged release, run the **Release** workflow manually and provide its tag.
 
-The [Inspect 1.4.0 Roadmap](docs/roadmap-1.4.0.md) records deferred work, and the [6-hour storage benchmark and 24-hour/7-day roll-up design](docs/performance-storage-benchmark-1.4.0.md) records the synthetic baseline. [Performance Analyzer trend semantics](docs/performance-analysis.md) documents node comparisons and thread-pool hotspot interpretation ([简体中文](docs/performance-analysis.zh-CN.md)); [performance storage architecture](docs/performance-storage.md) describes the current implementation. Release notes are in [CHANGELOG.md](CHANGELOG.md), the latest published release acceptance record is [Release Readiness 2.1.0](docs/release-readiness-2.1.0.md), and this release is tracked in [Release Readiness 2.2.0](docs/release-readiness-2.2.0.md). See [Release Process](docs/release-process.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for release, contribution and security guidance.
+The [Inspect 1.4.0 Roadmap](docs/roadmap-1.4.0.md) records deferred work, and the [6-hour storage benchmark and 24-hour/7-day roll-up design](docs/performance-storage-benchmark-1.4.0.md) records the synthetic baseline. [Performance Analyzer trend semantics](docs/performance-analysis.md) documents node comparisons and thread-pool hotspot interpretation ([简体中文](docs/performance-analysis.zh-CN.md)); [performance storage architecture](docs/performance-storage.md) describes the current implementation. Release notes are in [CHANGELOG.md](CHANGELOG.md), the latest published release acceptance record is [Release Readiness 2.1.0](docs/release-readiness-2.1.0.md), and this release is tracked in [Release Readiness 2.3.0](docs/release-readiness-2.3.0.md). See [Release Process](docs/release-process.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for release, contribution and security guidance.
 
 Create a release by pushing a version tag, for example:
 
 ```bash
-git tag v2.2.0
-git push origin v2.2.0
+git tag v2.3.0
+git push origin v2.3.0
 ```
 
 ## Development
