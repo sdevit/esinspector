@@ -1202,5 +1202,8 @@
   "daysShort": "天",
   "hoursShort": "小时",
   "minutesShort": "分钟",
-  "Scrollable node inventory": "可滚动的节点清单"
+  "Scrollable node inventory": "可滚动的节点清单",
+  "Fullscreen": "全屏",
+  "Exit fullscreen": "退出全屏",
+  "Audit log": "审计记录"
 }

@@ -187,6 +187,13 @@ test('DevTools uses a Kibana-style editor with REST and request-body completion'
   await expect(page.locator('.devtools-request-actions')).toBeVisible();
   await expect(page.getByRole('button', { name: /Format JSON/i })).toBeVisible();
   await expect(page.getByRole('button', { name: /Copy as cURL/i })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Fullscreen/i })).toBeVisible();
+  await expect(page.getByText('Recent requests', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: /Fullscreen/i }).click();
+  await expect(page.locator('.devtools-layout')).toHaveClass(/is-fullscreen/);
+  await expect(page.getByRole('button', { name: /Exit fullscreen/i })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.devtools-layout')).not.toHaveClass(/is-fullscreen/);
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.getByRole('button', { name: /Copy as cURL/i }).click();
   const curlCommand = await page.evaluate(() => navigator.clipboard.readText());
@@ -242,13 +249,21 @@ test('DevTools uses a Kibana-style editor with REST and request-body completion'
   await page.keyboard.type('GET /_cluster/health');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+Enter');
-  await expect(page.getByText('200', { exact: true }).first()).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.devtools-response-panel').getByText('200', { exact: true })).toBeVisible({ timeout: 10000 });
   await expect(page.locator('.devtools-response-panel')).toContainText('GET /_cluster/health');
   await expect(page.locator('.devtools-response-panel')).toContainText('Response body');
+  await expect(page.getByRole('button', { name: /Copy response/i })).toBeVisible();
+  await expect(page.locator('.devtools-history-panel')).toHaveCount(0);
+  await page.locator('.devtools-history-popover').locator('..').locator('summary').click();
+  await expect(page.locator('.devtools-history-popover')).toBeVisible();
+  await expect(page.locator('.devtools-history-popover')).toContainText('/_cluster/health');
+  await page.locator('.devtools-history-popover').getByRole('button', { name: /Load/i }).first().click();
+  await expect(page.locator('.devtools-history-popover')).toBeHidden();
+  await expect(page.locator('.devtools-request-editor')).toBeVisible();
   await expect(page.locator('.devtools-request-actions')).toBeVisible();
   await expect(page.getByRole('button', { name: /Run request/i })).toBeVisible();
   await editor.locator('.margin').click({ position: { x: 8, y: 20 } });
-  await expect(page.getByText('200', { exact: true }).first()).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.devtools-response-panel').getByText('200', { exact: true })).toBeVisible({ timeout: 10000 });
 });
 
 test('cluster inspection stays responsive while a request is pending', async ({ page }) => {
